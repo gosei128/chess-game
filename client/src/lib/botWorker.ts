@@ -1,20 +1,40 @@
 import type { MatchOptions } from '@arcade-chess/shared';
-import { chooseBotMove, type BotMoveDecision } from './botEngine';
+import {
+  analyzeGamePositions,
+  chooseBotMove,
+  type BotMoveDecision,
+} from './botEngine';
 
-export interface BotWorkerRequest {
-  id: number;
-  fen: string;
-  difficulty: MatchOptions['difficulty'];
-}
+export type BotWorkerRequest =
+  | {
+      type?: 'move';
+      id: number;
+      fen: string;
+      difficulty: MatchOptions['difficulty'];
+    }
+  | {
+      type: 'analyze';
+      id: number;
+      fens: string[];
+    };
 
-export interface BotWorkerResponse {
-  id: number;
-  move: BotMoveDecision | null;
-}
+export type BotWorkerResponse =
+  | {
+      id: number;
+      move: BotMoveDecision | null;
+    }
+  | {
+      id: number;
+      evals: Array<{ scoreCp: number; mateIn: number | null }>;
+    };
 
 self.addEventListener('message', (event: MessageEvent<BotWorkerRequest>) => {
-  const { id, fen, difficulty } = event.data;
-  const move = chooseBotMove(fen, difficulty);
-  const response: BotWorkerResponse = { id, move };
-  self.postMessage(response);
+  const msg = event.data;
+  if (msg.type === 'analyze') {
+    const evals = analyzeGamePositions(msg.fens);
+    self.postMessage({ id: msg.id, evals } satisfies BotWorkerResponse);
+    return;
+  }
+  const move = chooseBotMove(msg.fen, msg.difficulty);
+  self.postMessage({ id: msg.id, move } satisfies BotWorkerResponse);
 });

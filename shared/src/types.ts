@@ -115,6 +115,8 @@ export interface RoomState {
   code: string;
   names: string[];
   champions: number[];
+  playerIds?: string[];
+  ratings?: number[];
   matchId: number;
   options: MatchOptions;
   moves: RoomMove[];
@@ -128,4 +130,46 @@ export interface RoomState {
   spectators?: number;
   seq?: number;
   serverTime?: number;
+}
+
+export interface AccountProfile {
+  id: string;
+  nickname: string;
+  champion: number;
+  rating: number;
+  level: number;
+  xp: number;
+  coins: number;
+  gems: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  winStreak: number;
+  bestStreak: number;
+  ownedIds: string[];
+  updatedAt: number;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  id: string;
+  nickname: string;
+  champion: number;
+  rating: number;
+  tier: string;
+  level: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  winStreak: number;
+  isSeed?: boolean;
+}
+
+export interface QueueStatus {
+  queued: boolean;
+  seconds: 0 | 60 | 180 | 300;
+  series: boolean;
+  escalating?: boolean;
+  waitingCount: number;
+  startedAt?: number;
 }

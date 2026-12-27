@@ -5,6 +5,8 @@ import type { AddressInfo } from 'node:net';
 import { io as createClient, type Socket } from 'socket.io-client';
 import type { ActionAck, RoomState, Seat } from '@arcade-chess/shared';
 import { attachRooms, Duel } from '../src/rooms.js';
+import { AccountStore, computeEloDelta } from '../src/store.js';
+import { handleApiRequest } from '../src/api.js';
 
 function createDuel(series = true) {
   return new Duel('ABC123', 'Sam', { mode: 'friend', series, seconds: 180, difficulty: 'Medium' }, 4);
@@ -94,8 +96,18 @@ test('escalating Bo3 steps round clocks from 5m to 3m to 1m tiebreaker', () => {
 // =========================================================================
 
 async function startTestServer() {
-  const httpServer = http.createServer();
-  const rooms = attachRooms(httpServer);
+  const store = new AccountStore(null);
+  let roomsRef: ReturnType<typeof attachRooms> | null = null;
+  const httpServer = http.createServer((req, res) => {
+    void handleApiRequest(req, res, store, () => roomsRef).then((handled) => {
+      if (!handled) {
+        res.statusCode = 404;
+        res.end();
+      }
+    });
+  });
+  const rooms = attachRooms(httpServer, store);
+  roomsRef = rooms;
   await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
   const { port } = httpServer.address() as AddressInfo;
   const url = `http://127.0.0.1:${port}`;
@@ -119,11 +131,11 @@ async function startTestServer() {
       if (s.connected) s.disconnect();
       s.close();
     }
-    rooms.close();
+    await rooms.close();
     await new Promise<void>((resolve) => httpServer.close(() => resolve()));
   }
 
-  return { rooms, connect, cleanup };
+  return { rooms, store, url, connect, cleanup };
 }
 
 function waitForEvent<T>(socket: Socket, event: string, predicate?: (val: T) => boolean): Promise<T> {
@@ -310,6 +322,69 @@ test('live Socket.io: pingCheck RTT echo and sliding-window action rate limiter'
     assert.equal(acks[17].reason, 'cooldown');
     assert.equal(acks[18].ok, false);
     assert.equal(acks[18].reason, 'rate-limited');
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('live Socket.io + API: Quick-Play matchmaking pairs players and updates persistent Elo leaderboard', async () => {
+  const env = await startTestServer();
+  try {
+    // 1. Register two persistent accounts via /api/account/sync
+    const accA = (await (
+      await fetch(`${env.url}/api/account/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: 'AlphaKing', champion: 1 }),
+      })
+    ).json()) as { account: { id: string; rating: number }; secret: string };
+
+    const accB = (await (
+      await fetch(`${env.url}/api/account/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: 'BetaQueen', champion: 5 }),
+      })
+    ).json()) as { account: { id: string; rating: number }; secret: string };
+
+    assert.equal(accA.account.rating, 1200);
+    assert.equal(accB.account.rating, 1200);
+
+    // 2. Both join the Quick-Play queue for 3m single game
+    const sA = await env.connect();
+    const sB = await env.connect();
+    const queuedStatusP = waitForEvent<{ queued: boolean; waitingCount: number }>(sA, 'queue:status');
+    sA.emit('queue:join', 'AlphaKing', DEFAULT_OPTS, 1, accA.account.id);
+    const qStatus = await queuedStatusP;
+    assert.equal(qStatus.queued, true);
+    assert.equal(qStatus.waitingCount, 1);
+
+    const matchAP = waitForEvent<RoomState>(sA, 'state', (s) => s.names.length === 2);
+    const matchBP = waitForEvent<RoomState>(sB, 'state', (s) => s.names.length === 2);
+    sB.emit('queue:join', 'BetaQueen', DEFAULT_OPTS, 5, accB.account.id);
+
+    const [stateA, stateB] = await Promise.all([matchAP, matchBP]);
+    assert.equal(stateA.code, stateB.code);
+    assert.deepEqual(stateA.names, ['AlphaKing', 'BetaQueen']);
+    assert.equal(env.rooms.getMetrics().queuedPlayers, 0);
+
+    // 3. Seat 1 resigns -> Seat 0 (AlphaKing) gains Elo, BetaQueen loses Elo
+    const endedP = waitForEvent<RoomState>(sA, 'state', (s) => s.result !== null);
+    const resignAck = await emitAction(sB, 'resign', undefined, stateA.matchId);
+    assert.equal(resignAck.ok, true);
+    await endedP;
+
+    const { deltaA } = computeEloDelta(1200, 1200, 1);
+    assert.equal(env.store.getRating(accA.account.id), 1200 + deltaA);
+    assert.equal(env.store.getRating(accB.account.id), 1200 - deltaA);
+
+    // 4. Verify live /api/leaderboard reflects AlphaKing ranked above BetaQueen
+    const lb = (await (await fetch(`${env.url}/api/leaderboard`)).json()) as {
+      entries: Array<{ id: string; rating: number }>;
+    };
+    const idxA = lb.entries.findIndex((e) => e.id === accA.account.id);
+    const idxB = lb.entries.findIndex((e) => e.id === accB.account.id);
+    assert.ok(idxA !== -1 && idxB !== -1 && idxA < idxB);
   } finally {
     await env.cleanup();
   }

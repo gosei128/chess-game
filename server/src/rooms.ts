@@ -1,16 +1,18 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { Server as HttpServer } from 'node:http';
 import { Chess } from 'chess.js';
-import { Server } from 'socket.io';
+import { Server, type Socket } from 'socket.io';
 import {
   getRoundSeconds,
   type ActionAck,
   type GameResult,
   type MatchOptions,
+  type QueueStatus,
   type RoomMove,
   type RoomState,
   type Seat,
 } from '@arcade-chess/shared';
+import type { AccountStore } from './store.js';
 
 const GRACE_MS = 45_000;
 const MAX_LAG_COMP_MS = 150;
@@ -24,6 +26,7 @@ export interface RoomMetrics {
   activeRooms: number;
   seatedPlayers: number;
   spectators: number;
+  queuedPlayers: number;
 }
 
 export interface AttachedRoomsHandle {
@@ -63,12 +66,21 @@ export class Duel {
   ];
   closeTimers: Partial<Record<Seat, ReturnType<typeof setTimeout>>> = {};
 
-  constructor(code: string, name: string, options: MatchOptions, champion: number) {
+  constructor(
+    code: string,
+    name: string,
+    options: MatchOptions,
+    champion: number,
+    playerId?: string,
+    rating?: number,
+  ) {
     const ms = getRoundSeconds(options, 1) * 1000;
     this.state = {
       code,
       names: [name],
       champions: [champion],
+      playerIds: [playerId ?? ''],
+      ratings: [rating ?? 1200],
       matchId: 1,
       options,
       moves: [],
@@ -85,6 +97,8 @@ export class Duel {
     };
   }
 
+  onFinished?: (result: GameResult) => void;
+
   color(seat: Seat) {
     return this.state.round % 2 !== seat ? 'w' : 'b';
   }
@@ -95,10 +109,12 @@ export class Duel {
 
   finish(result: GameResult) {
     const s = this.state;
+    if (s.result) return;
     s.result = result;
     s.drawOffer = null;
     this.touch();
     if (result.winner !== 'draw') s.wins[result.winner === this.color(0) ? 0 : 1]++;
+    this.onFinished?.(result);
   }
 
   tick() {
@@ -196,8 +212,20 @@ export class Duel {
   }
 }
 
-export function attachRooms(server: HttpServer): AttachedRoomsHandle {
+interface QueueEntry {
+  socket: Socket;
+  name: string;
+  champion: number;
+  playerId?: string;
+  rating: number;
+  options: MatchOptions;
+  joinedAt: number;
+  bindSeat: (duel: Duel, seat: Seat) => void;
+}
+
+export function attachRooms(server: HttpServer, store?: AccountStore): AttachedRoomsHandle {
   const rooms = new Map<string, Duel>();
+  const matchQueue: QueueEntry[] = [];
   const io = new Server(server, {
     path: '/duel',
     serveClient: false,
@@ -208,6 +236,50 @@ export function attachRooms(server: HttpServer): AttachedRoomsHandle {
     perMessageDeflate: { threshold: 1024 },
     connectionStateRecovery: { maxDisconnectionDuration: GRACE_MS },
   });
+
+  function wireStoreHooks(duel: Duel) {
+    if (!store) return;
+    duel.onFinished = (result) => {
+      const ids = duel.state.playerIds;
+      if (!ids || ids.length < 2) return;
+      const outcome: 0 | 1 | 'draw' =
+        result.winner === 'draw' ? 'draw' : result.winner === duel.color(0) ? 0 : 1;
+      const updated = store.recordOnlineMatch(ids[0] || undefined, ids[1] || undefined, outcome);
+      if (updated) {
+        duel.state.ratings = [updated.rating0, updated.rating1];
+      }
+    };
+  }
+
+  function nextRoomCode(): string {
+    let key: string;
+    do {
+      key = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
+    } while (rooms.has(key));
+    return key;
+  }
+
+  function broadcastQueueCounts() {
+    for (const entry of matchQueue) {
+      const status: QueueStatus = {
+        queued: true,
+        seconds: entry.options.seconds,
+        series: entry.options.series,
+        escalating: entry.options.escalating,
+        waitingCount: matchQueue.length,
+        startedAt: entry.joinedAt,
+      };
+      entry.socket.emit('queue:status', status);
+    }
+  }
+
+  function removeFromQueue(socketId: string): boolean {
+    const idx = matchQueue.findIndex((q) => q.socket.id === socketId);
+    if (idx === -1) return false;
+    matchQueue.splice(idx, 1);
+    broadcastQueueCounts();
+    return true;
+  }
 
   function publish(room: Duel) {
     room.state.seq = (room.state.seq ?? 0) + 1;
@@ -233,7 +305,12 @@ export function attachRooms(server: HttpServer): AttachedRoomsHandle {
       seatedPlayers += Math.max(0, duel.state.names.length - duel.disconnected.size);
       spectators += duel.spectatorIds.size;
     }
-    return { activeRooms: rooms.size, seatedPlayers, spectators };
+    return {
+      activeRooms: rooms.size,
+      seatedPlayers,
+      spectators,
+      queuedPlayers: matchQueue.length,
+    };
   }
 
   const ticker = setInterval(() => {
@@ -354,10 +431,20 @@ export function attachRooms(server: HttpServer): AttachedRoomsHandle {
 
     socket.on(
       'enter',
-      (name: string, options: MatchOptions, code: string | null, choice: number) => {
+      (
+        name: string,
+        options: MatchOptions,
+        code: string | null,
+        choice: number,
+        playerId?: string,
+      ) => {
         const champion = [1, 2, 3, 4, 5, 6].includes(choice) ? choice : 4;
         if (room || typeof name !== 'string') return;
+        removeFromQueue(socket.id);
         const player = name.trim().slice(0, 18) || 'Guest';
+        const cleanPid = typeof playerId === 'string' ? playerId.slice(0, 48) : '';
+        const playerRating = store?.getRating(cleanPid) ?? 1200;
+
         if (code !== null) {
           const cleanCode = typeof code === 'string' ? code.trim().toUpperCase() : '';
           const duel = rooms.get(cleanCode);
@@ -369,6 +456,8 @@ export function attachRooms(server: HttpServer): AttachedRoomsHandle {
           }
           duel.state.names.push(player);
           duel.state.champions.push(champion);
+          duel.state.playerIds = [...(duel.state.playerIds ?? ['']), cleanPid];
+          duel.state.ratings = [...(duel.state.ratings ?? [1200]), playerRating];
           enterSeat(duel, 1);
         } else {
           if (!createLimiter.allow()) {
@@ -383,10 +472,7 @@ export function attachRooms(server: HttpServer): AttachedRoomsHandle {
             typeof options.series !== 'boolean'
           )
             return;
-          let key: string;
-          do {
-            key = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
-          } while (rooms.has(key));
+          const key = nextRoomCode();
           const duel = new Duel(
             key,
             player,
@@ -398,12 +484,120 @@ export function attachRooms(server: HttpServer): AttachedRoomsHandle {
               difficulty: 'Medium',
             },
             champion,
+            cleanPid,
+            playerRating,
           );
+          wireStoreHooks(duel);
           rooms.set(key, duel);
           enterSeat(duel, 0);
         }
       },
     );
+
+    // Public Quick-Play Matchmaking Queue (matches players by time control + series)
+    socket.on(
+      'queue:join',
+      (name: string, options: MatchOptions, choice: number, playerId?: string) => {
+        if (room || typeof name !== 'string') return;
+        if (!createLimiter.allow()) {
+          return fail('Too many queue attempts. Please wait a moment.');
+        }
+        if (rooms.size >= MAX_ACTIVE_ROOMS) {
+          return fail('Arena is at capacity right now. Please try again in a moment.');
+        }
+        if (
+          !options ||
+          ![0, 60, 180, 300].includes(options.seconds) ||
+          typeof options.series !== 'boolean'
+        ) {
+          return;
+        }
+        removeFromQueue(socket.id);
+        const champion = [1, 2, 3, 4, 5, 6].includes(choice) ? choice : 4;
+        const player = name.trim().slice(0, 18) || 'Guest';
+        const cleanPid = typeof playerId === 'string' ? playerId.slice(0, 48) : '';
+        const rating = store?.getRating(cleanPid) ?? 1200;
+        const normOpts: MatchOptions = {
+          mode: 'friend',
+          seconds: options.seconds,
+          series: options.series,
+          escalating: Boolean(options.series && options.escalating),
+          difficulty: 'Medium',
+        };
+
+        // Find an opponent queued for the exact same time control & series format
+        const matchIdx = matchQueue.findIndex(
+          (q) =>
+            q.socket.id !== socket.id &&
+            q.socket.connected &&
+            q.options.seconds === normOpts.seconds &&
+            q.options.series === normOpts.series &&
+            Boolean(q.options.escalating) === Boolean(normOpts.escalating),
+        );
+
+        if (matchIdx !== -1) {
+          const opponent = matchQueue.splice(matchIdx, 1)[0];
+          const key = nextRoomCode();
+          const duel = new Duel(
+            key,
+            opponent.name,
+            normOpts,
+            opponent.champion,
+            opponent.playerId,
+            opponent.rating,
+          );
+          duel.state.names.push(player);
+          duel.state.champions.push(champion);
+          duel.state.playerIds = [opponent.playerId ?? '', cleanPid];
+          duel.state.ratings = [opponent.rating, rating];
+          wireStoreHooks(duel);
+          rooms.set(key, duel);
+
+          opponent.socket.emit('queue:status', {
+            queued: false,
+            seconds: normOpts.seconds,
+            series: normOpts.series,
+            escalating: normOpts.escalating,
+            waitingCount: matchQueue.length,
+          } satisfies QueueStatus);
+          socket.emit('queue:status', {
+            queued: false,
+            seconds: normOpts.seconds,
+            series: normOpts.series,
+            escalating: normOpts.escalating,
+            waitingCount: matchQueue.length,
+          } satisfies QueueStatus);
+
+          opponent.bindSeat(duel, 0);
+          enterSeat(duel, 1);
+          broadcastQueueCounts();
+          return;
+        }
+
+        matchQueue.push({
+          socket,
+          name: player,
+          champion,
+          playerId: cleanPid,
+          rating,
+          options: normOpts,
+          joinedAt: Date.now(),
+          bindSeat: enterSeat,
+        });
+        broadcastQueueCounts();
+      },
+    );
+
+    socket.on('queue:leave', () => {
+      if (removeFromQueue(socket.id)) {
+        socket.emit('queue:status', {
+          queued: false,
+          seconds: 300,
+          series: false,
+          waitingCount: matchQueue.length,
+        } satisfies QueueStatus);
+      }
+    });
 
     let lastReaction = 0;
     socket.on(
@@ -479,6 +673,7 @@ export function attachRooms(server: HttpServer): AttachedRoomsHandle {
     );
 
     socket.on('disconnect', (reason) => {
+      removeFromQueue(socket.id);
       if (!room) return;
       const duel = room;
       const code = duel.state.code;

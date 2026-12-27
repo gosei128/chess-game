@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, SkipBack, SkipForward } from 'lucide-react';
 import { getPieceAssetPath, type MoveRecord } from '@arcade-chess/shared';
+import { annotations, type MoveQuality } from '../../lib/moveQuality';
 
 interface MoveHistoryProps {
   moves: MoveRecord[];
+  grades?: Record<number, MoveQuality>;
   pieceSet: string;
   reviewPly?: number | null;
   onSelectPly?: (ply: number | null) => void;
@@ -11,6 +13,7 @@ interface MoveHistoryProps {
 
 export function MoveHistory({
   moves,
+  grades = {},
   pieceSet,
   reviewPly = null,
   onSelectPly,
@@ -54,10 +57,16 @@ export function MoveHistory({
                       'move-cell' + (move.ply === activePly ? ' recent' : '')
                     }
                     onClick={() => jumpTo(move.ply)}
-                    aria-label={`Jump to move ${move.moveNumber} ${move.san}`}
+                    aria-label={`Jump to move ${move.moveNumber} ${move.san} ${annotations[grades[move.ply]]?.label ?? ''}`.trim()}
+                    title={annotations[grades[move.ply]]?.label}
                     aria-current={move.ply === activePly ? 'step' : undefined}
                   >
                     {move.san}
+                    {grades[move.ply] && (
+                      <b className={'move-grade ' + grades[move.ply]}>
+                        {annotations[grades[move.ply]].symbol}
+                      </b>
+                    )}
                   </button>
                 ) : (
                   <span key={j} />

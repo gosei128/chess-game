@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { Chess } from 'chess.js';
 import {
   ArrowLeft,
   LockKeyhole,
@@ -6,8 +7,10 @@ import {
   RotateCw,
   Sparkles,
   Volume2,
+  Zap,
 } from 'lucide-react';
-import { getPieceAssetPath } from '@arcade-chess/shared';
+import { getBoardSquares, getPieceAssetPath, isLightSquare } from '@arcade-chess/shared';
+import { VoltBurst } from '../board/VoltBurst';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
 import {
@@ -16,7 +19,7 @@ import {
   GoldRankCrest,
   WinStreakFlameIcon,
 } from '../hud/ArcadeIcons';
-import { Nickname } from '../hud/NavOverlays';
+import { Dialog, Nickname } from '../hud/NavOverlays';
 import { LevelBar, type PreferencesProps } from '../hud/TopNavBar';
 
 interface SettingsPageProps extends PreferencesProps {
@@ -39,10 +42,11 @@ export function SettingsPage({
 }: SettingsPageProps) {
   const { preferences: p, onUpdatePreferences: update } = props;
   const displayName = p.nickname.trim() || 'Sam';
+  const [preview, setPreview] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (preview || e.key !== 'Escape') return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       e.preventDefault();
@@ -50,7 +54,7 @@ export function SettingsPage({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onBack]);
+  }, [onBack, preview]);
 
   return (
     <main className="settings-page" aria-label="Profile and settings">
@@ -204,10 +208,50 @@ export function SettingsPage({
                   </button>
                 ))}
               </div>
+              <button className="soft volt-preview-button" type="button" onClick={() => setPreview(true)}>
+                <Zap /> Preview Volt
+              </button>
             </section>
           </div>
         </div>
       </div>
+      {preview && (
+        <VoltPreview pieceSet={p.pieceSet} reduced={p.reducedFx} onClose={() => setPreview(false)} />
+      )}
     </main>
+  );
+}
+
+const sample = new Chess('5r1k/pp3Npp/3p4/8/2Q5/8/Pq3PPP/6K1 b - - 1 1');
+
+function VoltPreview({ pieceSet, reduced, onClose }: {
+  pieceSet: string;
+  reduced: boolean;
+  onClose: () => void;
+}) {
+  const still = reduced || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const [playing, setPlaying] = useState(!still);
+  const finish = useCallback(() => setPlaying(false), []);
+  return (
+    <Dialog title="Volt · Brilliant" onClose={onClose}>
+      <div className="volt-preview-board" data-board-theme="emerald">
+        {getBoardSquares('w').map((square) => {
+          const piece = sample.get(square);
+          return (
+            <div key={square} data-square={square}
+              className={'board-sq relative grid place-items-center ' + (isLightSquare(square) ? 'sq-light' : 'sq-dark')}>
+              {piece && <img className="board-piece-img w-[91%]" alt=""
+                src={getPieceAssetPath(piece.color, piece.type, pieceSet)} />}
+              {square === 'f7' && !playing && <b className="square-grade brilliant">!!</b>}
+            </div>
+          );
+        })}
+        {playing && <VoltBurst square="f7" piece="n" pieceSet={pieceSet} onFinish={finish} />}
+      </div>
+      <p>{still ? 'Motion is reduced. Brilliant moves show !!' : 'Only Brilliant moves trigger Volt. Blunders show a static ??'}</p>
+      {!still && <button className="soft" type="button" onClick={playing ? finish : () => setPlaying(true)}>
+        {playing ? 'Skip' : 'Replay Volt'}
+      </button>}
+    </Dialog>
   );
 }

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knight ultimates · Chess Arcade</title>
+<style>
+@font-face{font-family:Arcade;src:url('../../client/public/fonts/bricolage-grotesque-latin.woff2')}
+*{box-sizing:border-box}
+body{margin:0;color:#f8f8ff;background:#0a101c;font:15px/1.35 system-ui,sans-serif;color-scheme:dark}
+main{margin:auto;width:min(960px,94%);padding:clamp(16px,4vh,42px) 0}
+header,nav,footer,.pair{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+a{color:#98adc5;font-size:13px;display:inline-block;margin-top:18px;text-underline-offset:4px}h1{font:740 clamp(24px,4vw,38px)/1.15 Arcade,system-ui;letter-spacing:-.04em;margin:0}
+small{font-size:12px;color:#93a8c1;letter-spacing:1.5px;font-weight:600}
+nav{margin:20px 0 14px}
+button,select{font:600 14px/1.3 system-ui;color:#bbc9da;background:#192538;padding:11px 16px;border:0;border-radius:10px;cursor:pointer}
+button:hover,select:hover{background:#243854;color:white}
+button[aria-pressed=true]{background:#79eed9;color:#0a2132}
+nav button{flex:1 1 100px}
+video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#060a12;border-radius:14px}
+video.wide{aspect-ratio:32/9}
+footer{margin-top:14px}
+#labels:not([hidden]){display:grid;grid-template-columns:1fr 1fr;text-align:center;color:#d3d1ee;font-size:14px;font-weight:600;margin:14px auto 10px}
+a+a{margin-left:18px}
+#good{color:#7cf7e0}
+#oops{color:#ffa099}
+@media(max-width:520px){nav button{flex-basis:42%}footer button,select{padding:11px 10px}.pair{gap:6px}header small{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Knight ultimates</h1><small>CHESS ARCADE</small></header>
+<nav aria-label="Animation style"><button data-id="Anime" aria-pressed="true">Anime</button><button data-id="Cartoon" aria-pressed="false">Cartoon</button><button data-id="ultimates" aria-pressed="false">Side by side</button><button data-id="Volt" aria-pressed="false">Original Volt</button></nav>
+<div id="labels" hidden><span>Anime</span><span>Cartoon</span></div>
+<video controls muted playsinline preload="auto" aria-label="Anime, Brilliant followed by Blunder" src="previews/Anime.mp4" poster="previews/ultimate.jpg"></video>
+<footer>
+<div class="pair"><button id="good">!! &nbsp; Brilliant</button><button id="oops">?? &nbsp; Blunder</button></div>
+<div class="pair"><select aria-label="Playback speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option selected value="1">1×</option></select><button id="loop" aria-pressed="false">Loop</button></div>
+</footer>
+<a href="elements.html">Elemental versions</a><a href="originals.html">Earlier designs</a>
+</main>
+<script>
+const video=document.querySelector("video"), tabs=[...document.querySelectorAll("nav button")], speed=document.querySelector('select'), repeat=document.querySelector('#loop')
+function play(start){
+ video.currentTime=start
+ video.playbackRate=Number(speed.value)
+ video.play().catch(e=>{if(e.name!=='AbortError')console.error(e)})
+}
+for(const tab of tabs)tab.onclick=()=>{
+ const start=video.currentTime>=3&&!video.ended?3:0
+ tabs.forEach(item=>item.setAttribute('aria-pressed',String(item===tab)))
+ video.removeAttribute('poster')
+ const compare=tab.dataset.id==='ultimates'
+ video.classList.toggle('wide',compare)
+ document.querySelector('#labels').hidden=!compare
+ video.setAttribute('aria-label',tab.textContent+', Brilliant followed by Blunder')
+ video.src='previews/'+tab.dataset.id+'.mp4'
+ play(start)
+}
+speed.onchange=()=>video.playbackRate=Number(speed.value)
+repeat.onclick=()=>{video.loop=!video.loop;repeat.setAttribute('aria-pressed',String(video.loop))}
+document.querySelector('#good').onclick=()=>play(0)
+document.querySelector('#oops').onclick=()=>play(3)
+</script>
+</body>
+</html>

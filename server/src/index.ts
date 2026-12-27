@@ -1,4 +1,6 @@
 import { attachRooms } from './rooms.js';
+import { AccountStore } from './store.js';
+import { handleApiRequest } from './api.js';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +10,8 @@ import zlib from 'node:zlib';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
-const startedAt = Date.now();
+const DATA_FILE = process.env.DATA_FILE ?? path.resolve(__dirname, '../data/accounts.json');
+const store = new AccountStore(DATA_FILE);
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '16kb' }));
@@ -111,21 +114,9 @@ function createStaticCompressionMiddleware(distDir: string) {
 
 let roomsHandle: ReturnType<typeof attachRooms> | null = null;
 
-app.get('/api/health', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-  const metrics = roomsHandle?.getMetrics() ?? {
-    activeRooms: 0,
-    seatedPlayers: 0,
-    spectators: 0,
-  };
-  const mem = process.memoryUsage();
-  res.json({
-    ok: true,
-    service: 'arcade-chess-server',
-    version: '2.0',
-    uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
-    memoryMB: Math.round((mem.rss / (1024 * 1024)) * 10) / 10,
-    ...metrics,
+app.use('/api', (req, res, next) => {
+  void handleApiRequest(req, res, store, () => roomsHandle).then((handled) => {
+    if (!handled) next();
   });
 });
 
@@ -152,7 +143,7 @@ if (fs.existsSync(clientDistDir)) {
 const server = app.listen(PORT, () => {
   console.log(`[arcade-chess] server listening on http://localhost:${PORT}`);
 });
-roomsHandle = attachRooms(server);
+roomsHandle = attachRooms(server, store);
 
 // Graceful shutdown on SIGTERM / SIGINT
 let shuttingDown = false;
@@ -161,6 +152,7 @@ async function shutdown(signal: string) {
   shuttingDown = true;
   console.log(`[arcade-chess] received ${signal}, draining rooms...`);
   try {
+    store.flushSync();
     await roomsHandle?.close();
   } finally {
     server.close(() => process.exit(0));

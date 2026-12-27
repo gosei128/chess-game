@@ -1,0 +1,76 @@
+<Rive version="1" kind="fragment">
+  <ImageAsset exportFlags="1" file="bK.png" name="bK"/>
+  <ImageAsset exportFlags="1" file="bR.png" name="bR"/>
+  <ImageAsset exportFlags="1" file="bP.png" name="bP"/>
+  <ImageAsset exportFlags="1" file="bQ.png" name="bQ"/>
+  <ImageAsset exportFlags="1" file="bB.png" name="bB"/>
+  <ImageAsset exportFlags="1" file="wK.png" name="wK"/>
+  <ImageAsset exportFlags="1" file="wR.png" name="wR"/>
+  <ImageAsset exportFlags="1" file="wP.png" name="wP"/>
+  <ImageAsset exportFlags="1" file="wQ.png" name="wQ"/>
+  <ImageAsset exportFlags="1" file="wN.png" name="wN"/>
+  <ImageAsset exportFlags="1" file="Brilliant.png" name="Brilliant"/>
+  <ImageAsset exportFlags="1" file="Blunder.png" name="Blunder"/>
+  <ImageAsset exportFlags="1" file="Nf7.png" name="Nf7"/>
+  <ImageAsset exportFlags="1" file="Nd4.png" name="Nd4"/>
+  <ScriptAsset file="Stage.luau" isModule="true" name="Stage" id="0:5"/>
+  <ScriptAsset file="Duel.luau" name="Duel" id="0:1"/>
+  <ScriptAsset file="Ultimates.luau" name="Ultimates" isModule="true" id="0:30"/>
+  <ScriptAsset file="Elements.luau" name="Elements" id="0:6"/>
+  <ComponentAsset artboardId="0:31" name="Anime"/>
+  <ComponentAsset artboardId="0:32" name="Cartoon"/>
+  <Artboard isComponent="true" name="Anime" width="960" height="540" x="0" y="-1280" styleId="0:33" id="0:31">
+    <LayoutComponentStyle id="0:33"/>
+    <ScriptedDrawable name="Thunderclap" scriptAssetId="0:6">
+      <ScriptInputNumber name="look" propertyValue="4"/>
+    </ScriptedDrawable>
+  </Artboard>
+  <Artboard isComponent="true" name="Cartoon" width="960" height="540" x="1020" y="-1280" styleId="0:34" id="0:32">
+    <LayoutComponentStyle id="0:34"/>
+    <ScriptedDrawable name="Spark" scriptAssetId="0:6">
+      <ScriptInputNumber name="look" propertyValue="5"/>
+    </ScriptedDrawable>
+  </Artboard>
+  <ComponentAsset artboardId="0:7" name="Gale"/>
+  <ComponentAsset artboardId="0:8" name="Volt"/>
+  <ComponentAsset artboardId="0:9" name="Frost"/>
+  <Artboard isComponent="true" name="Gale" width="960" height="540" x="0" y="-640" styleId="0:17" id="0:7">
+    <LayoutComponentStyle id="0:17"/>
+    <ScriptedDrawable name="Gale" scriptAssetId="0:6">
+      <ScriptInputNumber name="look" propertyValue="1"/>
+    </ScriptedDrawable>
+  </Artboard>
+  <Artboard isComponent="true" name="Volt" width="960" height="540" x="1020" y="-640" styleId="0:18" id="0:8">
+    <LayoutComponentStyle id="0:18"/>
+    <ScriptedDrawable name="Volt" scriptAssetId="0:6">
+      <ScriptInputNumber name="look" propertyValue="2"/>
+    </ScriptedDrawable>
+  </Artboard>
+  <Artboard isComponent="true" name="Frost" width="960" height="540" x="2040" y="-640" styleId="0:19" id="0:9">
+    <LayoutComponentStyle id="0:19"/>
+    <ScriptedDrawable name="Frost" scriptAssetId="0:6">
+      <ScriptInputNumber name="look" propertyValue="3"/>
+    </ScriptedDrawable>
+  </Artboard>
+  <ComponentAsset artboardId="0:2" name="Ink"/>
+  <ComponentAsset artboardId="0:3" name="Pop"/>
+  <ComponentAsset artboardId="0:4" name="Porcelain"/>
+  <Artboard isComponent="true" name="Ink" width="960" height="540" x="0" styleId="0:12" id="0:2">
+    <LayoutComponentStyle id="0:12"/>
+    <ScriptedDrawable name="Moonlit ink" scriptAssetId="0:1">
+      <ScriptInputNumber name="look" propertyValue="1"/>
+    </ScriptedDrawable>
+  </Artboard>
+  <Artboard isComponent="true" name="Pop" width="960" height="540" x="1020" styleId="0:13" id="0:3">
+    <LayoutComponentStyle id="0:13"/>
+    <ScriptedDrawable name="Pony pop" scriptAssetId="0:1">
+      <ScriptInputNumber name="look" propertyValue="2"/>
+    </ScriptedDrawable>
+  </Artboard>
+  <Artboard isComponent="true" name="Porcelain" width="960" height="540" x="2040" styleId="0:14" id="0:4">
+    <LayoutComponentStyle id="0:14"/>
+    <ScriptedDrawable name="Porcelain" scriptAssetId="0:1">
+      <ScriptInputNumber name="look" propertyValue="3"/>
+    </ScriptedDrawable>
+  </Artboard>
+</Rive>

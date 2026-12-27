@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bot,
   Box,
   Check,
   Copy,
+  Globe,
   Link,
   Sparkles,
   Swords,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   getPieceAssetPath,
+  type AccountProfile,
   type GameMode,
   type MatchOptions,
   type PieceColor,
@@ -40,6 +42,7 @@ interface Props extends PreferencesProps {
   friend: FriendRoom;
   onLaunch: (options: MatchOptions) => void;
   profile: ArcadeProfile;
+  account: AccountProfile | null;
   progression: ProgressionState;
   onOpenSettings: () => void;
   onOpenSection: (section: Section) => void;
@@ -97,6 +100,7 @@ export function HomeHub({
   friend,
   onLaunch,
   profile,
+  account,
   progression,
   onOpenSettings,
   onOpenSection,
@@ -106,17 +110,42 @@ export function HomeHub({
   const [options, setOptions] = useState<MatchOptions>(() =>
     initialCode ? { ...defaults, mode: 'friend' } : defaults,
   );
+  const [quickMatchTab, setQuickMatchTab] = useState(false);
+  const [queueElapsed, setQueueElapsed] = useState(0);
   const [code, setCode] = useState(initialCode);
   const [copied, setCopied] = useState('');
   const [preview3d, setPreview3d] = useState(true);
 
   const room = friend.room;
+  const queued = Boolean(friend.queueStatus?.queued);
   const name = preferences.nickname.trim() || 'Sam';
   const currentSet = PIECE_SETS.find((s) => s.id === preferences.pieceSet) ?? PIECE_SETS[0];
 
-  function selectMode(mode: GameMode) {
-    if (room) friend.leave();
+  useEffect(() => {
+    if (!queued) {
+      setQueueElapsed(0);
+      return;
+    }
+    const start = friend.queueStatus?.startedAt ?? Date.now();
+    const tick = () => setQueueElapsed(Math.max(0, Math.floor((Date.now() - start) / 1000)));
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [queued, friend.queueStatus?.startedAt]);
+
+  function selectMode(mode: GameMode | 'quick') {
+    if (room || queued) friend.leave();
     setCopied('');
+    if (mode === 'quick') {
+      setQuickMatchTab(true);
+      setOptions((prev) => ({
+        ...prev,
+        mode: 'friend',
+        seconds: prev.seconds || 300,
+      }));
+      return;
+    }
+    setQuickMatchTab(false);
     setOptions((prev) => ({
       ...prev,
       mode,
@@ -140,8 +169,10 @@ export function HomeHub({
   }
 
   function handlePrimaryPlay() {
-    if (options.mode === 'friend') {
-      friend.enter(name, options, null);
+    if (quickMatchTab) {
+      void friend.joinQueue(name, { ...options, mode: 'friend' });
+    } else if (options.mode === 'friend') {
+      void friend.enter(name, options, null);
     } else {
       onLaunch(options);
     }
@@ -165,8 +196,9 @@ export function HomeHub({
       ? 'Escalating Bo3'
       : 'Best of 3';
   const botProfile = BOT_PROFILES[options.difficulty];
-  const setupSummary =
-    options.mode === 'bot'
+  const setupSummary = quickMatchTab
+    ? `${timeSummary} · ${formatSummary} · Ranked Quick Match`
+    : options.mode === 'bot'
       ? `${timeSummary} · ${formatSummary} · ${botProfile.name} (${options.difficulty})`
       : options.mode === 'friend'
         ? `${timeSummary} · ${formatSummary} · Online Room`
@@ -181,6 +213,7 @@ export function HomeHub({
             <h1>Play Hub</h1>
             <p>
               Welcome back, <b>{name}</b> · {profile.rankTitle}
+              {account ? ` · ${account.rating} Elo` : ''}
             </p>
           </div>
           <div className="dash-balances" aria-label="Player balances">
@@ -290,34 +323,57 @@ export function HomeHub({
           <div className="dash-card dash-console-card">
             <div className="dash-card-head">
               <h2>Quick Duel</h2>
-              <small>{room ? 'Room Active' : '1-Click Start'}</small>
+              <small>{queued ? 'Searching…' : room ? 'Room Active' : '1-Click Start'}</small>
             </div>
 
             {/* Mode Selector Tabs */}
-            <div className="dash-mode-tabs" role="tablist" aria-label="Game mode">
+            <div className="dash-mode-tabs four" role="tablist" aria-label="Game mode">
               {(
                 [
                   ['bot', Bot, 'Vs. Bot'],
+                  ['quick', Globe, 'Find Match'],
                   ['friend', Users, 'Friend'],
                   ['solo', Swords, 'Local 2P'],
                 ] as const
-              ).map(([mode, Icon, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  role="tab"
-                  aria-selected={options.mode === mode}
-                  aria-pressed={options.mode === mode}
-                  className="dash-chip mode-tab"
-                  onClick={() => selectMode(mode)}
-                >
-                  <Icon />
-                  {label}
-                </button>
-              ))}
+              ).map(([mode, Icon, label]) => {
+                const selected = mode === 'quick' ? quickMatchTab : !quickMatchTab && options.mode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    aria-pressed={selected}
+                    className="dash-chip mode-tab"
+                    onClick={() => selectMode(mode)}
+                  >
+                    <Icon />
+                    {label}
+                  </button>
+                );
+              })}
             </div>
 
-            {room ? (
+            {queued ? (
+              <div className="dash-well dash-room-wait">
+                <p className="dash-well-lbl">Public Ranked Queue</p>
+                <div className="queue-radar" role="status">
+                  <Globe className="queue-spin" />
+                  <strong>Finding opponent… {queueElapsed}s</strong>
+                  <small>
+                    {timeSummary} · {formatSummary} · {friend.queueStatus?.waitingCount ?? 1} in queue
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => friend.cancelQueue()}
+                >
+                  <X />
+                  Cancel search
+                </button>
+              </div>
+            ) : room ? (
               <div className="dash-well dash-room-wait">
                 <p className="dash-well-lbl">Share room code</p>
                 <button
@@ -455,7 +511,12 @@ export function HomeHub({
                   disabled={friend.connecting}
                   onClick={handlePrimaryPlay}
                 >
-                  {options.mode === 'friend' ? (
+                  {quickMatchTab ? (
+                    <>
+                      <Globe />
+                      {friend.connecting ? 'Joining queue…' : 'Find Opponent'}
+                    </>
+                  ) : options.mode === 'friend' ? (
                     <>
                       <Users />
                       {friend.connecting ? 'Creating room…' : 'Create Friend Room'}

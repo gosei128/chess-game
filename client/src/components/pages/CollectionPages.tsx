@@ -1,81 +1,132 @@
-import { useState } from 'react';
-import { Trophy, Volume2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { RefreshCw, Trophy, Volume2 } from 'lucide-react';
+import type { AccountProfile, LeaderboardEntry } from '@arcade-chess/shared';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import type { ProgressionState } from '../../lib/progression';
+import { fetchLiveLeaderboard } from '../../lib/accountClient';
 import { soundEngine } from '../../lib/sfx';
 import { EmoteBubble } from '../hud/EmoteBubble';
 import { GoldRankCrest, WinStreakFlameIcon } from '../hud/ArcadeIcons';
 
-const BASE_STANDINGS = [
-  { name: 'RookSmasher99', level: 29, tier: 'GOLD I', wins: 142, streak: 9 },
-  { name: 'QueenGambit_X', level: 26, tier: 'GOLD II', wins: 128, streak: 6 },
-  { name: 'Giga_Knight', level: 22, tier: 'GOLD II', wins: 94, streak: 4 },
-  { name: 'ForkMaster_Kai', level: 16, tier: 'SILVER I', wins: 67, streak: 2 },
-  { name: 'CastleCrusher', level: 14, tier: 'SILVER II', wins: 52, streak: 1 },
+const FALLBACK_STANDINGS: LeaderboardEntry[] = [
+  { rank: 1, id: 'seed-rooksmasher', nickname: 'RookSmasher99', champion: 3, rating: 1620, tier: 'GOLD I', level: 29, wins: 142, losses: 48, draws: 11, winStreak: 9, isSeed: true },
+  { rank: 2, id: 'seed-queengambit', nickname: 'QueenGambit_X', champion: 5, rating: 1510, tier: 'GOLD I', level: 26, wins: 128, losses: 53, draws: 14, winStreak: 6, isSeed: true },
+  { rank: 3, id: 'seed-gigaknight', nickname: 'Giga_Knight', champion: 1, rating: 1380, tier: 'GOLD II', level: 22, wins: 94, losses: 61, draws: 9, winStreak: 4, isSeed: true },
+  { rank: 4, id: 'seed-forkmaster', nickname: 'ForkMaster_Kai', champion: 4, rating: 1160, tier: 'SILVER I', level: 16, wins: 67, losses: 59, draws: 8, winStreak: 2, isSeed: true },
+  { rank: 5, id: 'seed-castlecrusher', nickname: 'CastleCrusher', champion: 2, rating: 1085, tier: 'SILVER I', level: 14, wins: 52, losses: 57, draws: 6, winStreak: 1, isSeed: true },
 ];
 
 export function LeaderboardsPage({
   profile,
+  account,
   progression,
   name,
 }: {
   profile: ArcadeProfile;
+  account: AccountProfile | null;
   progression: ProgressionState;
   name: string;
 }) {
-  const rows = [
-    ...BASE_STANDINGS.map((r) => ({ ...r, isYou: false })),
-    {
-      name: name.trim() || 'Sam',
-      level: profile.level,
-      tier: profile.rankShort,
-      wins: progression.totalWins,
-      streak: profile.winStreak,
-      isYou: true,
-    },
-  ]
-    .sort((a, b) => b.wins - a.wins)
-    .map((r, i) => ({ ...r, rank: i + 1 }));
+  const [liveEntries, setLiveEntries] = useState<LeaderboardEntry[] | null>(null);
+  const [onlineNow, setOnlineNow] = useState<number>(0);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const yourRow = rows.find((r) => r.isYou)!;
+  const loadBoard = useCallback(async () => {
+    setRefreshing(true);
+    const data = await fetchLiveLeaderboard();
+    if (data && data.entries.length > 0) {
+      setLiveEntries(data.entries);
+      setOnlineNow(data.onlineNow);
+    }
+    setRefreshing(false);
+  }, []);
+
+  useEffect(() => {
+    void loadBoard();
+  }, [loadBoard, account?.updatedAt]);
+
+  const rows: Array<LeaderboardEntry & { isYou: boolean }> = liveEntries
+    ? liveEntries.map((r) => ({
+        ...r,
+        isYou: Boolean(account && r.id === account.id),
+      }))
+    : [
+        ...FALLBACK_STANDINGS.map((r) => ({ ...r, isYou: false })),
+        {
+          rank: 0,
+          id: account?.id ?? 'local-you',
+          nickname: name.trim() || 'Sam',
+          champion: 4,
+          rating: account?.rating ?? 1200,
+          tier: profile.rankShort,
+          level: profile.level,
+          wins: progression.totalWins,
+          losses: account?.losses ?? 0,
+          draws: account?.draws ?? 0,
+          winStreak: profile.winStreak,
+          isYou: true,
+        },
+      ]
+        .sort((a, b) => b.rating - a.rating)
+        .map((r, i) => ({ ...r, rank: i + 1 }));
+
+  const yourRow = rows.find((r) => r.isYou);
 
   return (
     <main className="subpage" aria-label="Season Leaderboards">
       <div className="subpage-shell">
         <header className="subpage-header">
           <div>
-            <h1>Season Leaderboards</h1>
-            <p>Gold League standings · climb ranks by winning Bot, Friend, and Best-of-3 matches.</p>
+            <h1>Live Elo Leaderboards</h1>
+            <p>
+              Server-persisted rankings · win Quick Match, Friend Rooms, or Bot duels to gain Elo.
+            </p>
           </div>
-          <span className="rank-pill">
-            <GoldRankCrest />
-            Rank #{yourRow.rank} · {profile.rankTitle}
-          </span>
+          <div className="subpage-header-actions">
+            {yourRow && (
+              <span className="rank-pill">
+                <GoldRankCrest />
+                Rank #{yourRow.rank} · {yourRow.rating} Elo
+              </span>
+            )}
+            <button
+              type="button"
+              className="soft"
+              disabled={refreshing}
+              onClick={() => void loadBoard()}
+            >
+              <RefreshCw className={refreshing ? 'queue-spin' : undefined} />
+              Refresh
+            </button>
+          </div>
         </header>
 
         <div className="dash-card leaderboard-card">
           <div className="dash-card-head">
             <h2>
-              <Trophy /> Gold League Standings
+              <Trophy /> Global Arena Ladder
             </h2>
-            <small>Local Season</small>
+            <small>
+              {liveEntries ? `Live Server · ${onlineNow} online` : 'Offline Snapshot'}
+            </small>
           </div>
           <div className="leaderboard-rows">
             {rows.map((row) => (
-              <div key={row.name + row.rank} className={'standing' + (row.isYou ? ' mine' : '')}>
+              <div key={row.id} className={'standing' + (row.isYou ? ' mine' : '')}>
                 <strong>#{row.rank}</strong>
                 <div>
                   <h3>
-                    {row.name} {row.isYou && <span className="you-tag">YOU</span>}
+                    {row.nickname} {row.isYou && <span className="you-tag">YOU</span>}
                   </h3>
                   <small>
-                    {row.tier} · Lv. {row.level}
+                    {row.tier} · Lv. {row.level} · {row.wins}W-{row.losses}L
+                    {row.draws > 0 ? `-${row.draws}D` : ''}
                   </small>
                 </div>
                 <div className="standing-right">
-                  <b>{row.wins} wins</b>
+                  <b>{row.rating} Elo</b>
                   <small>
-                    <WinStreakFlameIcon /> {row.streak} streak
+                    <WinStreakFlameIcon /> {row.winStreak} streak
                   </small>
                 </div>
               </div>

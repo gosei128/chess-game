@@ -10,12 +10,15 @@ import {
   type UserPreferences,
 } from '@arcade-chess/shared';
 import { useChessGame, type BoardPieceCell, type LastMoveInfo } from '../../hooks/useChessGame';
+import { useMoveGrades } from '../../hooks/useMoveGrades';
 import { ARCADE_EMOTES, type ArcadeProfile, type EmoteDef } from '../../lib/arcadeState';
-import { BOT_PROFILES, chooseBotMoveAsync } from '../../lib/botEngine';
+import { BOT_PROFILES, analyzeGameAsync, chooseBotMoveAsync } from '../../lib/botEngine';
+import { buildPgn, computeReviewStats, formatEvalLabel, type PositionEval } from '../../lib/pgn';
 import type { QuestId } from '../../lib/progression';
 import { fxBus } from '../../lib/fxBus';
 import { soundEngine } from '../../lib/sfx';
 import { ChessBoard, type BoardPopupFx, type CheckmateFxState } from '../board/ChessBoard';
+import { EvalBar } from './EvalBar';
 import { ArcadeRightRail } from '../hud/ArcadeRightRail';
 import { BestOfThreeBanner } from '../hud/BestOfThreeBanner';
 
@@ -26,7 +29,7 @@ import { PlayerCard } from '../hud/PlayerCard';
 import type { MatchOptions, Seat } from '@arcade-chess/shared';
 import type { FriendRoom } from '../../hooks/useFriendRoom';
 import { MoveHistory } from '../hud/MoveHistory';
-import { BookOpen, Box, Eye, Flag, Handshake, RotateCw, Smile, Swords, Wifi, WifiOff } from 'lucide-react';
+import { BarChart3, BookOpen, Box, Check, Copy, Eye, Flag, Handshake, RotateCw, Smile, Swords, Wifi, WifiOff } from 'lucide-react';
 
 interface SoloArenaProps {
   preferences: UserPreferences;
@@ -91,6 +94,10 @@ export function SoloArena({
   const [manual, setManual] = useState(player);
   const [pov3d, setPov3d] = useState(true);
   const [reviewPly, setReviewPly] = useState<number | null>(null);
+  const [reviewMode, setReviewMode] = useState(false);
+  const [reviewEvals, setReviewEvals] = useState<PositionEval[]>([]);
+  const [analyzingReview, setAnalyzingReview] = useState(false);
+  const [copiedTag, setCopiedTag] = useState<'pgn' | 'fen' | ''>('');
   const [checkmateFx, setCheckmateFx] = useState<CheckmateFxState | null>(null);
   const orientation = shared && preferences.autoFlipSolo ? state.turn : manual;
   const [pendingXp, setPendingXp] = useState(0);
@@ -110,6 +117,15 @@ export function SoloArena({
     ? [room.wins[seat], room.wins[other]]
     : [wins[0] + Number(result?.winner === player), wins[1] + Number(result?.winner === rival)];
   const complete = !options.series || score.includes(2);
+  const volt = useMoveGrades(
+    state.moves,
+    !preferences.reducedFx && !paused && !waiting && !result && reviewPly === null && !panel,
+    room
+      ? { player, initialPly: room.moves.length, spectator: !!spectator, gameOver: Boolean(result) }
+      : null,
+  );
+  // A local cut-in takes no time off either clock. Room clocks stay server-authoritative.
+  const holdPlay = paused || (volt.active && !room);
 
   // Apply accepted moves in order, including any missed during reconnection.
   const played = useRef(0);
@@ -165,7 +181,7 @@ export function SoloArena({
   }, [result, pendingXp, state.moves.length, onAward, onPlaying, player]);
 
   useEffect(() => {
-    if (options.mode !== 'bot' || state.turn !== rival || result || paused) return;
+    if (options.mode !== 'bot' || state.turn !== rival || result || holdPlay) return;
     let cancelled = false;
     const id = setTimeout(() => {
       void chooseBotMoveAsync(state.fen, options.difficulty).then((m) => {
@@ -176,10 +192,10 @@ export function SoloArena({
       cancelled = true;
       clearTimeout(id);
     };
-  }, [options, state.turn, state.fen, result, rival, attemptMove, paused]);
+  }, [options, state.turn, state.fen, result, rival, attemptMove, holdPlay]);
 
   useEffect(() => {
-    if (!roundSecs || !state.moves.length || paused || waiting || result) return;
+    if (!roundSecs || !state.moves.length || holdPlay || waiting || result) return;
     let last = performance.now();
     const id = setInterval(() => {
       const now = performance.now();
@@ -189,7 +205,7 @@ export function SoloArena({
       setClock((c) => c.map((v, i) => (i === active ? Math.max(0, v - elapsed) : v)));
     }, 200);
     return () => clearInterval(id);
-  }, [roundSecs, state.turn, state.moves.length, paused, waiting, result]);
+  }, [roundSecs, state.turn, state.moves.length, holdPlay, waiting, result]);
   useEffect(() => {
     if (!room && roundSecs && !result && clock.includes(0))
       flagTimeout(clock[0] === 0 ? 'w' : 'b');
@@ -469,6 +485,62 @@ export function SoloArena({
     return { pieces, checkedKing, last };
   }, [reviewPly, state.moves]);
 
+  const whiteName = player === 'w' ? name : rivalName;
+  const blackName = player === 'b' ? name : rivalName;
+
+  const startReview = useCallback(() => {
+    setPanel(null);
+    setReviewMode(true);
+    setReviewPly(state.moves.length > 0 ? 1 : 0);
+    if (reviewEvals.length === state.moves.length + 1) return;
+    setAnalyzingReview(true);
+    const startFen = new Chess().fen();
+    const fens = [startFen, ...state.moves.map((m) => m.fenAfter)];
+    void analyzeGameAsync(fens).then((evals) => {
+      setReviewEvals(evals);
+      setAnalyzingReview(false);
+    });
+  }, [state.moves, reviewEvals.length]);
+
+  const copyText = useCallback(async (text: string, tag: 'pgn' | 'fen') => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedTag(tag);
+      window.setTimeout(() => setCopiedTag(''), 1800);
+    } catch {
+      window.prompt(`Copy ${tag.toUpperCase()}`, text);
+    }
+  }, []);
+
+  const handleCopyPgn = useCallback(() => {
+    const pgn = buildPgn({
+      white: whiteName,
+      black: blackName,
+      moves: state.moves,
+      result,
+    });
+    void copyText(pgn, 'pgn');
+  }, [whiteName, blackName, state.moves, result, copyText]);
+
+  const activeFenForCopy =
+    reviewPly === null
+      ? state.fen
+      : reviewPly === 0
+        ? new Chess().fen()
+        : (state.moves[reviewPly - 1]?.fenAfter ?? state.fen);
+
+  const activeEvalIndex = reviewPly === null ? state.moves.length : reviewPly;
+  const activeEval: PositionEval = reviewEvals[activeEvalIndex] ?? { scoreCp: 0, mateIn: null };
+  const reviewSummary = useMemo(
+    () =>
+      reviewMode && reviewEvals.length === state.moves.length + 1
+        ? computeReviewStats(state.moves, reviewEvals, volt.grades)
+        : null,
+    [reviewMode, reviewEvals, state.moves, volt.grades],
+  );
+  const activeReviewTag =
+    reviewMode && activeEvalIndex > 0 ? reviewSummary?.swingTags[activeEvalIndex] : undefined;
+
   function flip() {
     if (shared && preferences.autoFlipSolo) onUpdatePreferences({ autoFlipSolo: false });
     setManual(orientation === 'w' ? 'b' : 'w');
@@ -519,6 +591,7 @@ export function SoloArena({
   const moves = (
     <MoveHistory
       moves={state.moves}
+      grades={volt.grades}
       pieceSet={preferences.pieceSet}
       reviewPly={reviewPly}
       onSelectPly={setReviewPly}
@@ -530,9 +603,20 @@ export function SoloArena({
       Leave spectate
     </button>
   ) : result ? (
-    <button className="result-link" onClick={() => setPanel('Result')}>
-      Show result
-    </button>
+    <>
+      {state.moves.length > 0 && (
+        <button
+          className="soft"
+          onClick={() => (reviewMode ? setReviewMode(false) : startReview())}
+        >
+          <BarChart3 />
+          {reviewMode ? 'Exit review' : 'Review'}
+        </button>
+      )}
+      <button className="result-link" onClick={() => setPanel('Result')}>
+        Show result
+      </button>
+    </>
   ) : (
     <>
       <button disabled={waiting} onClick={() => setPanel('Draw')}>
@@ -552,7 +636,11 @@ export function SoloArena({
     setPanel(null);
   }
   return (
-    <main className="arena">
+    <main
+      className="arena"
+      data-review={reviewMode || reviewPly !== null ? 'true' : undefined}
+      data-online={room ? 'true' : undefined}
+    >
       <div className="flank left">
         {person(rival)}
         <section className="rail">
@@ -600,42 +688,92 @@ export function SoloArena({
           </div>
         )}
         <div className="compact">{person(orientation === 'w' ? 'b' : 'w')}</div>
-        <ChessBoard
-          boardPieces={reviewBoard ? reviewBoard.pieces : state.boardPieces}
-          turn={state.turn}
-          orientation={orientation}
-          pieceSet={preferences.pieceSet}
-          boardTheme={preferences.boardTheme}
-          trailFx={preferences.trailFx}
-          selectedSquare={reviewBoard ? null : state.selectedSquare}
-          legalTargets={reviewBoard ? new Map() : state.legalTargets}
-          lastMove={reviewBoard ? reviewBoard.last : state.lastMove}
-          checkedKingSquare={reviewBoard ? reviewBoard.checkedKing : state.checkedKingSquare}
-          checkmateFx={reviewBoard ? null : checkmateFx}
-          pendingPromotion={result || reviewBoard ? null : state.pendingPromotion}
-          activePopup={reviewBoard ? null : activePopup}
-          shakeKey={shakeKey}
-          pov3d={pov3d}
-          reducedFx={preferences.reducedFx || Boolean(reviewBoard)}
-          disabled={!!result || waiting || paused || Boolean(reviewBoard) || spectator}
-          allowedColors={spectator ? [] : shared ? ['w', 'b'] : [player]}
-          onSelectSquare={selectSquare}
-          onAttemptMove={attemptMove}
-          onConfirmPromotion={confirmPromotion}
-          onCancelPromotion={cancelPromotion}
-          onClearSelection={clearSelection}
-        />
-        {reviewPly !== null && (
-          <div className="review-banner" role="status">
-            <span>
-              {reviewPly === 0
-                ? 'Viewing starting position'
-                : `Reviewing ply ${reviewPly} of ${state.moves.length}`}
-            </span>
-            <button type="button" onClick={() => setReviewPly(null)}>
-              Back to live
-            </button>
+        <div className={'board-with-eval' + (reviewMode ? ' has-eval' : '')}>
+          {reviewMode && (
+            <EvalBar
+              evaluation={activeEval}
+              orientation={orientation}
+              analyzing={analyzingReview}
+            />
+          )}
+          <ChessBoard
+            boardPieces={reviewBoard ? reviewBoard.pieces : state.boardPieces}
+            turn={state.turn}
+            orientation={orientation}
+            pieceSet={preferences.pieceSet}
+            boardTheme={preferences.boardTheme}
+            trailFx={preferences.trailFx}
+            selectedSquare={reviewBoard ? null : state.selectedSquare}
+            legalTargets={reviewBoard ? new Map() : state.legalTargets}
+            lastMove={reviewBoard ? reviewBoard.last : state.lastMove}
+            grade={volt.grades[reviewPly ?? state.moves.length]}
+            onFinishVolt={volt.active ? volt.finish : undefined}
+            checkedKingSquare={reviewBoard ? reviewBoard.checkedKing : state.checkedKingSquare}
+            checkmateFx={reviewBoard ? null : checkmateFx}
+            pendingPromotion={result || reviewBoard ? null : state.pendingPromotion}
+            activePopup={reviewBoard || volt.active ? null : activePopup}
+            shakeKey={shakeKey}
+            pov3d={pov3d}
+            reducedFx={preferences.reducedFx || Boolean(reviewBoard)}
+            disabled={!!result || waiting || paused || volt.active || Boolean(reviewBoard) || spectator}
+            allowedColors={spectator ? [] : shared ? ['w', 'b'] : [player]}
+            onSelectSquare={selectSquare}
+            onAttemptMove={attemptMove}
+            onConfirmPromotion={confirmPromotion}
+            onCancelPromotion={cancelPromotion}
+            onClearSelection={clearSelection}
+          />
+        </div>
+        {reviewMode ? (
+          <div className="review-panel" role="region" aria-label="Post-game review">
+            <div className="review-panel-top">
+              <div className="review-metrics">
+                <span className="review-eval-pill">{formatEvalLabel(activeEval)}</span>
+                {activeReviewTag && (
+                  <span className={'review-tag ' + activeReviewTag}>
+                    {activeReviewTag === 'brilliant'
+                      ? '!! Brilliant'
+                      : activeReviewTag === 'blunder'
+                        ? '?? Blunder'
+                        : activeReviewTag === 'inaccuracy'
+                          ? '?! Inaccuracy'
+                          : '! Great'}
+                  </span>
+                )}
+                {reviewSummary ? (
+                  <span className="review-acc">
+                    W {reviewSummary.whiteAccuracy}% · B {reviewSummary.blackAccuracy}% ·{' '}
+                    {reviewSummary.brilliants}!! / {reviewSummary.blunders}??
+                  </span>
+                ) : (
+                  <span className="review-acc">Analyzing in Web Worker…</span>
+                )}
+              </div>
+              <div className="review-export-btns">
+                <button type="button" onClick={handleCopyPgn}>
+                  {copiedTag === 'pgn' ? <Check /> : <Copy />}
+                  {copiedTag === 'pgn' ? 'PGN Copied' : 'Copy PGN'}
+                </button>
+                <button type="button" onClick={() => void copyText(activeFenForCopy, 'fen')}>
+                  {copiedTag === 'fen' ? <Check /> : <Copy />}
+                  {copiedTag === 'fen' ? 'FEN Copied' : 'Copy FEN'}
+                </button>
+              </div>
+            </div>
           </div>
+        ) : (
+          reviewPly !== null && (
+            <div className="review-banner" role="status">
+              <span>
+                {reviewPly === 0
+                  ? 'Viewing starting position'
+                  : `Reviewing ply ${reviewPly} of ${state.moves.length}`}
+              </span>
+              <button type="button" onClick={() => setReviewPly(null)}>
+                Back to live
+              </button>
+            </div>
+          )
         )}
         <div className="compact">{person(orientation)}</div>
         <div className="match-controls">
@@ -685,6 +823,8 @@ export function SoloArena({
           onContinue={() => onContinue(score, complete)}
           onHome={onHome}
           onView={() => setPanel(null)}
+          onReview={startReview}
+          onCopyPgn={handleCopyPgn}
         />
       )}
       {panel && panel !== 'Result' && (

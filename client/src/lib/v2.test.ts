@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { TACTICAL_PUZZLES } from './puzzles';
-import { chooseBotMove } from './botEngine';
+import { chooseBotMove, evaluatePosition } from './botEngine';
+import { buildPgn, computeReviewStats, evalToWhitePercent, formatEvalLabel } from './pgn';
 import {
   DEFAULT_PROGRESSION,
   QUEST_DEFS,
@@ -97,5 +98,50 @@ describe('Progression & Daily Quest auto-reset', () => {
 
     const capped = advanceQuest(sameDay, 'piece-hunter', 99);
     expect(capped.questProgress['piece-hunter']).toBe(10);
+  });
+});
+
+describe('Post-Game Review, Evaluation Bar & PGN Export', () => {
+  it('generates standard PGN with headers, SAN moves, and result tag', () => {
+    const pgn = buildPgn({
+      white: 'Sam',
+      black: 'Grand Rook',
+      result: { winner: 'b', reason: 'checkmate' },
+      date: new Date(2026, 11, 28),
+      moves: [
+        { ply: 1, moveNumber: 1, color: 'w', from: 'f2', to: 'f3', piece: 'p', san: 'f3', flags: 'n', fenAfter: '', isCheck: false, isCheckmate: false, isCastle: null, isEnPassant: false },
+        { ply: 2, moveNumber: 1, color: 'b', from: 'e7', to: 'e5', piece: 'p', san: 'e5', flags: 'b', fenAfter: '', isCheck: false, isCheckmate: false, isCastle: null, isEnPassant: false },
+        { ply: 3, moveNumber: 2, color: 'w', from: 'g2', to: 'g4', piece: 'p', san: 'g4', flags: 'b', fenAfter: '', isCheck: false, isCheckmate: false, isCastle: null, isEnPassant: false },
+        { ply: 4, moveNumber: 2, color: 'b', from: 'd8', to: 'h4', piece: 'q', san: 'Qh4#', flags: 'n', fenAfter: '', isCheck: true, isCheckmate: true, isCastle: null, isEnPassant: false },
+      ],
+    });
+    expect(pgn).toContain('[White "Sam"]');
+    expect(pgn).toContain('[Black "Grand Rook"]');
+    expect(pgn).toContain('[Result "0-1"]');
+    expect(pgn).toContain('1. f3 e5 2. g4 Qh4# 0-1');
+  });
+
+  it('evaluates checkmate and winning positions accurately and maps eval bar percentages', () => {
+    const mateFen = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3';
+    const mateEval = evaluatePosition(mateFen);
+    expect(mateEval.mateIn).toBe(-1);
+    expect(evalToWhitePercent(mateEval)).toBe(0);
+    expect(formatEvalLabel(mateEval)).toBe('-M1');
+
+    const stats = computeReviewStats(
+      [
+        { ply: 1, moveNumber: 1, color: 'w', from: 'e2', to: 'e4', piece: 'p', san: 'e4', flags: 'b', fenAfter: '', isCheck: false, isCheckmate: false, isCastle: null, isEnPassant: false },
+        { ply: 2, moveNumber: 1, color: 'b', from: 'f7', to: 'f6', piece: 'p', san: 'f6', flags: 'n', fenAfter: '', isCheck: false, isCheckmate: false, isCastle: null, isEnPassant: false },
+      ],
+      [
+        { scoreCp: 20, mateIn: null },
+        { scoreCp: 35, mateIn: null },
+        { scoreCp: 340, mateIn: null },
+      ],
+      {},
+    );
+    expect(stats.blunders).toBe(1);
+    expect(stats.swingTags[2]).toBe('blunder');
+    expect(stats.whiteAccuracy).toBeGreaterThan(stats.blackAccuracy);
   });
 });

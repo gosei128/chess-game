@@ -17,6 +17,8 @@ import {
 } from '@arcade-chess/shared';
 import type { BoardPieceCell, LastMoveInfo, LegalTargetInfo } from '../../hooks/useChessGame';
 import { PromotionPicker } from './PromotionPicker';
+import { annotations, type MoveQuality } from '../../lib/moveQuality';
+import { VoltBurst } from './VoltBurst';
 import { MoveDashFx, getAnimatedDestSquares, type MoveAnimMode } from './MoveDashFx';
 
 export interface BoardPopupFx {
@@ -42,6 +44,8 @@ interface ChessBoardProps {
   selectedSquare: Square | null;
   legalTargets: Map<Square, LegalTargetInfo>;
   lastMove: LastMoveInfo | null;
+  grade?: MoveQuality;
+  onFinishVolt?: () => void;
   checkedKingSquare: Square | null;
   checkmateFx?: CheckmateFxState | null;
   pendingPromotion: PendingPromotion | null;
@@ -99,6 +103,8 @@ export function ChessBoard({
   selectedSquare,
   legalTargets,
   lastMove,
+  grade,
+  onFinishVolt,
   checkedKingSquare,
   checkmateFx = null,
   pendingPromotion,
@@ -481,6 +487,13 @@ export function ChessBoard({
                   />
                 )}
 
+                {isLastTo && grade && !onFinishVolt && !isAnimHidden && (
+                  <b className={'square-grade board-popup-upright ' + grade}
+                    role="img" aria-label={annotations[grade].label} title={annotations[grade].label}>
+                    {annotations[grade].symbol}
+                  </b>
+                )}
+
                 {/* Crisp Board Coordinates */}
                 {showRankLabel && (
                   <span
@@ -608,6 +621,11 @@ export function ChessBoard({
           )}
         </div>
       </div>
+
+      {grade === 'brilliant' && onFinishVolt && lastMove && !activeMoveAnim && (
+        <VoltBurst key={lastMove.ply} square={lastMove.to}
+          piece={lastMove.promotion ?? lastMove.piece} pieceSet={pieceSet} onFinish={onFinishVolt} />
+      )}
 
       {/* Floating Drag Ghost portaled to body so .board-pov-stage's CSS perspective never offsets position:fixed */}
       {drag?.isDragging &&

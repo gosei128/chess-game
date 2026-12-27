@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import type {
+  AccountProfile,
   BoardThemeId,
   MatchOptions,
   PennantFrameId,
@@ -14,6 +15,7 @@ import { SidebarNav } from './components/hud/SidebarNav';
 import { Dialog } from './components/hud/NavOverlays';
 import { loadPreferences, savePreferences } from './lib/preferences';
 import { applyXpReward, loadArcadeProfile, saveArcadeProfile } from './lib/arcadeState';
+import { recordServerBotMatch, syncServerAccount } from './lib/accountClient';
 import {
   QUEST_DEFS,
   advanceQuest,
@@ -55,6 +57,7 @@ export default function App() {
   const [preferences, setPreferences] = useState(loadPreferences);
   const [profile, setProfile] = useState(loadArcadeProfile);
   const [progression, setProgression] = useState(loadProgression);
+  const [account, setAccount] = useState<AccountProfile | null>(null);
   const [muted, setMuted] = useState(false);
   const [section, setSection] = useState<Section | 'Settings' | 'Leave' | null>(() =>
     location.hash === '#settings' ? 'Settings' : null,
@@ -64,10 +67,40 @@ export default function App() {
   const [round, setRound] = useState(1);
   const [seriesId, setSeriesId] = useState(0);
   const [wins, setWins] = useState<[number, number]>([0, 0]);
-  const friend = useFriendRoom(preferences.champion);
+  const friend = useFriendRoom(preferences.champion, account?.id);
   const room = friend.room;
   const online = room?.names.length === 2;
   const match = online ? room.options : options;
+
+  // Debounced server account sync for persistent Elo, coins, gems & live leaderboards
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void syncServerAccount({
+        nickname: preferences.nickname.trim() || 'Sam',
+        champion: preferences.champion ?? 4,
+        level: profile.level,
+        xp: profile.xp,
+        coins: profile.coins,
+        gems: profile.gems,
+        wins: progression.totalWins,
+        winStreak: profile.winStreak,
+        ownedIds: progression.ownedIds,
+      }).then((synced) => {
+        if (synced) setAccount(synced);
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [
+    preferences.nickname,
+    preferences.champion,
+    profile.level,
+    profile.xp,
+    profile.coins,
+    profile.gems,
+    profile.winStreak,
+    progression.totalWins,
+    progression.ownedIds,
+  ]);
 
   useEffect(() => {
     document.documentElement.dataset.reducedFx = String(preferences.reducedFx);
@@ -120,12 +153,22 @@ export default function App() {
     [],
   );
 
-  const award = useCallback((xp: number, won: boolean, draw: boolean) => {
-    setProfile((p) => applyXpReward(p, xp, won, won ? 85 : draw ? 45 : 30));
-    if (won) setProgression((pr) => ({ ...pr, totalWins: pr.totalWins + 1 }));
-    setPlaying(false);
-    setSection(null);
-  }, []);
+  const award = useCallback(
+    (xp: number, won: boolean, draw: boolean) => {
+      setProfile((p) => applyXpReward(p, xp, won, won ? 85 : draw ? 45 : 30));
+      if (won) setProgression((pr) => ({ ...pr, totalWins: pr.totalWins + 1 }));
+      if (!online && options?.mode === 'bot') {
+        void recordServerBotMatch(won ? 'win' : draw ? 'draw' : 'loss', options.difficulty).then(
+          (updated) => {
+            if (updated) setAccount(updated);
+          },
+        );
+      }
+      setPlaying(false);
+      setSection(null);
+    },
+    [online, options?.difficulty, options?.mode],
+  );
 
   const handleQuestEvent = useCallback((id: QuestId, delta = 1) => {
     setProgression((prev) => advanceQuest(prev, id, delta));
@@ -293,6 +336,7 @@ export default function App() {
                 friend={friend}
                 onLaunch={launch}
                 profile={profile}
+                account={account}
                 progression={progression}
                 onOpenSettings={openSettings}
                 onOpenSection={openSection}
@@ -333,6 +377,7 @@ export default function App() {
               {section === 'Leaderboards' && (
                 <LeaderboardsPage
                   profile={profile}
+                  account={account}
                   progression={progression}
                   name={preferences.nickname}
                 />

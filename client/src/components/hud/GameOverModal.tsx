@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import type { GameEndReason, GameResult, MoveRecord, PieceColor } from '@arcade-chess/shared';
-import { RotateCw, ArrowRight } from 'lucide-react';
+import { RotateCw, ArrowRight, BarChart3, Check, Copy } from 'lucide-react';
 import { Dialog } from './NavOverlays';
 import { LevelBar } from './TopNavBar';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
@@ -31,6 +32,8 @@ interface Props {
   onContinue: () => void;
   onHome: () => void;
   onView: () => void;
+  onReview?: () => void;
+  onCopyPgn?: () => void;
 }
 
 export function GameOverModal({
@@ -48,7 +51,10 @@ export function GameOverModal({
   onContinue,
   onHome,
   onView,
+  onReview,
+  onCopyPgn,
 }: Props) {
+  const [copiedPgn, setCopiedPgn] = useState(false);
   const draw = result.winner === 'draw',
     won = result.winner === player;
   const title = draw ? 'Game drawn' : (won ? name : rival) + ' wins!';
@@ -102,6 +108,27 @@ export function GameOverModal({
           </>
         )}
       </button>
+      {onReview && moves.length > 0 && (
+        <div className="pair">
+          <button className="soft" onClick={onReview}>
+            <BarChart3 />
+            Review Match
+          </button>
+          {onCopyPgn && (
+            <button
+              className="soft"
+              onClick={() => {
+                onCopyPgn();
+                setCopiedPgn(true);
+                window.setTimeout(() => setCopiedPgn(false), 1800);
+              }}
+            >
+              {copiedPgn ? <Check /> : <Copy />}
+              {copiedPgn ? 'PGN Copied' : 'Copy PGN'}
+            </button>
+          )}
+        </div>
+      )}
       <div className="pair">
         <button className="soft" onClick={onView}>
           View board

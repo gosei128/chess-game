@@ -4,6 +4,7 @@ import type {
   ActionAck,
   ConnectionQuality,
   MatchOptions,
+  QueueStatus,
   RoomMove,
   RoomState,
   Seat,
@@ -46,7 +47,7 @@ function qualityFromPing(pingMs: number | null, offline: boolean): ConnectionQua
   return 'poor';
 }
 
-export function useFriendRoom(champion = 4) {
+export function useFriendRoom(champion = 4, playerId?: string) {
   const generation = useRef(0);
   const current = useRef<Socket | null>(null);
   const resumeRef = useRef<SavedSession | null>(null);
@@ -58,6 +59,7 @@ export function useFriendRoom(champion = 4) {
   const [room, setRoom] = useState<RoomState | null>(null);
   const [seat, setSeat] = useState<Seat>(0);
   const [spectator, setSpectator] = useState(false);
+  const [queueStatus, setQueueStatus] = useState<QueueStatus | null>(null);
   const [problem, setProblem] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -84,6 +86,7 @@ export function useFriendRoom(champion = 4) {
     saveSession(null);
     setRoom(null);
     setSpectator(false);
+    setQueueStatus(null);
     setConnecting(false);
     setOffline(false);
     setPingMs(null);
@@ -189,6 +192,10 @@ export function useFriendRoom(champion = 4) {
 
       socket.on('seat', setSeat);
       socket.on('spectator', setSpectator);
+      socket.on('queue:status', (status: QueueStatus) => {
+        setConnecting(false);
+        setQueueStatus(status.queued ? status : null);
+      });
       socket.on('resumeToken', (payload: SavedSession) => {
         resumeRef.current = payload;
         saveSession(payload);
@@ -201,6 +208,7 @@ export function useFriendRoom(champion = 4) {
         joined = true;
         setConnecting(false);
         setOffline(false);
+        if (state.names.length >= 2) setQueueStatus(null);
         setRoom(state);
       });
       socket.on('emote', (index: number) => setReaction({ index }));
@@ -229,8 +237,21 @@ export function useFriendRoom(champion = 4) {
     leave();
     setConnecting(true);
     await attachSocket((socket) => {
-      socket.emit('enter', name, options, code, champion);
+      socket.emit('enter', name, options, code, champion, playerId);
     });
+  }
+
+  async function joinQueue(name: string, options: MatchOptions) {
+    leave();
+    setConnecting(true);
+    await attachSocket((socket) => {
+      socket.emit('queue:join', name, options, champion, playerId);
+    });
+  }
+
+  function cancelQueue() {
+    current.current?.emit('queue:leave');
+    leave();
   }
 
   function send(
@@ -274,6 +295,7 @@ export function useFriendRoom(champion = 4) {
     room,
     seat,
     spectator,
+    queueStatus,
     problem,
     connecting,
     offline,
@@ -282,6 +304,8 @@ export function useFriendRoom(champion = 4) {
     clockOffsetMs,
     reaction,
     enter,
+    joinQueue,
+    cancelQueue,
     leave,
     send,
   };

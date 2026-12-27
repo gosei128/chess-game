@@ -285,12 +285,41 @@ export function chooseBotMove(
   };
 }
 
+/**
+ * Evaluates a single FEN position from White's perspective using a shallow
+ * alpha-beta search so Post-Game Review has accurate tactical scores.
+ */
+export function evaluatePosition(
+  fen: string,
+  depth = 2,
+): { scoreCp: number; mateIn: number | null } {
+  const chess = new Chess(fen);
+  if (chess.isCheckmate()) {
+    // Side to move is checkmated
+    return { scoreCp: chess.turn() === 'w' ? -99999 : 99999, mateIn: chess.turn() === 'w' ? -1 : 1 };
+  }
+  if (chess.isDraw()) {
+    return { scoreCp: 0, mateIn: null };
+  }
+  const maximizing = chess.turn() === 'w';
+  const deadline = performance.now() + 45;
+  const val = alphabeta(chess, depth, -Infinity, Infinity, maximizing, 'w', deadline, false);
+  if (Math.abs(val) > 50000) {
+    return { scoreCp: val > 0 ? 99999 : -99999, mateIn: val > 0 ? 1 : -1 };
+  }
+  return { scoreCp: Math.round(val), mateIn: null };
+}
+
+export function analyzeGamePositions(fens: string[]): Array<{ scoreCp: number; mateIn: number | null }> {
+  return fens.map((fen) => evaluatePosition(fen, 2));
+}
+
 let botWorkerInstance: Worker | null = null;
 let botWorkerBroken = false;
 let botReqId = 0;
 const pendingBotRequests = new Map<
   number,
-  { resolve: (move: BotMoveDecision | null) => void }
+  { resolve: (payload: unknown) => void }
 >();
 
 function getBotWorker(): Worker | null {
@@ -298,13 +327,16 @@ function getBotWorker(): Worker | null {
   if (botWorkerInstance) return botWorkerInstance;
   try {
     const worker = new Worker(new URL('./botWorker.ts', import.meta.url), { type: 'module' });
-    worker.addEventListener('message', (event: MessageEvent<{ id: number; move: BotMoveDecision | null }>) => {
-      const entry = pendingBotRequests.get(event.data.id);
-      if (entry) {
-        pendingBotRequests.delete(event.data.id);
-        entry.resolve(event.data.move);
-      }
-    });
+    worker.addEventListener(
+      'message',
+      (event: MessageEvent<{ id: number; move?: BotMoveDecision | null; evals?: Array<{ scoreCp: number; mateIn: number | null }> }>) => {
+        const entry = pendingBotRequests.get(event.data.id);
+        if (entry) {
+          pendingBotRequests.delete(event.data.id);
+          entry.resolve(event.data.evals !== undefined ? event.data.evals : event.data.move ?? null);
+        }
+      },
+    );
     worker.addEventListener('error', () => {
       botWorkerBroken = true;
       worker.terminate();
@@ -337,7 +369,31 @@ export function chooseBotMoveAsync(
   }
   const id = ++botReqId;
   return new Promise<BotMoveDecision | null>((resolve) => {
-    pendingBotRequests.set(id, { resolve });
-    worker.postMessage({ id, fen, difficulty });
+    pendingBotRequests.set(id, { resolve: (val) => resolve(val as BotMoveDecision | null) });
+    worker.postMessage({ type: 'move', id, fen, difficulty });
+  });
+}
+
+/**
+ * Evaluates every ply of a finished game off the main thread for Post-Game Review.
+ */
+export function analyzeGameAsync(
+  fens: string[],
+): Promise<Array<{ scoreCp: number; mateIn: number | null }>> {
+  const worker = getBotWorker();
+  if (!worker) {
+    return Promise.resolve(analyzeGamePositions(fens));
+  }
+  const id = ++botReqId;
+  return new Promise((resolve) => {
+    pendingBotRequests.set(id, {
+      resolve: (val) =>
+        resolve(
+          Array.isArray(val)
+            ? (val as Array<{ scoreCp: number; mateIn: number | null }>)
+            : analyzeGamePositions(fens),
+        ),
+    });
+    worker.postMessage({ type: 'analyze', id, fens });
   });
 }
