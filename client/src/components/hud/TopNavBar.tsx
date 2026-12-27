@@ -10,7 +10,12 @@ import {
 } from 'lucide-react';
 import type { UserPreferences } from '@arcade-chess/shared';
 import type { ArcadeProfile } from '../../lib/arcadeState';
-import { ChessArcadeLogo } from './ArcadeIcons';
+import {
+  BlueGemIcon,
+  ChessArcadeLogo,
+  GoldCoinIcon,
+  WinStreakFlameIcon,
+} from './ArcadeIcons';
 
 export const sections = [
   ['Quests', Target],
@@ -42,12 +47,14 @@ export function TopNavBar({
   onHome,
   onSettings,
   hub,
+  settingsOpen = false,
   onSection,
 }: PreferencesProps & {
   profile: ArcadeProfile;
   onHome: () => void;
   onSettings: () => void;
   hub: boolean;
+  settingsOpen?: boolean;
   onSection: (section: Section) => void;
 }) {
   const sound = preferences.soundEnabled;
@@ -67,6 +74,38 @@ export function TopNavBar({
         </nav>
       )}
       <div className="tools">
+        <div className="hud-pills" aria-label="Player balances">
+          <button
+            type="button"
+            className="hud-pill streak"
+            onClick={onSettings}
+            title="Win streak"
+            aria-label={'Win streak ' + profile.winStreak}
+          >
+            <WinStreakFlameIcon />
+            <span>{profile.winStreak}</span>
+          </button>
+          <button
+            type="button"
+            className="hud-pill coins"
+            onClick={onSettings}
+            title="Coins"
+            aria-label={profile.coins + ' coins'}
+          >
+            <GoldCoinIcon />
+            <span>{profile.coins.toLocaleString()}</span>
+          </button>
+          <button
+            type="button"
+            className="hud-pill gems"
+            onClick={onSettings}
+            title="Gems"
+            aria-label={profile.gems + ' gems'}
+          >
+            <BlueGemIcon />
+            <span>{profile.gems.toLocaleString()}</span>
+          </button>
+        </div>
         {!hub && (
           <button onClick={onHome} className="home-link" aria-label="Play hub">
             <House />
@@ -80,10 +119,20 @@ export function TopNavBar({
         >
           {sound ? <Volume2 /> : <VolumeX />}
         </button>
-        <button onClick={onSettings} aria-label="Settings">
+        <button
+          className={settingsOpen ? 'active-nav' : undefined}
+          onClick={onSettings}
+          aria-label="Settings"
+          aria-current={settingsOpen ? 'page' : undefined}
+        >
           <Settings />
         </button>
-        <button className="profile" onClick={onSettings} aria-label="Profile and settings">
+        <button
+          className={'profile' + (settingsOpen ? ' active-nav' : '')}
+          onClick={onSettings}
+          aria-label="Profile and settings"
+          aria-current={settingsOpen ? 'page' : undefined}
+        >
           <LevelBar profile={profile} />
           <img src="/assets/avatar-sam.png" alt="" />
         </button>

@@ -2,7 +2,8 @@ import type { GameEndReason, GameResult, MoveRecord, PieceColor } from '@arcade-
 import { RotateCw, ArrowRight } from 'lucide-react';
 import { Dialog } from './NavOverlays';
 import { LevelBar } from './TopNavBar';
-import type { ArcadeProfile } from '../../lib/arcadeState';
+import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
+import { AnimatedEmote } from './AnimatedEmote';
 
 const REASON_LABELS: Record<GameEndReason, string> = {
   checkmate: 'CHECKMATE',
@@ -64,10 +65,11 @@ export function GameOverModal({
   };
   const count = Math.ceil(moves.length / 2);
   const captures = moves.filter((m) => m.captured).length;
+  const verdictEmote = ARCADE_EMOTES[draw ? 5 : won ? 4 : 1];
   return (
     <Dialog title={title} onClose={onView}>
       <div className="verdict">
-        <img src={'/assets/emote-' + (draw ? 6 : won ? 5 : 2) + '.png'} alt="" />
+        <AnimatedEmote emote={verdictEmote} size="verdict" decorative />
         <p>
           {REASON_LABELS[result.reason].toLowerCase().replace(/^./, (s) => s.toUpperCase())}
           {score && ' · ' + score + ' series'}
@@ -101,8 +103,12 @@ export function GameOverModal({
         )}
       </button>
       <div className="pair">
-        <button onClick={onView}>View board</button>
-        <button onClick={onHome}>Play hub</button>
+        <button className="soft" onClick={onView}>
+          View board
+        </button>
+        <button className="soft" onClick={onHome}>
+          Play hub
+        </button>
       </div>
     </Dialog>
   );

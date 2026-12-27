@@ -17,6 +17,7 @@ interface Props {
   pieceSet: string;
   wins: number;
   reaction?: EmoteDef;
+  reactionKey?: number;
 }
 
 function format(seconds: number) {
@@ -36,6 +37,7 @@ export function PlayerCard({
   pieceSet,
   wins,
   reaction,
+  reactionKey,
   shared,
 }: Props) {
   const side = color === 'w' ? 'White' : 'Black';
@@ -79,7 +81,7 @@ export function PlayerCard({
         <Timer />
         {clock === null ? <Unlimited aria-label="Untimed" /> : format(clock)}
       </div>
-      {reaction && <EmoteBubble emote={reaction} />}
+      {reaction && <EmoteBubble key={reactionKey} emote={reaction} />}
     </section>
   );
 }

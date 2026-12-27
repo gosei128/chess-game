@@ -33,6 +33,7 @@ export function ArcadeRightRail({
         {ARCADE_EMOTES.map((e) => (
           <button
             key={e.id}
+            data-emote={e.id}
             disabled={cooling}
             onClick={() => send(e)}
             title={e.label + ' [' + e.hotkey + ']'}

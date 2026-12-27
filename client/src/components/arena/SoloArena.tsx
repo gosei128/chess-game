@@ -372,6 +372,9 @@ export function SoloArena({
         reaction={
           activeEmote?.sender === (isRival ? 'opponent' : 'player') ? activeEmote.emote : undefined
         }
+        reactionKey={
+          activeEmote?.sender === (isRival ? 'opponent' : 'player') ? activeEmote.key : undefined
+        }
       />
     );
   }
@@ -525,6 +528,7 @@ export function SoloArena({
               </button>
               {panel === 'Draw' && room?.drawOffer === seat ? (
                 <button
+                  className="soft"
                   onClick={() => {
                     friend.send('decline');
                     setPanel(null);
@@ -533,7 +537,7 @@ export function SoloArena({
                   Withdraw offer
                 </button>
               ) : (
-                <button onClick={confirm}>
+                <button className={panel === 'Resign' ? 'danger' : 'soft'} onClick={confirm}>
                   {panel === 'Draw'
                     ? room
                       ? 'Offer draw'
@@ -551,7 +555,9 @@ export function SoloArena({
           <button className="primary" onClick={() => friend.send('draw')}>
             Accept draw
           </button>
-          <button onClick={() => friend.send('decline')}>Decline</button>
+          <button className="soft" onClick={() => friend.send('decline')}>
+            Decline
+          </button>
         </Dialog>
       )}
     </main>

@@ -1,0 +1,1067 @@
+/* ==========================================================================
+   Animated Chess Emotes — Per-character motion choreography & SVG particle FX
+   ========================================================================== */
+
+.bubble.emote-bubble {
+  position: relative;
+  overflow: visible;
+  gap: 7px;
+  padding: 6px 14px 6px 6px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #ffffff 0%, #f4f7ff 100%);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.9),
+    0 5px 0 var(--ink),
+    0 10px 20px rgba(9, 19, 46, 0.34);
+  transform-origin: 50% 85%;
+  animation: emote-bubble-pop 0.36s cubic-bezier(0.2, 0.95, 0.25, 1.32) both;
+}
+
+.duelist .bubble.emote-bubble {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 6;
+}
+
+/* Comic speech pointer tail beneath desktop bubbles */
+.duelist .bubble.emote-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  width: 14px;
+  height: 14px;
+  translate: -50% 0;
+  rotate: 45deg;
+  border-radius: 2px;
+  background: #f4f7ff;
+  border-right: 2.5px solid var(--ink);
+  border-bottom: 2.5px solid var(--ink);
+  box-shadow: 2px 3px 0 var(--ink);
+  z-index: -1;
+}
+
+/* Per-emote subtle bubble tint accents */
+.emote-bubble-laugh-knight {
+  background: linear-gradient(180deg, #ffffff 0%, #fff8e3 100%);
+}
+.emote-bubble-shock-king {
+  background: linear-gradient(180deg, #ffffff 0%, #eef8ff 100%);
+}
+.emote-bubble-angry-rook {
+  background: linear-gradient(180deg, #fff8f8 0%, #ffe6e6 100%);
+}
+.emote-bubble-flex-pawn {
+  background: linear-gradient(180deg, #ffffff 0%, #fff6d9 100%);
+}
+.emote-bubble-love-queen {
+  background: linear-gradient(180deg, #ffffff 0%, #ffebf2 100%);
+}
+.emote-bubble-smug-bishop {
+  background: linear-gradient(180deg, #ffffff 0%, #ecfdf8 100%);
+}
+
+/* Preview sample stage needs headroom for floating particles */
+.sample {
+  padding: 18px 0 10px;
+  min-height: 108px;
+  align-items: center;
+  overflow: visible;
+}
+
+/* Animated stage container */
+.emote-stage {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  overflow: visible;
+  user-select: none;
+  pointer-events: none;
+}
+
+.emote-stage[data-size='bubble'] {
+  width: 66px;
+  height: 66px;
+}
+
+.emote-stage[data-size='verdict'] {
+  grid-row: 1;
+  width: 124px;
+  height: 124px;
+  margin: 0 auto 12px;
+}
+
+.emote-stage .emote-art {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  will-change: transform;
+  transform-origin: 50% 88%;
+  filter: drop-shadow(0 3px 2px rgba(16, 25, 60, 0.25));
+}
+
+.emote-stage[data-size='verdict'] .emote-art {
+  filter: drop-shadow(0 5px 4px rgba(16, 25, 60, 0.42));
+}
+
+.emote-aura {
+  position: absolute;
+  inset: 8%;
+  border-radius: 50%;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.emote-fx {
+  position: absolute;
+  inset: -14%;
+  width: 128%;
+  height: 128%;
+  z-index: 3;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.emote-fx .fx-p {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+/* Callout typography */
+.bubble .emote-callout {
+  position: relative;
+  z-index: 2;
+  font: 700 20px/1 var(--font-display);
+  letter-spacing: -0.02em;
+  display: inline-block;
+  transform-origin: left center;
+}
+
+/* --------------------------------------------------------------------------
+   1. LAUGHING KNIGHT — Head-back cackle + flying tears + comic laugh bursts
+   -------------------------------------------------------------------------- */
+.emote-laugh-knight .emote-aura {
+  background: radial-gradient(circle, rgba(255, 213, 101, 0.65) 0%, rgba(255, 213, 101, 0) 70%);
+  animation: emote-aura-pulse 0.72s ease-in-out infinite;
+}
+
+.emote-laugh-knight .emote-art {
+  transform-origin: 48% 88%;
+  animation: emote-knight-laugh 0.72s cubic-bezier(0.36, 0.07, 0.19, 0.97) infinite;
+}
+
+.emote-laugh-knight .fx-tear-l {
+  animation: emote-tear-left 0.95s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+}
+
+.emote-laugh-knight .fx-tear-r {
+  animation: emote-tear-right 0.95s cubic-bezier(0.22, 0.61, 0.36, 1) 0.36s infinite;
+}
+
+.emote-laugh-knight .fx-ha-burst {
+  animation: emote-ha-pop 0.72s ease-out infinite;
+}
+
+.emote-bubble-laugh-knight .emote-callout {
+  color: #1c2c66;
+  animation: emote-callout-laugh 0.72s ease-in-out infinite;
+}
+
+/* --------------------------------------------------------------------------
+   2. SHOCKED KING — Startled jump + panic shiver + flying sweat + shock zaps
+   -------------------------------------------------------------------------- */
+.emote-shock-king .emote-aura {
+  background: radial-gradient(circle, rgba(107, 228, 255, 0.6) 0%, rgba(255, 94, 108, 0) 72%);
+  animation: emote-shock-aura 0.55s ease-in-out infinite;
+}
+
+.emote-shock-king .emote-art {
+  transform-origin: 50% 88%;
+  animation: emote-king-shock 1.25s ease-in-out infinite;
+}
+
+.emote-shock-king .fx-sweat-1 {
+  animation: emote-sweat-left 0.88s ease-out infinite;
+}
+
+.emote-shock-king .fx-sweat-2 {
+  animation: emote-sweat-right 0.88s ease-out 0.22s infinite;
+}
+
+.emote-shock-king .fx-sweat-3 {
+  animation: emote-sweat-left-low 0.88s ease-out 0.44s infinite;
+}
+
+.emote-shock-king .fx-zap-l {
+  animation: emote-zap-flash 0.52s steps(2, end) infinite;
+}
+
+.emote-shock-king .fx-zap-r {
+  animation: emote-zap-flash 0.52s steps(2, end) 0.26s infinite;
+}
+
+.emote-bubble-shock-king .emote-callout {
+  color: #d62849;
+  font-size: 24px;
+  animation: emote-callout-shock 0.45s ease-in-out infinite;
+}
+
+/* --------------------------------------------------------------------------
+   3. STEAMING ROOK — Pressurized rumble + crimson heat + dual billowing steam
+   -------------------------------------------------------------------------- */
+.emote-angry-rook .emote-aura {
+  background: radial-gradient(circle, rgba(255, 72, 72, 0.65) 0%, rgba(255, 138, 61, 0) 72%);
+  animation: emote-heat-aura 0.68s ease-in-out infinite;
+}
+
+.emote-angry-rook .emote-art {
+  transform-origin: 50% 90%;
+  animation: emote-rook-steam 0.85s ease-in-out infinite;
+}
+
+.emote-angry-rook .fx-steam-l1 {
+  animation: emote-steam-left 0.96s ease-out infinite;
+}
+
+.emote-angry-rook .fx-steam-l2 {
+  animation: emote-steam-left 0.96s ease-out 0.48s infinite;
+}
+
+.emote-angry-rook .fx-steam-r1 {
+  animation: emote-steam-right 0.96s ease-out 0.12s infinite;
+}
+
+.emote-angry-rook .fx-steam-r2 {
+  animation: emote-steam-right 0.96s ease-out 0.6s infinite;
+}
+
+.emote-angry-rook .fx-anger {
+  animation: emote-anger-throb 0.42s ease-in-out infinite;
+}
+
+.emote-bubble-angry-rook .emote-callout {
+  color: #b91c2e;
+  animation: emote-callout-rumble 0.28s linear infinite;
+}
+
+/* --------------------------------------------------------------------------
+   4. FLEXING PAWN — Double bicep pump + golden power ring + sparkling gleams
+   -------------------------------------------------------------------------- */
+.emote-flex-pawn .emote-aura {
+  border: 3px solid rgba(255, 200, 56, 0.85);
+  background: radial-gradient(circle, rgba(255, 224, 92, 0.62) 0%, rgba(255, 200, 56, 0) 70%);
+  animation: emote-power-ring 1.15s cubic-bezier(0.2, 0.85, 0.35, 1) infinite;
+}
+
+.emote-flex-pawn .emote-art {
+  transform-origin: 50% 90%;
+  animation: emote-pawn-flex 1.15s cubic-bezier(0.3, 0.85, 0.35, 1) infinite;
+}
+
+.emote-flex-pawn .fx-gleam-l {
+  animation: emote-gleam-twinkle 1.15s ease-in-out 0.12s infinite;
+}
+
+.emote-flex-pawn .fx-gleam-r {
+  animation: emote-gleam-twinkle 1.15s ease-in-out 0.42s infinite;
+}
+
+.emote-flex-pawn .fx-gleam-top {
+  animation: emote-gleam-twinkle 1.15s ease-in-out 0.68s infinite;
+}
+
+.emote-bubble-flex-pawn .emote-callout {
+  color: #a65200;
+  animation: emote-callout-flex 1.15s ease-out infinite;
+}
+
+/* --------------------------------------------------------------------------
+   5. LOVE QUEEN — Buoyant dreamy sway + heart-beat + rising cartoon hearts
+   -------------------------------------------------------------------------- */
+.emote-love-queen .emote-aura {
+  background: radial-gradient(circle, rgba(255, 117, 159, 0.56) 0%, rgba(255, 117, 159, 0) 72%);
+  animation: emote-love-aura 1.1s ease-in-out infinite;
+}
+
+.emote-love-queen .emote-art {
+  transform-origin: 50% 62%;
+  animation: emote-queen-love 1.15s ease-in-out infinite;
+}
+
+.emote-love-queen .fx-heart-1 {
+  animation: emote-heart-float-l 1.35s ease-out infinite;
+}
+
+.emote-love-queen .fx-heart-2 {
+  animation: emote-heart-float-r 1.35s ease-out 0.25s infinite;
+}
+
+.emote-love-queen .fx-heart-3 {
+  animation: emote-heart-float-c 1.25s ease-out 0.55s infinite;
+}
+
+.emote-love-queen .fx-heart-4 {
+  animation: emote-heart-float-l 1.35s ease-out 0.78s infinite;
+}
+
+.emote-love-queen .fx-twinkle {
+  animation: emote-gleam-twinkle 1.1s ease-in-out 0.35s infinite;
+}
+
+.emote-bubble-love-queen .emote-callout {
+  color: #c7245c;
+  animation: emote-callout-love 1.15s ease-in-out infinite;
+}
+
+/* --------------------------------------------------------------------------
+   6. SMUG BISHOP — Sly lean + eureka bob + finger-tip starburst & glints
+   -------------------------------------------------------------------------- */
+.emote-smug-bishop .emote-aura {
+  background: radial-gradient(circle, rgba(114, 242, 212, 0.55) 0%, rgba(255, 226, 82, 0) 72%);
+  animation: emote-aura-pulse 1.25s ease-in-out infinite;
+}
+
+.emote-smug-bishop .emote-art {
+  transform-origin: 50% 88%;
+  animation: emote-bishop-smug 1.3s cubic-bezier(0.32, 0.82, 0.38, 1) infinite;
+}
+
+.emote-smug-bishop .fx-eureka {
+  animation: emote-eureka-ping 1.3s ease-out infinite;
+}
+
+.emote-smug-bishop .fx-glint-1 {
+  animation: emote-gleam-twinkle 1.3s ease-in-out 0.45s infinite;
+}
+
+.emote-smug-bishop .fx-idea-rays {
+  animation: emote-rays-pop 1.3s ease-out infinite;
+}
+
+.emote-bubble-smug-bishop .emote-callout {
+  color: #0e6b62;
+  animation: emote-callout-smug 1.3s ease-out infinite;
+}
+
+/* --------------------------------------------------------------------------
+   Emote Tray & Picker — Per-emote hover mini-previews
+   -------------------------------------------------------------------------- */
+.stickers button[data-emote='laugh-knight']:hover:not(:disabled) img,
+.stickers button[data-emote='laugh-knight']:focus-visible img {
+  animation: emote-knight-laugh 0.68s ease-in-out infinite;
+}
+
+.stickers button[data-emote='shock-king']:hover:not(:disabled) img,
+.stickers button[data-emote='shock-king']:focus-visible img {
+  animation: emote-king-shock 1.05s ease-in-out infinite;
+}
+
+.stickers button[data-emote='angry-rook']:hover:not(:disabled) img,
+.stickers button[data-emote='angry-rook']:focus-visible img {
+  animation: emote-rook-steam 0.72s ease-in-out infinite;
+}
+
+.stickers button[data-emote='flex-pawn']:hover:not(:disabled) img,
+.stickers button[data-emote='flex-pawn']:focus-visible img {
+  animation: emote-pawn-flex 1s ease-in-out infinite;
+}
+
+.stickers button[data-emote='love-queen']:hover:not(:disabled) img,
+.stickers button[data-emote='love-queen']:focus-visible img {
+  animation: emote-queen-love 1.05s ease-in-out infinite;
+}
+
+.stickers button[data-emote='smug-bishop']:hover:not(:disabled) img,
+.stickers button[data-emote='smug-bishop']:focus-visible img {
+  animation: emote-bishop-smug 1.15s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   Keyframes
+   ========================================================================== */
+
+@keyframes emote-bubble-pop {
+  0% {
+    scale: 0.48;
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  58% {
+    scale: 1.08;
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+  80% {
+    scale: 0.97;
+    transform: translateY(1px);
+  }
+  100% {
+    scale: 1;
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes emote-aura-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.16);
+  }
+}
+
+/* 1. Laughing Knight */
+@keyframes emote-knight-laugh {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1, 1);
+  }
+  18% {
+    transform: translateY(3%) rotate(-6deg) scale(1.07, 0.93);
+  }
+  36% {
+    transform: translateY(-10%) rotate(7deg) scale(0.94, 1.09);
+  }
+  54% {
+    transform: translateY(2%) rotate(-5deg) scale(1.06, 0.94);
+  }
+  72% {
+    transform: translateY(-8%) rotate(6deg) scale(0.95, 1.08);
+  }
+  88% {
+    transform: translateY(1%) rotate(-2deg) scale(1.03, 0.97);
+  }
+}
+
+@keyframes emote-tear-left {
+  0% {
+    opacity: 0;
+    transform: translate(6px, -2px) scale(0.45) rotate(12deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-3px, -7px) scale(1.05) rotate(6deg);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(-13px, 4px) scale(0.95) rotate(-14deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-19px, 19px) scale(0.55) rotate(-26deg);
+  }
+}
+
+@keyframes emote-tear-right {
+  0% {
+    opacity: 0;
+    transform: translate(-6px, -2px) scale(0.45) rotate(-12deg);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(4px, -8px) scale(1.05) rotate(-6deg);
+  }
+  66% {
+    opacity: 1;
+    transform: translate(14px, 3px) scale(0.92) rotate(14deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(20px, 17px) scale(0.55) rotate(26deg);
+  }
+}
+
+@keyframes emote-ha-pop {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.6) translate(-4px, 3px);
+  }
+  32%,
+  62% {
+    opacity: 1;
+    transform: scale(1.08) translate(3px, -3px);
+  }
+  84% {
+    opacity: 0;
+    transform: scale(1.18) translate(6px, -5px);
+  }
+}
+
+@keyframes emote-callout-laugh {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  35% {
+    transform: translateY(-3px) rotate(-4deg) scale(1.06);
+  }
+  70% {
+    transform: translateY(-2px) rotate(3deg) scale(1.04);
+  }
+}
+
+/* 2. Shocked King */
+@keyframes emote-king-shock {
+  0% {
+    transform: translate(0, 0) scale(1, 1) rotate(0deg);
+  }
+  10% {
+    transform: translate(0, -14%) scale(0.9, 1.14) rotate(-3deg);
+  }
+  22% {
+    transform: translate(0, 3%) scale(1.09, 0.91) rotate(2deg);
+  }
+  30% {
+    transform: translate(-4.5%, -1%) scale(1.02, 0.98) rotate(-3.5deg);
+  }
+  38% {
+    transform: translate(4.5%, -2%) scale(0.98, 1.03) rotate(3.5deg);
+  }
+  46% {
+    transform: translate(-4%, 0) scale(1.03, 0.97) rotate(-3deg);
+  }
+  54% {
+    transform: translate(4%, -2%) scale(0.98, 1.04) rotate(3deg);
+  }
+  62% {
+    transform: translate(-3.5%, -1%) scale(1.02, 0.98) rotate(-2.5deg);
+  }
+  70% {
+    transform: translate(3.5%, 0) scale(0.99, 1.02) rotate(2.5deg);
+  }
+  82% {
+    transform: translate(0, -8%) scale(0.94, 1.09) rotate(-2deg);
+  }
+  92% {
+    transform: translate(0, 2%) scale(1.05, 0.95) rotate(1deg);
+  }
+  100% {
+    transform: translate(0, 0) scale(1, 1) rotate(0deg);
+  }
+}
+
+@keyframes emote-shock-aura {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.22);
+  }
+}
+
+@keyframes emote-sweat-left {
+  0% {
+    opacity: 0;
+    transform: translate(7px, 2px) scale(0.5);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-2px, -6px) scale(1.08);
+  }
+  75% {
+    opacity: 0.95;
+    transform: translate(-13px, 5px) scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-18px, 16px) scale(0.5);
+  }
+}
+
+@keyframes emote-sweat-right {
+  0% {
+    opacity: 0;
+    transform: translate(-7px, 2px) scale(0.5);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(2px, -6px) scale(1.08);
+  }
+  75% {
+    opacity: 0.95;
+    transform: translate(13px, 5px) scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(18px, 16px) scale(0.5);
+  }
+}
+
+@keyframes emote-sweat-left-low {
+  0% {
+    opacity: 0;
+    transform: translate(5px, -2px) scale(0.5);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-4px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-15px, 14px) scale(0.5);
+  }
+}
+
+@keyframes emote-zap-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+@keyframes emote-callout-shock {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  25% {
+    transform: scale(1.2) rotate(-7deg);
+  }
+  50% {
+    transform: scale(1.14) rotate(7deg);
+  }
+  75% {
+    transform: scale(1.22) rotate(-5deg);
+  }
+}
+
+/* 3. Steaming Rook */
+@keyframes emote-rook-steam {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1, 1);
+    filter: drop-shadow(0 3px 2px rgba(16, 25, 60, 0.25));
+  }
+  16% {
+    transform: translate(-3.5%, 3%) scale(1.09, 0.91);
+    filter: drop-shadow(0 0 8px rgba(255, 59, 78, 0.62));
+  }
+  28% {
+    transform: translate(3.5%, 3%) scale(1.11, 0.89);
+    filter: drop-shadow(0 0 11px rgba(255, 59, 78, 0.8));
+  }
+  40% {
+    transform: translate(-3%, 2%) scale(1.1, 0.9);
+    filter: drop-shadow(0 0 10px rgba(255, 78, 59, 0.78));
+  }
+  56% {
+    transform: translate(0, -8%) scale(0.95, 1.09);
+    filter: drop-shadow(0 4px 8px rgba(255, 59, 78, 0.55));
+  }
+  72% {
+    transform: translate(2.5%, 3%) scale(1.07, 0.93);
+  }
+  86% {
+    transform: translate(-2%, 1%) scale(1.03, 0.97);
+  }
+}
+
+@keyframes emote-heat-aura {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.22);
+  }
+}
+
+@keyframes emote-steam-left {
+  0% {
+    opacity: 0;
+    transform: translate(11px, 9px) scale(0.35);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(2px, 1px) scale(0.92);
+  }
+  70% {
+    opacity: 0.85;
+    transform: translate(-11px, -11px) scale(1.22);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-19px, -21px) scale(1.42);
+  }
+}
+
+@keyframes emote-steam-right {
+  0% {
+    opacity: 0;
+    transform: translate(-11px, 9px) scale(0.35);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-2px, 1px) scale(0.92);
+  }
+  70% {
+    opacity: 0.85;
+    transform: translate(11px, -11px) scale(1.22);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(19px, -21px) scale(1.42);
+  }
+}
+
+@keyframes emote-anger-throb {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.84);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes emote-callout-rumble {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  25% {
+    transform: translate(-1.5px, 1px) rotate(-2deg);
+  }
+  50% {
+    transform: translate(1.5px, -1px) rotate(2deg);
+  }
+  75% {
+    transform: translate(-1px, -1px) rotate(-1.5deg);
+  }
+}
+
+/* 4. Flexing Pawn */
+@keyframes emote-pawn-flex {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1) rotate(0deg);
+  }
+  14% {
+    transform: translateY(4%) scale(1.09, 0.89) rotate(0deg);
+  }
+  30% {
+    transform: translateY(-8%) scale(1.12, 1.07) rotate(-5deg);
+  }
+  44% {
+    transform: translateY(1%) scale(1.03, 0.96) rotate(0deg);
+  }
+  60% {
+    transform: translateY(-9%) scale(1.14, 1.08) rotate(5deg);
+  }
+  78% {
+    transform: translateY(-2%) scale(1.05, 1.02) rotate(-2deg);
+  }
+}
+
+@keyframes emote-power-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  28% {
+    opacity: 0.9;
+    transform: scale(1.06);
+  }
+  62% {
+    opacity: 0.4;
+    transform: scale(1.3);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes emote-gleam-twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-35deg);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1.15) rotate(12deg);
+  }
+  55% {
+    opacity: 0.95;
+    transform: scale(0.95) rotate(24deg);
+  }
+  80% {
+    opacity: 0;
+    transform: scale(0.25) rotate(55deg);
+  }
+}
+
+@keyframes emote-callout-flex {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  28% {
+    transform: scale(1.14) rotate(-2deg);
+  }
+  58% {
+    transform: scale(1.16) rotate(2deg);
+  }
+}
+
+/* 5. Love Queen */
+@keyframes emote-queen-love {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-5deg) scale(1);
+  }
+  22% {
+    transform: translateY(-7%) rotate(2deg) scale(1.09);
+  }
+  38% {
+    transform: translateY(-3%) rotate(5deg) scale(1.02);
+  }
+  54% {
+    transform: translateY(-8%) rotate(6deg) scale(1.08);
+  }
+  78% {
+    transform: translateY(-2%) rotate(-4deg) scale(1.01);
+  }
+}
+
+@keyframes emote-love-aura {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.94);
+  }
+  35%,
+  60% {
+    opacity: 0.85;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes emote-heart-float-l {
+  0% {
+    opacity: 0;
+    transform: translate(4px, 12px) scale(0.45) rotate(-14deg);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-3px, 2px) scale(1.05) rotate(-6deg);
+  }
+  65% {
+    opacity: 0.95;
+    transform: translate(-11px, -14px) scale(0.95) rotate(10deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-6px, -28px) scale(0.65) rotate(-8deg);
+  }
+}
+
+@keyframes emote-heart-float-r {
+  0% {
+    opacity: 0;
+    transform: translate(-4px, 12px) scale(0.45) rotate(14deg);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(3px, 1px) scale(1.08) rotate(6deg);
+  }
+  65% {
+    opacity: 0.95;
+    transform: translate(11px, -15px) scale(0.95) rotate(-10deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(6px, -29px) scale(0.65) rotate(8deg);
+  }
+}
+
+@keyframes emote-heart-float-c {
+  0% {
+    opacity: 0;
+    transform: translate(0, 10px) scale(0.4);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-3px, -2px) scale(1.05) rotate(-6deg);
+  }
+  70% {
+    opacity: 0.9;
+    transform: translate(4px, -16px) scale(0.92) rotate(8deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, -28px) scale(0.55);
+  }
+}
+
+@keyframes emote-callout-love {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  25% {
+    transform: scale(1.12) rotate(-3deg);
+  }
+  55% {
+    transform: scale(1.1) rotate(3deg);
+  }
+}
+
+/* 6. Smug Bishop */
+@keyframes emote-bishop-smug {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1, 1);
+  }
+  18% {
+    transform: translateY(2%) rotate(-6deg) scale(1.04, 0.96);
+  }
+  38% {
+    transform: translateY(-9%) rotate(5deg) scale(0.97, 1.07);
+  }
+  56% {
+    transform: translateY(-2%) rotate(3deg) scale(1.02, 0.99);
+  }
+  74% {
+    transform: translateY(-5%) rotate(5deg) scale(1.01, 1.03);
+  }
+  88% {
+    transform: translateY(0) rotate(1deg) scale(1, 1);
+  }
+}
+
+@keyframes emote-eureka-ping {
+  0%,
+  18% {
+    opacity: 0;
+    transform: scale(0.25) rotate(-40deg);
+  }
+  38% {
+    opacity: 1;
+    transform: scale(1.22) rotate(10deg);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(0.95) rotate(22deg);
+  }
+  76% {
+    opacity: 0.95;
+    transform: scale(1.12) rotate(32deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.3) rotate(60deg);
+  }
+}
+
+@keyframes emote-rays-pop {
+  0%,
+  24% {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+  42%,
+  68% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  92%,
+  100% {
+    opacity: 0;
+    transform: scale(1.22);
+  }
+}
+
+@keyframes emote-callout-smug {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  38% {
+    transform: translateY(-3px) scale(1.1) rotate(2deg);
+  }
+  65% {
+    transform: translateY(-1px) scale(1.03) rotate(0deg);
+  }
+}
+
+/* ==========================================================================
+   Compact Mobile & Reduced-Motion Overrides
+   ========================================================================== */
+@media (max-width: 880px), (max-height: 495px) {
+  .duelist .bubble.emote-bubble {
+    left: 0;
+    top: 0;
+    translate: none;
+    height: 45px;
+    width: 45px;
+    padding: 0;
+    gap: 0;
+    border-radius: 12px;
+    justify-content: center;
+  }
+
+  .duelist .bubble.emote-bubble::after,
+  .duelist .bubble.emote-bubble .emote-callout {
+    display: none;
+  }
+
+  .duelist .bubble.emote-bubble .emote-stage[data-size='bubble'] {
+    width: 43px;
+    height: 43px;
+  }
+}
+
+[data-reduced-fx='true'] .emote-fx,
+[data-reduced-fx='true'] .emote-aura {
+  display: none;
+}
+
+[data-reduced-fx='true'] .bubble.emote-bubble,
+[data-reduced-fx='true'] .emote-stage *,
+[data-reduced-fx='true'] .stickers button img {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emote-fx,
+  .emote-aura {
+    display: none;
+  }
+
+  .bubble.emote-bubble,
+  .emote-stage *,
+  .stickers button img {
+    animation: none !important;
+    transition: none !important;
+  }
+}

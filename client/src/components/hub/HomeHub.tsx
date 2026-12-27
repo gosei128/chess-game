@@ -1,19 +1,30 @@
 import { useState } from 'react';
 import {
-  ArrowLeft,
-  ArrowRight,
   Bot,
+  Box,
   Check,
-  ChevronRight,
   Copy,
   Link,
+  Sparkles,
   Swords,
   Users,
+  Volume2,
+  VolumeX,
+  X,
 } from 'lucide-react';
-import type { GameMode, MatchOptions } from '@arcade-chess/shared';
+import {
+  getPieceAssetPath,
+  type GameMode,
+  type MatchOptions,
+  type PieceColor,
+  type PieceType,
+} from '@arcade-chess/shared';
 import type { FriendRoom } from '../../hooks/useFriendRoom';
-import { Nickname } from '../hud/NavOverlays';
-import type { PreferencesProps } from '../hud/TopNavBar';
+import type { ArcadeProfile } from '../../lib/arcadeState';
+import { PIECE_SETS } from '../../lib/preferences';
+import { BlueGemIcon, GoldCoinIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
+import type { LiveQuestStatus } from '../hud/ArcadeRightRail';
+import type { PreferencesProps, Section } from '../hud/TopNavBar';
 
 export const defaults: MatchOptions = {
   mode: 'bot',
@@ -21,29 +32,102 @@ export const defaults: MatchOptions = {
   seconds: 300,
   difficulty: 'Medium',
 };
+
 interface Props extends PreferencesProps {
   initialCode: string;
   friend: FriendRoom;
   onLaunch: (options: MatchOptions) => void;
-  level: number;
-  rank: string;
+  profile: ArcadeProfile;
+  quests: LiveQuestStatus;
+  onOpenSettings: () => void;
+  onOpenSection: (section: Section) => void;
 }
 
-export function HomeHub({ initialCode, friend, onLaunch, level, rank, ...props }: Props) {
-  const [step, setStep] = useState<GameMode | 'menu' | 'join'>(initialCode ? 'join' : 'menu');
-  const [options, setOptions] = useState(defaults);
+const PREVIEW_PIECES: Record<string, [PieceColor, PieceType]> = {
+  '0,0': ['b', 'r'],
+  '0,1': ['b', 'n'],
+  '0,2': ['b', 'b'],
+  '0,3': ['b', 'q'],
+  '0,4': ['b', 'k'],
+  '0,5': ['b', 'b'],
+  '0,7': ['b', 'r'],
+  '1,0': ['b', 'p'],
+  '1,1': ['b', 'p'],
+  '1,2': ['b', 'p'],
+  '1,3': ['b', 'p'],
+  '1,5': ['b', 'p'],
+  '1,6': ['b', 'p'],
+  '1,7': ['b', 'p'],
+  '2,5': ['b', 'n'],
+  '3,4': ['b', 'p'],
+  '4,4': ['w', 'p'],
+  '5,5': ['w', 'n'],
+  '6,0': ['w', 'p'],
+  '6,1': ['w', 'p'],
+  '6,2': ['w', 'p'],
+  '6,3': ['w', 'p'],
+  '6,5': ['w', 'p'],
+  '6,6': ['w', 'p'],
+  '6,7': ['w', 'p'],
+  '7,0': ['w', 'r'],
+  '7,1': ['w', 'n'],
+  '7,2': ['w', 'b'],
+  '7,3': ['w', 'q'],
+  '7,4': ['w', 'k'],
+  '7,5': ['w', 'b'],
+  '7,7': ['w', 'r'],
+};
+
+const TIME_OPTIONS: ReadonlyArray<{ seconds: MatchOptions['seconds']; label: string }> = [
+  { seconds: 180, label: '3 min' },
+  { seconds: 300, label: '5 min' },
+  { seconds: 0, label: 'Untimed' },
+];
+
+const DIFFICULTIES: ReadonlyArray<{ value: MatchOptions['difficulty']; label: string }> = [
+  { value: 'Easy', label: 'Easy' },
+  { value: 'Medium', label: 'Medium' },
+  { value: 'Hard', label: 'Hard' },
+];
+
+export function HomeHub({
+  initialCode,
+  friend,
+  onLaunch,
+  profile,
+  quests,
+  onOpenSettings,
+  onOpenSection,
+  preferences,
+  onUpdatePreferences,
+}: Props) {
+  const [options, setOptions] = useState<MatchOptions>(() =>
+    initialCode ? { ...defaults, mode: 'friend' } : defaults,
+  );
   const [code, setCode] = useState(initialCode);
   const [copied, setCopied] = useState('');
+  const [preview3d, setPreview3d] = useState(true);
+
   const room = friend.room;
-  const menu = step === 'menu',
-    online = step === 'friend' || step === 'join';
-  const name = props.preferences.nickname.trim() || 'Sam';
-  function back() {
-    friend.leave();
+  const name = preferences.nickname.trim() || 'Sam';
+  const currentSet = PIECE_SETS.find((s) => s.id === preferences.pieceSet) ?? PIECE_SETS[0];
+
+  function selectMode(mode: GameMode) {
+    if (room) friend.leave();
     setCopied('');
-    setStep(room || step === 'join' ? 'friend' : 'menu');
-    if (initialCode) history.replaceState(null, '', location.pathname);
+    setOptions((prev) => ({
+      ...prev,
+      mode,
+      seconds: mode === 'solo' ? 0 : prev.seconds || 300,
+    }));
   }
+
+  function cyclePieceSet() {
+    const idx = PIECE_SETS.findIndex((s) => s.id === preferences.pieceSet);
+    const next = PIECE_SETS[(idx + 1) % PIECE_SETS.length];
+    onUpdatePreferences({ pieceSet: next.id });
+  }
+
   async function copy(value: string, label: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -52,194 +136,369 @@ export function HomeHub({ initialCode, friend, onLaunch, level, rank, ...props }
       window.prompt('Copy this invitation', value);
     }
   }
-  const title = menu
-    ? 'Ready to duel?'
-    : online
-      ? 'Friend room'
-      : step === 'bot'
-        ? 'Play a bot'
-        : 'Pass and play';
+
+  function handlePrimaryPlay() {
+    if (options.mode === 'friend') {
+      friend.enter(name, options, null);
+    } else {
+      onLaunch(options);
+    }
+  }
+
+  function handleJoinSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (code.length !== 6 || friend.connecting) return;
+    friend.enter(name, { ...options, mode: 'friend' }, code);
+  }
+
+  const timeSummary = options.seconds === 0 ? 'Untimed' : options.seconds / 60 + ' min';
+  const formatSummary = options.series ? 'Best of 3' : 'Single game';
+  const setupSummary =
+    options.mode === 'bot'
+      ? `${timeSummary} · ${formatSummary} · ${options.difficulty} Bot`
+      : options.mode === 'friend'
+        ? `${timeSummary} · ${formatSummary} · Online Room`
+        : `${timeSummary} · ${formatSummary} · Local 2P`;
+
   return (
-    <main className="hub">
-      <div className="welcome">
-        <div className="cast">
-          <img src={'/assets/emote-' + (online ? 5 : 1) + '.png'} alt="" />
-          <img src={'/assets/emote-' + (step === 'solo' ? 4 : 2) + '.png'} alt="" />
-          <i />
-          <i />
-          <i />
-        </div>
-        <h1>{title}</h1>
-        <p>{online ? 'Share the code to play together.' : 'Level ' + level + ' · ' + rank}</p>
-      </div>
-      <div className="setup" key={room ? 'waiting' : step}>
-        {!room && <Nickname {...props} />}
-        {menu ? (
-          <>
-            {(
-              [
-                ['bot', Bot, 'Play a bot', 'Choose your difficulty'],
-                ['friend', Users, 'Play a friend', 'Create or join a room'],
-                ['solo', Swords, 'Pass and play', 'Two players, one board'],
-              ] as const
-            ).map(([mode, Icon, label, hint]) => (
-              <button
-                className={'mode ' + (mode === 'bot' ? 'primary' : 'soft')}
-                key={mode}
-                onClick={() => {
-                  setStep(mode);
-                  setOptions({ ...defaults, mode, seconds: mode === 'solo' ? 0 : 300 });
-                }}
-              >
-                <Icon />
-                <span>
+    <main className="dash-page">
+      <div className="dash-shell">
+        {/* Compact Dashboard Header */}
+        <header className="dash-header">
+          <div className="dash-heading">
+            <h1>Play Hub</h1>
+            <p>
+              Welcome back, <b>{name}</b> · {profile.rankTitle}
+            </p>
+          </div>
+          <div className="dash-balances" aria-label="Player balances">
+            <button
+              type="button"
+              className="hud-pill streak"
+              onClick={onOpenSettings}
+              title="Win streak"
+            >
+              <WinStreakFlameIcon />
+              <span>{profile.winStreak}</span>
+            </button>
+            <button
+              type="button"
+              className="hud-pill coins"
+              onClick={onOpenSettings}
+              title="Coins"
+            >
+              <GoldCoinIcon />
+              <span>{profile.coins.toLocaleString()}</span>
+            </button>
+            <button type="button" className="hud-pill gems" onClick={onOpenSettings} title="Gems">
+              <BlueGemIcon />
+              <span>{profile.gems.toLocaleString()}</span>
+            </button>
+            <button
+              type="button"
+              className="hud-pill dash-sound"
+              onClick={() => onUpdatePreferences({ soundEnabled: !preferences.soundEnabled })}
+              aria-label={preferences.soundEnabled ? 'Mute sound' : 'Enable sound'}
+              title={preferences.soundEnabled ? 'Mute sound' : 'Enable sound'}
+            >
+              {preferences.soundEnabled ? <Volume2 /> : <VolumeX />}
+            </button>
+          </div>
+        </header>
+
+        {/* Core 2-Column Stage: Live 3D Board Preview + 1-Click Quick-Duel Console */}
+        <section className="dash-core">
+          {/* Left: Live 3D Board Preview */}
+          <div className="dash-card dash-board-card">
+            <div className="dash-card-head">
+              <h2>Your Board</h2>
+              <div className="dash-chips">
+                <button
+                  type="button"
+                  className="dash-chip"
+                  aria-pressed={preview3d}
+                  onClick={() => setPreview3d((v) => !v)}
+                >
+                  <Box />
+                  {preview3d ? '3D POV' : '2D Flat'}
+                </button>
+                <button
+                  type="button"
+                  className="dash-chip"
+                  onClick={cyclePieceSet}
+                  title="Switch chess piece style"
+                >
+                  <Sparkles />
+                  {currentSet.label.split(' ')[0]}
+                </button>
+              </div>
+            </div>
+
+            <div className="dash-board-stage" data-pov={preview3d ? '3d' : '2d'}>
+              <div className="dash-timber">
+                <div className="dash-grid" data-pieces={preferences.pieceSet}>
+                  {Array.from({ length: 64 }, (_, idx) => {
+                    const row = Math.floor(idx / 8);
+                    const col = idx % 8;
+                    const dark = (row + col) % 2 === 1;
+                    const highlight = (row === 6 && col === 4) || (row === 4 && col === 4);
+                    const cell = PREVIEW_PIECES[`${row},${col}`];
+                    return (
+                      <div
+                        key={idx}
+                        className={
+                          'dash-sq' + (dark ? ' dark' : '') + (highlight ? ' last-hl' : '')
+                        }
+                      >
+                        {cell && (
+                          <img
+                            src={getPieceAssetPath(cell[0], cell[1], preferences.pieceSet)}
+                            alt=""
+                            draggable={false}
+                            className="dash-piece"
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="dash-board-foot">
+              <span>{setupSummary}</span>
+              <span className="dash-ready-pill">Ready</span>
+            </div>
+          </div>
+
+          {/* Right: 1-Click Quick-Duel Console */}
+          <div className="dash-card dash-console-card">
+            <div className="dash-card-head">
+              <h2>Quick Duel</h2>
+              <small>{room ? 'Room Active' : '1-Click Start'}</small>
+            </div>
+
+            {/* Mode Selector Tabs */}
+            <div className="dash-mode-tabs" role="tablist" aria-label="Game mode">
+              {(
+                [
+                  ['bot', Bot, 'Vs. Bot'],
+                  ['friend', Users, 'Friend'],
+                  ['solo', Swords, 'Local 2P'],
+                ] as const
+              ).map(([mode, Icon, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="tab"
+                  aria-selected={options.mode === mode}
+                  aria-pressed={options.mode === mode}
+                  className="dash-chip mode-tab"
+                  onClick={() => selectMode(mode)}
+                >
+                  <Icon />
                   {label}
-                  <small>{hint}</small>
-                </span>
-                <ChevronRight />
+                </button>
+              ))}
+            </div>
+
+            {room ? (
+              <div className="dash-well dash-room-wait">
+                <p className="dash-well-lbl">Share room code</p>
+                <button
+                  type="button"
+                  className="room-code"
+                  onClick={() => copy(room.code, 'Code')}
+                  aria-label={'Copy room code ' + room.code}
+                >
+                  {room.code}
+                  {copied === 'Code' ? <Check /> : <Copy />}
+                </button>
+                <p role="status" className="dash-room-status">
+                  {friend.offline ? 'Reconnecting…' : 'Waiting for your friend to join…'}
+                </p>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() =>
+                    copy(location.origin + location.pathname + '?room=' + room.code, 'Link')
+                  }
+                >
+                  <Link />
+                  {copied === 'Link' ? 'Invite link copied!' : 'Copy invite link'}
+                </button>
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => {
+                    friend.leave();
+                    setCopied('');
+                  }}
+                >
+                  <X />
+                  Cancel room
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="dash-well">
+                  {options.mode === 'bot' && (
+                    <div className="dash-control-group">
+                      <span className="dash-well-lbl">Bot Difficulty</span>
+                      <div className="dash-chips three">
+                        {DIFFICULTIES.map((d) => (
+                          <button
+                            key={d.value}
+                            type="button"
+                            className="dash-chip"
+                            aria-pressed={options.difficulty === d.value}
+                            onClick={() => setOptions({ ...options, difficulty: d.value })}
+                          >
+                            {d.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="dash-control-group">
+                    <span className="dash-well-lbl">Time per Side</span>
+                    <div className="dash-chips three">
+                      {TIME_OPTIONS.map((t) => (
+                        <button
+                          key={t.seconds}
+                          type="button"
+                          className="dash-chip"
+                          aria-pressed={options.seconds === t.seconds}
+                          onClick={() => setOptions({ ...options, seconds: t.seconds })}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="dash-control-group">
+                    <span className="dash-well-lbl">Series Format</span>
+                    <div className="dash-chips two">
+                      <button
+                        type="button"
+                        className="dash-chip"
+                        aria-pressed={options.series}
+                        onClick={() => setOptions({ ...options, series: true })}
+                      >
+                        Best of 3
+                      </button>
+                      <button
+                        type="button"
+                        className="dash-chip"
+                        aria-pressed={!options.series}
+                        onClick={() => setOptions({ ...options, series: false })}
+                      >
+                        Single game
+                      </button>
+                    </div>
+                  </div>
+
+                  {options.mode === 'solo' && (
+                    <label className="auto dash-auto-flip">
+                      <input
+                        type="checkbox"
+                        checked={preferences.autoFlipSolo}
+                        onChange={(e) => onUpdatePreferences({ autoFlipSolo: e.target.checked })}
+                      />
+                      Flip board after each move
+                    </label>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  className="primary dash-play-cta"
+                  disabled={friend.connecting}
+                  onClick={handlePrimaryPlay}
+                >
+                  {options.mode === 'friend' ? (
+                    <>
+                      <Users />
+                      {friend.connecting ? 'Creating room…' : 'Create Friend Room'}
+                    </>
+                  ) : (
+                    <>
+                      <Swords />
+                      Play Now
+                    </>
+                  )}
+                </button>
+              </>
+            )}
+
+            {friend.problem && (
+              <p className="error" role="alert">
+                {friend.problem}
+              </p>
+            )}
+          </div>
+        </section>
+
+        {/* Bottom Strip: Daily Quests + Instant Friend Room Join */}
+        <section className="dash-bottom">
+          <div className="dash-card dash-quests-card">
+            <div className="dash-card-head">
+              <h2>Daily Quests</h2>
+              <button
+                type="button"
+                className="dash-link-btn"
+                onClick={() => onOpenSection('Quests')}
+              >
+                View all
               </button>
-            ))}
-          </>
-        ) : room ? (
-          <>
-            <p>Room code</p>
-            <button
-              className="room-code"
-              onClick={() => copy(room.code, 'Code')}
-              aria-label={'Copy room code ' + room.code}
-            >
-              {room.code}
-              {copied === 'Code' ? <Check /> : <Copy />}
-            </button>
-            <p role="status">{friend.offline ? 'Reconnecting…' : 'Waiting for your friend…'}</p>
-            <button
-              className="primary"
-              onClick={() =>
-                copy(location.origin + location.pathname + '?room=' + room.code, 'Link')
-              }
-            >
-              <Link />
-              {copied === 'Link' ? 'Link copied' : 'Copy invite link'}
-            </button>
-          </>
-        ) : step === 'join' ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              friend.enter(name, options, code);
-            }}
-          >
-            <label>
-              Room code
+            </div>
+            <div className="dash-quest-grid">
+              <div className={'dash-quest-item' + (quests.castleBeforeTen ? ' done' : '')}>
+                <div>
+                  <h3>Castle early</h3>
+                  <p>Within first 10 moves</p>
+                </div>
+                <strong>{quests.castleBeforeTen ? <Check /> : '+75 XP'}</strong>
+              </div>
+              <div className={'dash-quest-item' + (quests.knightForkExecuted ? ' done' : '')}>
+                <div>
+                  <h3>Knight fork</h3>
+                  <p>Attack 2 pieces at once</p>
+                </div>
+                <strong>{quests.knightForkExecuted ? <Check /> : '+100 XP'}</strong>
+              </div>
+            </div>
+          </div>
+
+          <form className="dash-card dash-join-card" onSubmit={handleJoinSubmit}>
+            <div className="dash-card-head">
+              <h2>Join Friend Room</h2>
+              <small>6-Char Code</small>
+            </div>
+            <div className="dash-join-row">
               <input
+                aria-label="Friend room code"
                 autoComplete="off"
-                placeholder="6 letters or digits"
+                placeholder="ENTER CODE"
                 maxLength={6}
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
               />
-            </label>
-            <button className="primary" disabled={code.length !== 6 || friend.connecting}>
-              {friend.connecting ? 'Joining…' : 'Join room'}
-            </button>
-          </form>
-        ) : (
-          <>
-            {step === 'bot' && (
-              <label>
-                Difficulty
-                <select
-                  value={options.difficulty}
-                  onChange={(e) =>
-                    setOptions({
-                      ...options,
-                      difficulty: e.target.value as MatchOptions['difficulty'],
-                    })
-                  }
-                >
-                  <option>Easy</option>
-                  <option>Medium</option>
-                  <option>Hard</option>
-                </select>
-              </label>
-            )}
-            {step === 'solo' && (
-              <label className="auto">
-                <input
-                  type="checkbox"
-                  checked={props.preferences.autoFlipSolo}
-                  onChange={(e) => props.onUpdatePreferences({ autoFlipSolo: e.target.checked })}
-                />
-                Flip after each move
-              </label>
-            )}
-            <label>
-              Format
-              <select
-                value={options.series ? 'series' : 'single'}
-                onChange={(e) => setOptions({ ...options, series: e.target.value === 'series' })}
-              >
-                <option value="series">Best of 3</option>
-                <option value="single">Single game</option>
-              </select>
-            </label>
-            <label>
-              Time per side
-              <select
-                value={options.seconds}
-                onChange={(e) =>
-                  setOptions({
-                    ...options,
-                    seconds: Number(e.target.value) as MatchOptions['seconds'],
-                  })
-                }
-              >
-                <option value={300}>5 minutes</option>
-                <option value={180}>3 minutes</option>
-                <option value={0}>Untimed</option>
-              </select>
-            </label>
-            <button
-              className="primary"
-              disabled={friend.connecting}
-              onClick={() => (online ? friend.enter(name, options, null) : onLaunch(options))}
-            >
-              {online ? (
-                <>
-                  <Users />
-                  {friend.connecting ? 'Creating…' : 'Create room'}
-                </>
-              ) : (
-                <>
-                  Start game
-                  <ArrowRight />
-                </>
-              )}
-            </button>
-            {online && (
               <button
-                className="soft"
-                onClick={() => {
-                  friend.leave();
-                  setStep('join');
-                }}
+                type="submit"
+                className="soft dash-join-btn"
+                disabled={code.length !== 6 || friend.connecting}
               >
-                Join with a code
+                {friend.connecting ? 'Joining…' : 'Join'}
               </button>
-            )}
-          </>
-        )}
-        {friend.problem && (
-          <p className="error" role="alert">
-            {friend.problem}
-          </p>
-        )}
-        {!menu && (
-          <button onClick={back}>
-            <ArrowLeft />
-            {room ? 'Cancel room' : 'Back'}
-          </button>
-        )}
+            </div>
+            <p className="dash-join-hint">
+              Have an invite code from a friend? Paste it here to jump straight into their match.
+            </p>
+          </form>
+        </section>
       </div>
     </main>
   );

@@ -1,19 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  Check,
-  X,
-  Crown,
-  Volume2,
-  Sparkles,
-  RotateCw,
-  MessageCircle,
-  LockKeyhole,
-} from 'lucide-react';
-import { getPieceAssetPath } from '@arcade-chess/shared';
+import { Check, X, Crown, LockKeyhole } from 'lucide-react';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
-import { PIECE_SETS } from '../../lib/preferences';
-import { BlueGemIcon, GoldCoinIcon, WinStreakFlameIcon } from './ArcadeIcons';
-import { LevelBar, type PreferencesProps, type Section } from './TopNavBar';
+import { type PreferencesProps, type Section } from './TopNavBar';
 import type { LiveQuestStatus } from './ArcadeRightRail';
 import { EmoteBubble } from './EmoteBubble';
 
@@ -90,7 +78,7 @@ export function Dialog({
       <div className="sheet">
         <div className="sheet-heading">
           <h2>{title}</h2>
-          <button onClick={onClose} aria-label="Close">
+          <button className="sheet-close" onClick={onClose} aria-label="Close">
             <X />
           </button>
         </div>
@@ -116,108 +104,6 @@ export function Nickname({ preferences: p, onUpdatePreferences: update }: Prefer
   );
 }
 
-export function ProfileSettingsModal({
-  profile,
-  muted,
-  toggle,
-  onClose,
-  inRoom,
-  ...props
-}: PreferencesProps & {
-  profile: ArcadeProfile;
-  muted: boolean;
-  toggle: () => void;
-  onClose: () => void;
-  inRoom: boolean;
-}) {
-  const { preferences: p, onUpdatePreferences: update } = props;
-  return (
-    <Dialog title="Profile & settings" onClose={onClose}>
-      <div className="rewards">
-        <LevelBar profile={profile} />
-        <div className="balances">
-          <span>
-            <GoldCoinIcon />
-            {profile.coins}
-          </span>
-          <span>
-            <BlueGemIcon />
-            {profile.gems}
-          </span>
-          <span>
-            <WinStreakFlameIcon />
-            {profile.winStreak} streak
-          </span>
-        </div>
-      </div>
-      {!inRoom && (
-        <>
-          <Nickname {...props} />
-          <fieldset className="crest-choices">
-            <legend>Your pennant</legend>
-            {ARCADE_EMOTES.map((e) => (
-              <button
-                key={e.id}
-                aria-label={'Choose ' + e.label}
-                aria-pressed={p.champion === e.hotkey}
-                onClick={() => update({ champion: e.hotkey })}
-              >
-                <img alt="" src={e.image} />
-              </button>
-            ))}
-          </fieldset>
-        </>
-      )}
-      <fieldset className="piece-choices">
-        <legend>Chess pieces</legend>
-        {PIECE_SETS.map((set) => (
-          <button
-            key={set.id}
-            type="button"
-            aria-pressed={p.pieceSet === set.id}
-            onClick={() => update({ pieceSet: set.id })}
-          >
-            <span className="piece-preview">
-              <img alt="" src={getPieceAssetPath('w', 'n', set.id)} />
-              <img alt="" src={getPieceAssetPath('b', 'k', set.id)} />
-            </span>
-            <span>{set.label}</span>
-          </button>
-        ))}
-      </fieldset>
-      <div className="toggles">
-        {(
-          [
-            [
-              'Sound effects',
-              Volume2,
-              p.soundEnabled,
-              () => update({ soundEnabled: !p.soundEnabled }),
-            ],
-            ['Reduced FX', Sparkles, p.reducedFx, () => update({ reducedFx: !p.reducedFx })],
-            ['Mute opponent', MessageCircle, muted, toggle],
-            [
-              'Auto-flip in pass and play',
-              RotateCw,
-              p.autoFlipSolo,
-              () => update({ autoFlipSolo: !p.autoFlipSolo }),
-            ],
-          ] as const
-        ).map(([text, Icon, on, click]) => (
-          <button key={text} role="switch" aria-checked={on} onClick={click}>
-            <Icon />
-            {text}
-            <i />
-          </button>
-        ))}
-      </div>
-      <button className="primary" onClick={onClose}>
-        Done
-      </button>
-    </Dialog>
-  );
-}
-
 export function NavTabOverlay({
   tab,
   profile,
@@ -232,6 +118,7 @@ export function NavTabOverlay({
   name: string;
 }) {
   const [preview, setPreview] = useState(0);
+  const [playCount, setPlayCount] = useState(0);
   return (
     <Dialog title={tab} onClose={onClose}>
       {tab === 'Quests' && (
@@ -248,7 +135,7 @@ export function NavTabOverlay({
               ],
             ] as const
           ).map(([label, desc, xp, done]) => (
-            <article key={label}>
+            <article key={label} className={done ? 'done' : undefined}>
               <h3>
                 {label}
                 <strong>{done ? <Check /> : '+' + xp + ' XP'}</strong>
@@ -281,11 +168,19 @@ export function NavTabOverlay({
         <>
           <p>Preview a reaction or use keys 1–6 during play.</p>
           <div className="sample">
-            <EmoteBubble key={preview} emote={ARCADE_EMOTES[preview]} />
+            <EmoteBubble key={`${preview}-${playCount}`} emote={ARCADE_EMOTES[preview]} />
           </div>
           <div className="stickers">
             {ARCADE_EMOTES.map((e, i) => (
-              <button key={e.id} aria-pressed={preview === i} onClick={() => setPreview(i)}>
+              <button
+                key={e.id}
+                data-emote={e.id}
+                aria-pressed={preview === i}
+                onClick={() => {
+                  setPreview(i);
+                  setPlayCount((c) => c + 1);
+                }}
+              >
                 <img src={e.image} alt={e.label} />
                 <kbd>{e.hotkey}</kbd>
               </button>
@@ -297,7 +192,7 @@ export function NavTabOverlay({
         <>
           <p>Collection preview</p>
           {SHOP_ITEMS.map((item) => (
-            <article key={item.id}>
+            <article key={item.id} className={item.owned ? 'done' : undefined}>
               <h3>
                 {item.name}
                 <strong>{item.owned ? <Check /> : <LockKeyhole />}</strong>
