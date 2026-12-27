@@ -1,6 +1,14 @@
-import type { UserPreferences } from '@arcade-chess/shared';
+import type {
+  BoardThemeId,
+  PennantFrameId,
+  TrailFxId,
+  UserPreferences,
+} from '@arcade-chess/shared';
 
 const STORAGE_KEY = 'arcade-chess:preferences:v3';
+const VALID_THEMES: readonly BoardThemeId[] = ['emerald', 'midnight', 'sandstone', 'obsidian'];
+const VALID_TRAILS: readonly TrailFxId[] = ['cloud', 'gold', 'frost'];
+const VALID_FRAMES: readonly PennantFrameId[] = ['classic', 'champion'];
 
 export const PIECE_SETS = [
   { id: 'porcelain', label: 'Porcelain' },
@@ -12,6 +20,9 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   nickname: 'Sam',
   champion: 4,
   pieceSet: 'porcelain',
+  boardTheme: 'emerald',
+  trailFx: 'cloud',
+  pennantFrame: 'classic',
   soundEnabled: true,
   reducedFx: false,
   autoFlipSolo: false,
@@ -36,6 +47,15 @@ export function loadPreferences(): UserPreferences {
       pieceSet:
         (raw && PIECE_SETS.find((set) => set.id === parsed.pieceSet)?.id) ||
         DEFAULT_PREFERENCES.pieceSet,
+      boardTheme: VALID_THEMES.includes(parsed.boardTheme as BoardThemeId)
+        ? (parsed.boardTheme as BoardThemeId)
+        : 'emerald',
+      trailFx: VALID_TRAILS.includes(parsed.trailFx as TrailFxId)
+        ? (parsed.trailFx as TrailFxId)
+        : 'cloud',
+      pennantFrame: VALID_FRAMES.includes(parsed.pennantFrame as PennantFrameId)
+        ? (parsed.pennantFrame as PennantFrameId)
+        : 'classic',
       soundEnabled:
         typeof parsed.soundEnabled === 'boolean'
           ? parsed.soundEnabled

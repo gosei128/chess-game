@@ -1,6 +1,9 @@
 export type PieceColor = 'w' | 'b';
 export type PieceType = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
+export type BoardThemeId = 'emerald' | 'midnight' | 'sandstone' | 'obsidian';
+export type TrailFxId = 'cloud' | 'gold' | 'frost';
+export type PennantFrameId = 'classic' | 'champion';
 
 export type FileChar = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h';
 export type RankChar = '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8';
@@ -58,6 +61,9 @@ export interface UserPreferences {
   nickname: string;
   champion?: number;
   pieceSet: string;
+  boardTheme?: BoardThemeId;
+  trailFx?: TrailFxId;
+  pennantFrame?: PennantFrameId;
   soundEnabled: boolean;
   reducedFx: boolean;
   autoFlipSolo: boolean;
@@ -83,9 +89,18 @@ export type FxEvent =
 
 export interface MatchOptions {
   mode: GameMode;
-  seconds: 0 | 180 | 300;
+  seconds: 0 | 60 | 180 | 300;
   series: boolean;
+  escalating?: boolean;
   difficulty: 'Easy' | 'Medium' | 'Hard';
+}
+
+export type ConnectionQuality = 'good' | 'fair' | 'poor' | 'offline';
+
+export interface ActionAck {
+  ok: boolean;
+  reason?: string;
+  seq?: number;
 }
 
 export type Seat = 0 | 1;
@@ -93,6 +108,8 @@ export interface RoomMove {
   from: Square;
   to: Square;
   promotion?: PromotionPiece;
+  expectedPly?: number;
+  clientLagMs?: number;
 }
 export interface RoomState {
   code: string;
@@ -108,4 +125,7 @@ export interface RoomState {
   drawOffer: Seat | null;
   ready: boolean[];
   away: Seat | null;
+  spectators?: number;
+  seq?: number;
+  serverTime?: number;
 }

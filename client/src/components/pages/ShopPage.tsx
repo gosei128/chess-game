@@ -1,0 +1,219 @@
+import { useState } from 'react';
+import { Check, LockKeyhole, Sparkles } from 'lucide-react';
+import type {
+  BoardThemeId,
+  PennantFrameId,
+  TrailFxId,
+  UserPreferences,
+} from '@arcade-chess/shared';
+import type { ArcadeProfile } from '../../lib/arcadeState';
+import {
+  SHOP_CATALOG,
+  type ProgressionState,
+  type ShopCategory,
+  type ShopItem,
+} from '../../lib/progression';
+import { BlueGemIcon, GoldCoinIcon } from '../hud/ArcadeIcons';
+
+interface ShopPageProps {
+  profile: ArcadeProfile;
+  preferences: UserPreferences;
+  progression: ProgressionState;
+  onBuyAndEquip: (item: ShopItem) => void;
+  onEquip: (item: ShopItem) => void;
+}
+
+const CATEGORY_TABS: ReadonlyArray<{ id: ShopCategory; label: string }> = [
+  { id: 'boards', label: 'Board Themes' },
+  { id: 'trails', label: 'Dash FX' },
+  { id: 'frames', label: 'Pennant Frames' },
+];
+
+export function ShopPage({
+  profile,
+  preferences,
+  progression,
+  onBuyAndEquip,
+  onEquip,
+}: ShopPageProps) {
+  const [category, setCategory] = useState<ShopCategory>('boards');
+  const [notice, setNotice] = useState('');
+
+  const items = SHOP_CATALOG.filter((item) => item.category === category);
+
+  function isEquipped(item: ShopItem): boolean {
+    if (item.category === 'boards') return (preferences.boardTheme ?? 'emerald') === (item.value as BoardThemeId);
+    if (item.category === 'trails') return (preferences.trailFx ?? 'cloud') === (item.value as TrailFxId);
+    return (preferences.pennantFrame ?? 'classic') === (item.value as PennantFrameId);
+  }
+
+  function handleAction(item: ShopItem) {
+    const owned = progression.ownedIds.includes(item.id);
+    if (owned) {
+      onEquip(item);
+      setNotice(`Equipped ${item.name}!`);
+      return;
+    }
+    const balance = item.currency === 'coins' ? profile.coins : profile.gems;
+    if (balance < item.price) {
+      setNotice(`Not enough ${item.currency} — earn more by playing matches & claiming quests!`);
+      return;
+    }
+    onBuyAndEquip(item);
+    setNotice(`Unlocked & equipped ${item.name}!`);
+  }
+
+  return (
+    <main className="subpage" aria-label="Arcade Shop">
+      <div className="subpage-shell">
+        <header className="subpage-header">
+          <div>
+            <h1>Arcade Shop</h1>
+            <p>Unlock board themes, cartoon dash trails, and gilded pennant frames with your match rewards.</p>
+          </div>
+          <div className="dash-balances">
+            <span className="hud-pill coins">
+              <GoldCoinIcon />
+              {profile.coins.toLocaleString()}
+            </span>
+            <span className="hud-pill gems">
+              <BlueGemIcon />
+              {profile.gems.toLocaleString()}
+            </span>
+          </div>
+        </header>
+
+        <div className="subpage-tabs" role="tablist" aria-label="Shop categories">
+          {CATEGORY_TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={category === t.id}
+              aria-pressed={category === t.id}
+              className="dash-chip mode-tab"
+              onClick={() => {
+                setCategory(t.id);
+                setNotice('');
+              }}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {notice && (
+          <div className="shop-toast" role="status">
+            <Sparkles />
+            <span>{notice}</span>
+          </div>
+        )}
+
+        <div className="shop-grid">
+          {items.map((item) => {
+            const owned = progression.ownedIds.includes(item.id);
+            const equipped = isEquipped(item);
+            const balance = item.currency === 'coins' ? profile.coins : profile.gems;
+            const canAfford = owned || balance >= item.price;
+
+            return (
+              <article
+                key={item.id}
+                className={'dash-card shop-card' + (equipped ? ' equipped' : '')}
+              >
+                <div className="shop-preview" data-cat={item.category}>
+                  {item.category === 'boards' ? (
+                    <div
+                      className="shop-board-swatch"
+                      style={{
+                        borderColor: item.swatch[2],
+                        background: item.swatch[2],
+                      }}
+                    >
+                      <div className="swatch-grid">
+                        {[0, 1, 2, 3].map((idx) => (
+                          <span
+                            key={idx}
+                            style={{
+                              background:
+                                idx === 0 || idx === 3 ? item.swatch[0] : item.swatch[1],
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ) : item.category === 'trails' ? (
+                    <div className="shop-trail-swatch">
+                      <span
+                        className="puff p1"
+                        style={{ background: item.swatch[0], borderColor: item.swatch[1] }}
+                      />
+                      <span
+                        className="puff p2"
+                        style={{ background: item.swatch[0], borderColor: item.swatch[1] }}
+                      />
+                      <span
+                        className="puff p3"
+                        style={{ background: item.swatch[2], borderColor: item.swatch[1] }}
+                      />
+                    </div>
+                  ) : (
+                    <div
+                      className="shop-frame-swatch"
+                      style={{
+                        background: `linear-gradient(145deg, ${item.swatch[0]}, ${item.swatch[1]})`,
+                        borderColor: item.swatch[2],
+                      }}
+                    >
+                      <span>👑</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="shop-info">
+                  <div className="dash-card-head">
+                    <h2>{item.name}</h2>
+                    {equipped ? (
+                      <span className="dash-ready-pill">Equipped</span>
+                    ) : owned ? (
+                      <small>Owned</small>
+                    ) : (
+                      <span className="shop-price-pill">
+                        {item.currency === 'coins' ? <GoldCoinIcon /> : <BlueGemIcon />}
+                        {item.price}
+                      </span>
+                    )}
+                  </div>
+                  <p>{item.desc}</p>
+                </div>
+
+                <button
+                  type="button"
+                  className={equipped ? 'soft' : owned ? 'primary' : canAfford ? 'primary' : 'soft'}
+                  disabled={equipped}
+                  onClick={() => handleAction(item)}
+                >
+                  {equipped ? (
+                    <>
+                      <Check />
+                      Equipped
+                    </>
+                  ) : owned ? (
+                    'Equip'
+                  ) : canAfford ? (
+                    `Unlock · ${item.price} ${item.currency}`
+                  ) : (
+                    <>
+                      <LockKeyhole />
+                      Need {item.price} {item.currency}
+                    </>
+                  )}
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      </div>
+    </main>
+  );
+}

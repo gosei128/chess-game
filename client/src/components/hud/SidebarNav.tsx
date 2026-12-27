@@ -1,9 +1,9 @@
 import {
+  Puzzle,
   Settings,
   Swords,
   Volume2,
   VolumeX,
-  Trophy,
   Target,
   ShoppingBag,
 } from 'lucide-react';
@@ -18,6 +18,7 @@ interface SidebarNavProps {
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
   collapsed: boolean;
   activeView: 'play' | 'settings' | Section;
+  claimableQuests?: number;
   onHome: () => void;
   onSettings: () => void;
   onSection: (section: Section) => void;
@@ -29,8 +30,8 @@ const MOBILE_TABS: ReadonlyArray<{
   Icon: typeof Swords;
 }> = [
   { id: 'play', label: 'Play', Icon: Swords },
+  { id: 'Puzzles', label: 'Puzzles', Icon: Puzzle },
   { id: 'Quests', label: 'Quests', Icon: Target },
-  { id: 'Leaderboards', label: 'Rank', Icon: Trophy },
   { id: 'Shop', label: 'Shop', Icon: ShoppingBag },
   { id: 'settings', label: 'Settings', Icon: Settings },
 ];
@@ -41,6 +42,7 @@ export function SidebarNav({
   onUpdatePreferences,
   collapsed,
   activeView,
+  claimableQuests = 0,
   onHome,
   onSettings,
   onSection,
@@ -95,6 +97,11 @@ export function SidebarNav({
             >
               <Icon />
               <span className="sb-label">{name}</span>
+              {name === 'Quests' && claimableQuests > 0 && (
+                <span className="sb-badge" aria-label={`${claimableQuests} claimable`}>
+                  {claimableQuests}
+                </span>
+              )}
             </button>
           ))}
 

@@ -1,31 +1,112 @@
 import { useEffect, useRef } from 'react';
+import { ChevronLeft, ChevronRight, SkipBack, SkipForward } from 'lucide-react';
 import { getPieceAssetPath, type MoveRecord } from '@arcade-chess/shared';
 
-export function MoveHistory({ moves, pieceSet }: { moves: MoveRecord[]; pieceSet: string }) {
+interface MoveHistoryProps {
+  moves: MoveRecord[];
+  pieceSet: string;
+  reviewPly?: number | null;
+  onSelectPly?: (ply: number | null) => void;
+}
+
+export function MoveHistory({
+  moves,
+  pieceSet,
+  reviewPly = null,
+  onSelectPly,
+}: MoveHistoryProps) {
   const log = useRef<HTMLDivElement>(null);
+  const totalPlies = moves.length;
+  const activePly = reviewPly === null ? totalPlies : reviewPly;
+
   useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [moves.length]);
+    if (log.current && reviewPly === null) {
+      log.current.scrollTop = log.current.scrollHeight;
+    }
+  }, [moves.length, reviewPly]);
+
+  function jumpTo(ply: number) {
+    if (!onSelectPly) return;
+    if (ply >= totalPlies) onSelectPly(null);
+    else onSelectPly(Math.max(0, ply));
+  }
+
   return (
-    <div className="notation" ref={log}>
-      {!moves.length && (
-        <div className="first-move">
-          <img src={getPieceAssetPath('w', 'p', pieceSet)} alt="" />
-          White moves first
+    <div className="notation-wrap">
+      <div className="notation" ref={log}>
+        {!moves.length && (
+          <div className="first-move">
+            <img src={getPieceAssetPath('w', 'p', pieceSet)} alt="" />
+            White moves first
+          </div>
+        )}
+        {moves
+          .filter((m) => m.color === 'w')
+          .map((m, i) => (
+            <div key={m.ply} className="notation-row">
+              <span>{m.moveNumber}.</span>
+              {[m, moves[i * 2 + 1]].map((move, j) =>
+                move ? (
+                  <button
+                    key={j}
+                    type="button"
+                    className={
+                      'move-cell' + (move.ply === activePly ? ' recent' : '')
+                    }
+                    onClick={() => jumpTo(move.ply)}
+                    aria-label={`Jump to move ${move.moveNumber} ${move.san}`}
+                    aria-current={move.ply === activePly ? 'step' : undefined}
+                  >
+                    {move.san}
+                  </button>
+                ) : (
+                  <span key={j} />
+                ),
+              )}
+            </div>
+          ))}
+      </div>
+
+      {onSelectPly && totalPlies > 0 && (
+        <div className="scrub-bar" role="group" aria-label="Move history navigation">
+          <button
+            type="button"
+            disabled={activePly <= 0}
+            onClick={() => jumpTo(0)}
+            title="Start of game"
+            aria-label="Start of game"
+          >
+            <SkipBack />
+          </button>
+          <button
+            type="button"
+            disabled={activePly <= 0}
+            onClick={() => jumpTo(activePly - 1)}
+            title="Previous move"
+            aria-label="Previous move"
+          >
+            <ChevronLeft />
+          </button>
+          <button
+            type="button"
+            disabled={reviewPly === null}
+            onClick={() => jumpTo(activePly + 1)}
+            title="Next move"
+            aria-label="Next move"
+          >
+            <ChevronRight />
+          </button>
+          <button
+            type="button"
+            disabled={reviewPly === null}
+            onClick={() => onSelectPly(null)}
+            title="Jump to live position"
+            aria-label="Jump to live position"
+          >
+            <SkipForward />
+          </button>
         </div>
       )}
-      {moves
-        .filter((m) => m.color === 'w')
-        .map((m, i) => (
-          <div key={m.ply} className="notation-row">
-            <span>{m.moveNumber}.</span>
-            {[m, moves[i * 2 + 1]].map((move, j) => (
-              <b key={j} className={move?.ply === moves.length ? 'recent' : ''}>
-                {move?.san}
-              </b>
-            ))}
-          </div>
-        ))}
     </div>
   );
 }

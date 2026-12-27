@@ -5,6 +5,7 @@ import {
   type PieceColor,
   type PieceType,
   type Square,
+  type TrailFxId,
 } from '@arcade-chess/shared';
 import type { LastMoveInfo } from '../../hooks/useChessGame';
 
@@ -15,9 +16,40 @@ interface MoveDashFxProps {
   mode: MoveAnimMode;
   orientation: PieceColor;
   pieceSet: string;
+  trailFx?: TrailFxId;
   pov3d: boolean;
   onComplete: (ply: number) => void;
 }
+
+const TRAIL_PALETTES: Record<
+  TrailFxId,
+  { fill: string; stroke: string; ring: string; captureRing: string; starFill: string; starStroke: string }
+> = {
+  cloud: {
+    fill: '#FFF8EA',
+    stroke: '#7C91C4',
+    ring: '#FFF8EA',
+    captureRing: '#FFD565',
+    starFill: '#FFE47A',
+    starStroke: '#BB651A',
+  },
+  gold: {
+    fill: '#FFF0A3',
+    stroke: '#C46F14',
+    ring: '#FFD565',
+    captureRing: '#FFE985',
+    starFill: '#FFE066',
+    starStroke: '#9E4B08',
+  },
+  frost: {
+    fill: '#DDF8FF',
+    stroke: '#2F82D6',
+    ring: '#9EE8FF',
+    captureRing: '#6CD4FF',
+    starFill: '#B8F2FF',
+    starStroke: '#17549E',
+  },
+};
 
 interface PuffSpec {
   offBack: number;
@@ -142,9 +174,11 @@ export function MoveDashFx({
   mode,
   orientation,
   pieceSet,
+  trailFx = 'cloud',
   pov3d,
   onComplete,
 }: MoveDashFxProps) {
+  const palette = TRAIL_PALETTES[trailFx] ?? TRAIL_PALETTES.cloud;
   const svgRef = useRef<SVGSVGElement>(null);
   const actorWrapRefs = useRef<Array<HTMLDivElement | null>>([]);
   const actorInnerRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -235,8 +269,8 @@ export function MoveDashFx({
                   cx: lx.toFixed(1),
                   cy: ly.toFixed(1),
                   r: lr.toFixed(1),
-                  fill: '#FFF8EA',
-                  stroke: '#7C91C4',
+                  fill: palette.fill,
+                  stroke: palette.stroke,
                   'stroke-width': 2.5,
                   'fill-opacity': (op * 0.88).toFixed(2),
                   'stroke-opacity': (op * 0.62).toFixed(2),
@@ -251,7 +285,7 @@ export function MoveDashFx({
                 rx: (18 + 34 * grow).toFixed(1),
                 ry: (6 + 11 * grow).toFixed(1),
                 fill: 'none',
-                stroke: move.captured ? '#FFD565' : '#FFF8EA',
+                stroke: move.captured ? palette.captureRing : palette.ring,
                 'stroke-width': (4 * op).toFixed(1),
                 'stroke-opacity': (op * 0.78).toFixed(2),
               }),
@@ -263,8 +297,8 @@ export function MoveDashFx({
               svg.appendChild(
                 svgEl('path', {
                   d: makeStarburstPath(vx0, vy0, 9, outerR, innerR),
-                  fill: '#FFE47A',
-                  stroke: '#BB651A',
+                  fill: palette.starFill,
+                  stroke: palette.starStroke,
                   'stroke-width': 3,
                   'fill-opacity': (op * 0.84).toFixed(2),
                   'stroke-opacity': (op * 0.88).toFixed(2),
@@ -359,8 +393,8 @@ export function MoveDashFx({
                 cx: cx.toFixed(1),
                 cy: cy.toFixed(1),
                 r: r.toFixed(1),
-                fill: '#FFF8EA',
-                stroke: '#7C91C4',
+                fill: palette.fill,
+                stroke: palette.stroke,
                 'stroke-width': 3,
                 'fill-opacity': op.toFixed(2),
                 'stroke-opacity': (op * 0.7).toFixed(2),
@@ -384,8 +418,8 @@ export function MoveDashFx({
                 cx: bx.toFixed(1),
                 cy: by.toFixed(1),
                 r: r.toFixed(1),
-                fill: '#FFF8EA',
-                stroke: '#7C91C4',
+                fill: palette.fill,
+                stroke: palette.stroke,
                 'stroke-width': 2.2,
                 'fill-opacity': (0.9 * (1 - local)).toFixed(2),
                 'stroke-opacity': (0.58 * (1 - local)).toFixed(2),
@@ -411,8 +445,8 @@ export function MoveDashFx({
                   cx: lx.toFixed(1),
                   cy: ly.toFixed(1),
                   r: lr.toFixed(1),
-                  fill: '#FFF8EA',
-                  stroke: '#7C91C4',
+                  fill: palette.fill,
+                  stroke: palette.stroke,
                   'stroke-width': 2.5,
                   'fill-opacity': (op * 0.88).toFixed(2),
                   'stroke-opacity': (op * 0.62).toFixed(2),
@@ -427,7 +461,7 @@ export function MoveDashFx({
                 rx: (18 + 34 * grow).toFixed(1),
                 ry: (6 + 11 * grow).toFixed(1),
                 fill: 'none',
-                stroke: move.captured && i === 0 ? '#FFD565' : '#FFF8EA',
+                stroke: move.captured && i === 0 ? palette.captureRing : palette.ring,
                 'stroke-width': (4 * op).toFixed(1),
                 'stroke-opacity': (op * 0.78).toFixed(2),
               }),
@@ -439,8 +473,8 @@ export function MoveDashFx({
               svg.appendChild(
                 svgEl('path', {
                   d: makeStarburstPath(vx0, vy0, 9, outerR, innerR),
-                  fill: '#FFE47A',
-                  stroke: '#BB651A',
+                  fill: palette.starFill,
+                  stroke: palette.starStroke,
                   'stroke-width': 3,
                   'fill-opacity': (op * 0.84).toFixed(2),
                   'stroke-opacity': (op * 0.88).toFixed(2),
@@ -471,7 +505,7 @@ export function MoveDashFx({
 
     rafId = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [move.ply, mode, orientation, pov3d]);
+  }, [move.ply, mode, orientation, pov3d, trailFx]);
 
   const pieceSizeClass = pieceSet === 'porcelain' ? 'h-[98%] w-[98%]' : 'h-[91%] w-[91%]';
   const victimCoords = victimSquare ? squareToGridCoords(victimSquare, orientation) : null;

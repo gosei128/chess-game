@@ -135,6 +135,65 @@ class SoundEngine {
       osc.stop(t + 0.3);
     });
   }
+
+  playCheckmate(enabled: boolean): void {
+    if (!enabled) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    // Heavy impact slam
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(150, now);
+    sub.frequency.exponentialRampToValueAtTime(36, now + 0.28);
+    subGain.gain.setValueAtTime(0.22, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    sub.connect(subGain);
+    subGain.connect(ctx.destination);
+    sub.start(now);
+    sub.stop(now + 0.32);
+
+    // Heroic arcade fanfare chord
+    const fanfare = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    fanfare.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = i >= 3 ? 'sine' : 'triangle';
+      const t = now + 0.08 + i * 0.075;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.13, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.44);
+    });
+  }
+
+  playLowTimeTick(enabled: boolean, urgent = false): void {
+    if (!enabled) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const beats = urgent ? [0, 0.14] : [0];
+    beats.forEach((offset, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const base = urgent ? (i === 0 ? 115 : 92) : 105;
+      osc.frequency.setValueAtTime(base, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(48, now + offset + 0.075);
+      gain.gain.setValueAtTime(urgent ? 0.14 : 0.09, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.085);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.09);
+    });
+  }
 }
 
 export const soundEngine = new SoundEngine();

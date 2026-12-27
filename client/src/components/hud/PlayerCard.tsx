@@ -16,6 +16,7 @@ interface Props {
   advantage: number;
   pieceSet: string;
   wins: number;
+  championFrame?: boolean;
   reaction?: EmoteDef;
   reactionKey?: number;
 }
@@ -36,6 +37,7 @@ export function PlayerCard({
   advantage,
   pieceSet,
   wins,
+  championFrame = false,
   reaction,
   reactionKey,
   shared,
@@ -44,7 +46,12 @@ export function PlayerCard({
   return (
     <section
       aria-label={name + ' · ' + side}
-      className={'duelist ' + (rival ? 'rival' : 'player') + (active ? ' active' : '')}
+      className={
+        'duelist ' +
+        (rival ? 'rival' : 'player') +
+        (active ? ' active' : '') +
+        (championFrame ? ' champion-frame' : '')
+      }
     >
       <div className="pennant">
         <div className="cloth" />

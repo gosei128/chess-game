@@ -2,6 +2,7 @@ import type { Chess, Move } from 'chess.js';
 import type {
   CapturedSummary,
   FileChar,
+  MatchOptions,
   MoveRecord,
   PieceColor,
   PieceType,
@@ -9,6 +10,13 @@ import type {
   RankChar,
   Square,
 } from './types.js';
+
+export function getRoundSeconds(options: MatchOptions, round: number): number {
+  if (options.series && options.escalating) {
+    return round <= 1 ? 300 : round === 2 ? 180 : 60;
+  }
+  return options.seconds;
+}
 
 export const FILES: readonly FileChar[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 export const RANKS_WHITE_TOP: readonly RankChar[] = ['8', '7', '6', '5', '4', '3', '2', '1'];

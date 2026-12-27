@@ -7,11 +7,13 @@ import {
   gridCoordsToSquare,
   isLightSquare,
   squareToGridCoords,
+  type BoardThemeId,
   type PendingPromotion,
   type PieceColor,
   type PieceType,
   type PromotionPiece,
   type Square,
+  type TrailFxId,
 } from '@arcade-chess/shared';
 import type { BoardPieceCell, LastMoveInfo, LegalTargetInfo } from '../../hooks/useChessGame';
 import { PromotionPicker } from './PromotionPicker';
@@ -25,15 +27,23 @@ export interface BoardPopupFx {
   isCapture?: boolean;
 }
 
+export interface CheckmateFxState {
+  loserKingSquare: Square;
+  winner: PieceColor;
+}
+
 interface ChessBoardProps {
   boardPieces: Map<Square, BoardPieceCell>;
   turn: PieceColor;
   orientation: PieceColor;
   pieceSet: string;
+  boardTheme?: BoardThemeId;
+  trailFx?: TrailFxId;
   selectedSquare: Square | null;
   legalTargets: Map<Square, LegalTargetInfo>;
   lastMove: LastMoveInfo | null;
   checkedKingSquare: Square | null;
+  checkmateFx?: CheckmateFxState | null;
   pendingPromotion: PendingPromotion | null;
   activePopup: BoardPopupFx | null;
   shakeKey: number;
@@ -84,10 +94,13 @@ export function ChessBoard({
   turn,
   orientation,
   pieceSet,
+  boardTheme = 'emerald',
+  trailFx = 'cloud',
   selectedSquare,
   legalTargets,
   lastMove,
   checkedKingSquare,
+  checkmateFx = null,
   pendingPromotion,
   activePopup,
   shakeKey,
@@ -155,6 +168,11 @@ export function ChessBoard({
     if (!activePopup) return null;
     return squareToGridCoords(activePopup.square, orientation);
   }, [activePopup, orientation]);
+
+  const checkmateKingCoords = useMemo(() => {
+    if (!checkmateFx) return null;
+    return squareToGridCoords(checkmateFx.loserKingSquare, orientation);
+  }, [checkmateFx, orientation]);
 
   const pointToSquare = useCallback(
     (clientX: number, clientY: number): Square | null => {
@@ -334,7 +352,7 @@ export function ChessBoard({
       data-pov={pov3d ? '3d' : '2d'}
       className={`board-pov-stage relative select-none ${shakeKey > 0 && !reducedFx ? 'board-impact-shake' : ''}`}
     >
-      <div className="duel-board relative" data-pieces={pieceSet}>
+      <div className="duel-board relative" data-pieces={pieceSet} data-board-theme={boardTheme}>
         <div
           ref={boardRef}
           onContextMenu={(e) => e.preventDefault()}
@@ -355,6 +373,9 @@ export function ChessBoard({
             const isLastFrom = lastMove?.from === square;
             const isLastTo = lastMove?.to === square;
             const isCheckedKing = checkedKingSquare === square;
+            const isDefeatedKing = Boolean(
+              checkmateFx && !reducedFx && checkmateFx.loserKingSquare === square,
+            );
             const isDragOrigin = Boolean(drag?.isDragging && drag.from === square);
             const isDragHover = Boolean(drag?.isDragging && hoverSquare === square);
             const isAnimHidden = animatedDestSquares.has(square);
@@ -402,9 +423,9 @@ export function ChessBoard({
                   }
                 }}
                 onPointerDown={(e) => handleSquarePointerDown(square, e)}
-                className={`relative flex items-center justify-center ${
+                className={`board-sq relative flex items-center justify-center ${
                   isInteractivePiece || targetInfo ? 'cursor-pointer' : 'cursor-default'
-                } ${light ? 'bg-[#fff1d6]' : 'bg-[#609888]'}`}
+                } ${light ? 'sq-light' : 'sq-dark'}`}
               >
                 {/* Warm golden highlight on last move squares */}
                 {(isLastFrom || isLastTo) && (
@@ -456,15 +477,15 @@ export function ChessBoard({
                           ? 'drop-shadow-[0_2px_2px_rgba(20,30,44,0.34)]'
                           : 'sepia-[0.16] brightness-[0.98] drop-shadow-[0_2px_2px_rgba(20,30,44,0.38)]'
                         : 'drop-shadow-[0_2px_3px_rgba(10,16,26,0.44)]'
-                    } ${isAnimHidden ? 'invisible' : isDragOrigin ? 'opacity-25' : 'opacity-100'}`}
+                    } ${isDefeatedKing ? 'king-topple' : ''} ${isAnimHidden ? 'invisible' : isDragOrigin ? 'opacity-25' : 'opacity-100'}`}
                   />
                 )}
 
                 {/* Crisp Board Coordinates */}
                 {showRankLabel && (
                   <span
-                    className={`pointer-events-none absolute top-0.5 left-0.5 z-30 font-mono-code text-[10px] font-bold leading-none ${
-                      light ? 'text-[#3F7A65]' : 'text-[#EDE7DA]'
+                    className={`sq-coord pointer-events-none absolute top-0.5 left-0.5 z-30 font-mono-code text-[10px] font-bold leading-none ${
+                      light ? 'coord-light' : 'coord-dark'
                     }`}
                   >
                     {square[1]}
@@ -472,8 +493,8 @@ export function ChessBoard({
                 )}
                 {showFileLabel && (
                   <span
-                    className={`pointer-events-none absolute right-0.5 bottom-0.5 z-30 font-mono-code text-[10px] font-bold leading-none ${
-                      light ? 'text-[#3F7A65]' : 'text-[#EDE7DA]'
+                    className={`sq-coord pointer-events-none absolute right-0.5 bottom-0.5 z-30 font-mono-code text-[10px] font-bold leading-none ${
+                      light ? 'coord-light' : 'coord-dark'
                     }`}
                   >
                     {square[0]}
@@ -491,6 +512,7 @@ export function ChessBoard({
               mode={activeMoveAnim.mode}
               orientation={orientation}
               pieceSet={pieceSet}
+              trailFx={trailFx}
               pov3d={pov3d}
               onComplete={handleMoveAnimComplete}
             />
@@ -517,6 +539,61 @@ export function ChessBoard({
                   />
                 ))}
               </div>
+            )}
+          </AnimatePresence>
+
+          {/* Checkmate Cinematic: Defeated King Shatter + CHECKMATE! Slam Banner */}
+          <AnimatePresence>
+            {checkmateFx && checkmateKingCoords && !reducedFx && (
+              <>
+                <div
+                  key="cm-burst"
+                  className="board-popup-upright pointer-events-none absolute z-30"
+                  style={{
+                    left: `${(checkmateKingCoords.col + 0.5) * 12.5}%`,
+                    top: `${(checkmateKingCoords.row + 0.5) * 12.5}%`,
+                  }}
+                >
+                  <motion.div
+                    initial={{ scale: 0.25, opacity: 1 }}
+                    animate={{ scale: 2.4, opacity: 0 }}
+                    transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 h-24 w-24 rounded-full"
+                    style={{
+                      background:
+                        'radial-gradient(circle, rgba(255,245,180,0.98) 0%, rgba(255,184,48,0.75) 45%, rgba(221,53,93,0) 75%)',
+                    }}
+                  />
+                  {SHARD_VECTORS.map((s, i) => (
+                    <motion.span
+                      key={i}
+                      initial={{ x: 0, y: 0, scale: 1.2, opacity: 1, rotate: 0 }}
+                      animate={{
+                        x: s.dx * 1.55,
+                        y: s.dy * 1.55,
+                        scale: 0.3,
+                        opacity: 0,
+                        rotate: s.rot * 2,
+                      }}
+                      transition={{ duration: 0.78, ease: [0.16, 1, 0.3, 1] }}
+                      className="absolute -translate-x-1/2 -translate-y-1/2 block h-3 w-3.5 rounded-[3px] bg-[#FFD565] border-2 border-[#090F24]"
+                    />
+                  ))}
+                </div>
+                <motion.div
+                  key="cm-banner"
+                  initial={{ scale: 0.45, opacity: 0, rotate: -6 }}
+                  animate={{ scale: 1, opacity: 1, rotate: -2 }}
+                  exit={{ scale: 1.12, opacity: 0 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+                  className="checkmate-banner pointer-events-none absolute inset-0 z-40 flex items-center justify-center"
+                >
+                  <div className="checkmate-slam">
+                    <span>CHECKMATE!</span>
+                    <small>{checkmateFx.winner === 'w' ? 'White wins' : 'Black wins'}</small>
+                  </div>
+                </motion.div>
+              </>
             )}
           </AnimatePresence>
 

@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { Chess } from 'chess.js';
+import { TACTICAL_PUZZLES } from './puzzles';
+import { chooseBotMove } from './botEngine';
+import {
+  DEFAULT_PROGRESSION,
+  QUEST_DEFS,
+  advanceQuest,
+  applyDailyReset,
+  type ProgressionState,
+} from './progression';
+
+describe('Tactical Puzzles integrity', () => {
+  it('every puzzle has a valid FEN and every solution move is legal in chess.js', () => {
+    expect(TACTICAL_PUZZLES.length).toBeGreaterThanOrEqual(6);
+
+    for (const puzzle of TACTICAL_PUZZLES) {
+      const game = new Chess(puzzle.fen);
+      expect(game.turn()).toBe(puzzle.orientation);
+      expect(puzzle.line.length).toBeGreaterThan(0);
+
+      for (const uci of puzzle.line) {
+        const from = uci.slice(0, 2);
+        const to = uci.slice(2, 4);
+        const promotion = uci.length > 4 ? uci[4] : undefined;
+        const result = game.move({ from, to, promotion });
+        expect(result, `Illegal move ${uci} in puzzle ${puzzle.id}`).not.toBeNull();
+      }
+
+      if (puzzle.theme.toLowerCase().includes('mate')) {
+        expect(game.isCheckmate(), `Puzzle ${puzzle.id} should end in checkmate`).toBe(true);
+      }
+    }
+  });
+});
+
+describe('Bot Engine tactics & legality', () => {
+  it('finds forced Mate-in-1 on Medium and Hard difficulties', () => {
+    const backRankFen = '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1';
+    for (const diff of ['Medium', 'Hard'] as const) {
+      const move = chooseBotMove(backRankFen, diff);
+      expect(move).not.toBeNull();
+      expect(move!.from).toBe('d1');
+      expect(move!.to).toBe('d8');
+    }
+  });
+
+  it('always returns a legal move from the starting position across all difficulties', () => {
+    const startFen = new Chess().fen();
+    for (const diff of ['Easy', 'Medium', 'Hard'] as const) {
+      const move = chooseBotMove(startFen, diff);
+      expect(move).not.toBeNull();
+      const check = new Chess(startFen);
+      expect(check.move({ from: move!.from, to: move!.to, promotion: move!.promotion })).not.toBeNull();
+    }
+  });
+});
+
+describe('Progression & Daily Quest auto-reset', () => {
+  it('resets daily quests on a new calendar date while preserving unlocks, wins, and solved puzzles', () => {
+    const yesterday: ProgressionState = {
+      ...DEFAULT_PROGRESSION,
+      ownedIds: ['board-emerald', 'board-midnight', 'trail-gold'],
+      questDate: '2026-12-27',
+      questProgress: {
+        'castle-early': 1,
+        'knight-fork': 1,
+        'piece-hunter': 8,
+        'arena-victor': 2,
+        'daily-puzzle': 1,
+      },
+      claimedQuests: ['castle-early', 'arena-victor'],
+      totalWins: 95,
+      solvedPuzzles: ['back-rank-thunder', 'arabian-mate'],
+      puzzleStreak: 4,
+    };
+
+    const reset = applyDailyReset(yesterday, '2026-12-28');
+    expect(reset.questDate).toBe('2026-12-28');
+    expect(reset.claimedQuests).toEqual([]);
+    for (const q of QUEST_DEFS) {
+      expect(reset.questProgress[q.id]).toBe(0);
+    }
+    // Permanent progression stays intact
+    expect(reset.ownedIds).toEqual(yesterday.ownedIds);
+    expect(reset.totalWins).toBe(95);
+    expect(reset.solvedPuzzles).toEqual(['back-rank-thunder', 'arabian-mate']);
+    expect(reset.puzzleStreak).toBe(4);
+  });
+
+  it('keeps quest progress untouched on the same date and clamps advanceQuest at target', () => {
+    const sameDay = applyDailyReset(
+      { ...DEFAULT_PROGRESSION, questDate: '2026-12-28', questProgress: { ...DEFAULT_PROGRESSION.questProgress, 'piece-hunter': 4 } },
+      '2026-12-28',
+    );
+    expect(sameDay.questProgress['piece-hunter']).toBe(4);
+
+    const capped = advanceQuest(sameDay, 'piece-hunter', 99);
+    expect(capped.questProgress['piece-hunter']).toBe(10);
+  });
+});

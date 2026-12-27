@@ -1,10 +1,5 @@
-import { Chess } from 'chess.js';
-import {
-  PIECE_VALUES,
-  type PieceType,
-  type PromotionPiece,
-  type Square,
-} from '@arcade-chess/shared';
+import { Chess, type Move } from 'chess.js';
+import type { MatchOptions, PieceColor, PieceType, PromotionPiece, Square } from '@arcade-chess/shared';
 
 export interface BotMoveDecision {
   from: Square;
@@ -12,101 +7,337 @@ export interface BotMoveDecision {
   promotion?: PromotionPiece;
 }
 
-const CENTER_SQUARES = new Set(['d4', 'e4', 'd5', 'e5']);
-const EXTENDED_CENTER = new Set([
-  'c3',
-  'd3',
-  'e3',
-  'f3',
-  'c4',
-  'f4',
-  'c5',
-  'f5',
-  'c6',
-  'd6',
-  'e6',
-  'f6',
-]);
+export interface BotProfile {
+  difficulty: MatchOptions['difficulty'];
+  name: string;
+  tagline: string;
+  champion: number;
+}
+
+export const BOT_PROFILES: Record<MatchOptions['difficulty'], BotProfile> = {
+  Easy: {
+    difficulty: 'Easy',
+    name: 'Pawn Pal',
+    tagline: 'Playful beginner',
+    champion: 4,
+  },
+  Medium: {
+    difficulty: 'Medium',
+    name: 'Giga Knight',
+    tagline: 'Tactical rival',
+    champion: 1,
+  },
+  Hard: {
+    difficulty: 'Hard',
+    name: 'Grand Rook',
+    tagline: 'Arcade boss',
+    champion: 3,
+  },
+};
+
+const PIECE_CP: Record<PieceType, number> = {
+  p: 100,
+  n: 320,
+  b: 330,
+  r: 500,
+  q: 900,
+  k: 20000,
+};
+
+// Piece-square tables from White's perspective (index 0 = a8 ... 63 = h1)
+const PST: Record<PieceType, readonly number[]> = {
+  p: [
+    0, 0, 0, 0, 0, 0, 0, 0,
+    50, 50, 50, 50, 50, 50, 50, 50,
+    10, 10, 20, 30, 30, 20, 10, 10,
+    5, 5, 10, 27, 27, 10, 5, 5,
+    0, 0, 0, 24, 24, 0, 0, 0,
+    5, -5, -10, 0, 0, -10, -5, 5,
+    5, 10, 10, -20, -20, 10, 10, 5,
+    0, 0, 0, 0, 0, 0, 0, 0,
+  ],
+  n: [
+    -50, -40, -30, -30, -30, -30, -40, -50,
+    -40, -20, 0, 0, 0, 0, -20, -40,
+    -30, 0, 12, 16, 16, 12, 0, -30,
+    -30, 5, 16, 22, 22, 16, 5, -30,
+    -30, 0, 16, 22, 22, 16, 0, -30,
+    -30, 5, 12, 16, 16, 12, 5, -30,
+    -40, -20, 0, 5, 5, 0, -20, -40,
+    -50, -40, -30, -30, -30, -30, -40, -50,
+  ],
+  b: [
+    -20, -10, -10, -10, -10, -10, -10, -20,
+    -10, 0, 0, 0, 0, 0, 0, -10,
+    -10, 0, 6, 12, 12, 6, 0, -10,
+    -10, 6, 6, 12, 12, 6, 6, -10,
+    -10, 0, 12, 12, 12, 12, 0, -10,
+    -10, 10, 10, 10, 10, 10, 10, -10,
+    -10, 6, 0, 0, 0, 0, 6, -10,
+    -20, -10, -10, -10, -10, -10, -10, -20,
+  ],
+  r: [
+    0, 0, 0, 0, 0, 0, 0, 0,
+    6, 12, 12, 12, 12, 12, 12, 6,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    -5, 0, 0, 0, 0, 0, 0, -5,
+    0, 0, 2, 6, 6, 2, 0, 0,
+  ],
+  q: [
+    -20, -10, -10, -5, -5, -10, -10, -20,
+    -10, 0, 0, 0, 0, 0, 0, -10,
+    -10, 0, 5, 5, 5, 5, 0, -10,
+    -5, 0, 5, 5, 5, 5, 0, -5,
+    0, 0, 5, 5, 5, 5, 0, -5,
+    -10, 5, 5, 5, 5, 5, 0, -10,
+    -10, 0, 5, 0, 0, 0, 0, -10,
+    -20, -10, -10, -5, -5, -10, -10, -20,
+  ],
+  k: [
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -30, -40, -40, -50, -50, -40, -40, -30,
+    -20, -30, -30, -40, -40, -30, -30, -20,
+    -10, -20, -20, -20, -20, -20, -20, -10,
+    20, 20, 0, 0, 0, 0, 20, 20,
+    20, 30, 10, 0, 0, 10, 30, 20,
+  ],
+};
+
+function evaluateBoard(chess: Chess, perspective: PieceColor): number {
+  if (chess.isCheckmate()) {
+    return chess.turn() === perspective ? -99999 : 99999;
+  }
+  if (chess.isDraw()) return 0;
+
+  let score = 0;
+  const board = chess.board();
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const cell = board[r][c];
+      if (!cell) continue;
+      const type = cell.type as PieceType;
+      const idx = cell.color === 'w' ? r * 8 + c : (7 - r) * 8 + c;
+      const value = PIECE_CP[type] + PST[type][idx];
+      score += cell.color === perspective ? value : -value;
+    }
+  }
+  return score;
+}
+
+function moveOrderScore(move: Move): number {
+  let score = 0;
+  if (move.captured) {
+    score += 10 * PIECE_CP[move.captured as PieceType] - PIECE_CP[move.piece as PieceType];
+  }
+  if (move.promotion) score += PIECE_CP[move.promotion as PieceType];
+  if (move.san.includes('+')) score += 60;
+  if (move.flags.includes('k') || move.flags.includes('q')) score += 40;
+  return score;
+}
+
+function quiesce(
+  chess: Chess,
+  alpha: number,
+  beta: number,
+  maximizing: boolean,
+  perspective: PieceColor,
+  depthLeft: number,
+): number {
+  const standPat = evaluateBoard(chess, perspective);
+  if (depthLeft <= 0) return standPat;
+
+  if (maximizing) {
+    if (standPat >= beta) return beta;
+    if (standPat > alpha) alpha = standPat;
+  } else {
+    if (standPat <= alpha) return alpha;
+    if (standPat < beta) beta = standPat;
+  }
+
+  const captures = chess
+    .moves({ verbose: true })
+    .filter((m) => m.captured || m.promotion)
+    .sort((a, b) => moveOrderScore(b) - moveOrderScore(a));
+
+  for (const move of captures) {
+    chess.move(move);
+    const score = quiesce(chess, alpha, beta, !maximizing, perspective, depthLeft - 1);
+    chess.undo();
+
+    if (maximizing) {
+      if (score >= beta) return beta;
+      if (score > alpha) alpha = score;
+    } else {
+      if (score <= alpha) return alpha;
+      if (score < beta) beta = score;
+    }
+  }
+  return maximizing ? alpha : beta;
+}
+
+function alphabeta(
+  chess: Chess,
+  depth: number,
+  alpha: number,
+  beta: number,
+  maximizing: boolean,
+  perspective: PieceColor,
+  deadline: number,
+  useQuiesce: boolean,
+): number {
+  if (chess.isGameOver()) {
+    const evalScore = evaluateBoard(chess, perspective);
+    // Prefer faster checkmates
+    return evalScore > 50000 ? evalScore + depth * 100 : evalScore < -50000 ? evalScore - depth * 100 : 0;
+  }
+  if (depth <= 0 || performance.now() > deadline) {
+    return useQuiesce
+      ? quiesce(chess, alpha, beta, maximizing, perspective, 2)
+      : evaluateBoard(chess, perspective);
+  }
+
+  const moves = chess.moves({ verbose: true }).sort((a, b) => moveOrderScore(b) - moveOrderScore(a));
+
+  if (maximizing) {
+    let best = -Infinity;
+    for (const move of moves) {
+      chess.move(move);
+      const val = alphabeta(chess, depth - 1, alpha, beta, false, perspective, deadline, useQuiesce);
+      chess.undo();
+      if (val > best) best = val;
+      if (best > alpha) alpha = best;
+      if (alpha >= beta) break;
+    }
+    return best;
+  } else {
+    let best = Infinity;
+    for (const move of moves) {
+      chess.move(move);
+      const val = alphabeta(chess, depth - 1, alpha, beta, true, perspective, deadline, useQuiesce);
+      chess.undo();
+      if (val < best) best = val;
+      if (best < beta) beta = best;
+      if (alpha >= beta) break;
+    }
+    return best;
+  }
+}
 
 /**
- * Fast, deterministic-rules local bot using chess.js legal moves.
- * Biased toward checkmates, profitable captures, checks, and center development,
- * with light variety so casual matches feel lively and fun.
+ * Pure-rules local chess bot with three distinct personalities:
+ * - Easy (Pawn Pal): casual play with occasional tactical captures
+ * - Medium (Giga Knight): 2-ply alpha-beta search with light variety
+ * - Hard (Grand Rook): 3-ply alpha-beta + capture quiescence (time-boxed <= 180ms)
  */
 export function chooseBotMove(
   fen: string,
-  difficulty: 'Easy' | 'Medium' | 'Hard' = 'Medium',
+  difficulty: MatchOptions['difficulty'] = 'Medium',
 ): BotMoveDecision | null {
   const chess = new Chess(fen);
   const moves = chess.moves({ verbose: true });
   if (moves.length === 0) return null;
 
+  const perspective = chess.turn() as PieceColor;
+
   if (difficulty === 'Easy') {
-    const { from, to, promotion } = moves[Math.floor(Math.random() * moves.length)];
-    return { from, to, promotion: promotion as PromotionPiece | undefined };
+    const captures = moves.filter((m) => m.captured);
+    const pool = captures.length > 0 && Math.random() < 0.35 ? captures : moves;
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    return {
+      from: chosen.from as Square,
+      to: chosen.to as Square,
+      promotion: chosen.promotion as PromotionPiece | undefined,
+    };
   }
 
+  const depth = difficulty === 'Hard' ? 3 : 2;
+  const useQuiesce = difficulty === 'Hard';
+  const jitter = difficulty === 'Hard' ? 6 : 24;
+  const deadline = performance.now() + (difficulty === 'Hard' ? 180 : 90);
+
+  const ordered = moves.sort((a, b) => moveOrderScore(b) - moveOrderScore(a));
   let bestScore = -Infinity;
-  const scored: Array<{ move: (typeof moves)[number]; score: number }> = [];
+  const scored: Array<{ move: Move; score: number }> = [];
 
-  for (const move of moves) {
-    let score = Math.random() * (difficulty === 'Hard' ? 0.15 : 1.4);
-
-    if (move.captured) {
-      const victimVal = PIECE_VALUES[move.captured as PieceType] ?? 1;
-      const attackerVal = PIECE_VALUES[move.piece as PieceType] ?? 1;
-      score += victimVal * 10 - attackerVal * 1.5 + 4;
-    }
-
-    if (move.promotion) {
-      score += move.promotion === 'q' ? 24 : 8;
-    }
-
-    if (CENTER_SQUARES.has(move.to)) score += 2.6;
-    else if (EXTENDED_CENTER.has(move.to)) score += 1.1;
-
-    if (move.piece === 'n' || move.piece === 'b') score += 0.9;
-    if (move.flags.includes('k') || move.flags.includes('q')) score += 4.5;
-
-    // 1-ply lookahead for mate / check / hanging piece penalty
-    const sim = new Chess(fen);
-    const applied = sim.move(move);
-    if (applied) {
-      if (sim.isCheckmate()) {
-        score += 1000;
-      } else {
-        if (sim.inCheck()) score += 5.5;
-        // Penalize moving to a square immediately captured by a lower-value piece
-        const replies = sim.moves({ verbose: true });
-        let worstLoss = 0;
-        for (const r of replies) {
-          if (difficulty === 'Hard') {
-            if (r.san.endsWith('#')) worstLoss = 2000;
-            else if (r.captured) worstLoss = Math.max(worstLoss, 12 * PIECE_VALUES[r.captured]);
-          }
-          if (r.to === move.to && r.captured) {
-            const myVal = PIECE_VALUES[move.piece as PieceType] ?? 1;
-            const oppVal = PIECE_VALUES[r.piece as PieceType] ?? 1;
-            worstLoss = Math.max(worstLoss, myVal * 8 - oppVal * 2);
-          }
-        }
-        score -= worstLoss * 0.65;
-      }
-    }
-
-    scored.push({ move, score });
-    if (score > bestScore) bestScore = score;
+  for (const move of ordered) {
+    chess.move(move);
+    const val =
+      alphabeta(chess, depth - 1, -Infinity, Infinity, false, perspective, deadline, useQuiesce) +
+      (Math.random() - 0.5) * jitter;
+    chess.undo();
+    scored.push({ move, score: val });
+    if (val > bestScore) bestScore = val;
   }
 
-  // Pick among top moves within 1.5 points of bestScore for natural play
-  const candidates = scored.filter(
-    (s) => s.score >= bestScore - (difficulty === 'Hard' ? 0.1 : 1.5),
-  );
-  const chosen = candidates[Math.floor(Math.random() * candidates.length)]?.move ?? moves[0];
+  const margin = difficulty === 'Hard' ? 8 : 26;
+  const topCandidates = scored.filter((s) => s.score >= bestScore - margin);
+  const chosen = topCandidates[Math.floor(Math.random() * topCandidates.length)]?.move ?? ordered[0];
 
   return {
     from: chosen.from as Square,
     to: chosen.to as Square,
     promotion: chosen.promotion as PromotionPiece | undefined,
   };
+}
+
+let botWorkerInstance: Worker | null = null;
+let botWorkerBroken = false;
+let botReqId = 0;
+const pendingBotRequests = new Map<
+  number,
+  { resolve: (move: BotMoveDecision | null) => void }
+>();
+
+function getBotWorker(): Worker | null {
+  if (botWorkerBroken || typeof Worker === 'undefined') return null;
+  if (botWorkerInstance) return botWorkerInstance;
+  try {
+    const worker = new Worker(new URL('./botWorker.ts', import.meta.url), { type: 'module' });
+    worker.addEventListener('message', (event: MessageEvent<{ id: number; move: BotMoveDecision | null }>) => {
+      const entry = pendingBotRequests.get(event.data.id);
+      if (entry) {
+        pendingBotRequests.delete(event.data.id);
+        entry.resolve(event.data.move);
+      }
+    });
+    worker.addEventListener('error', () => {
+      botWorkerBroken = true;
+      worker.terminate();
+      botWorkerInstance = null;
+      for (const [, entry] of pendingBotRequests) {
+        entry.resolve(null);
+      }
+      pendingBotRequests.clear();
+    });
+    botWorkerInstance = worker;
+    return worker;
+  } catch {
+    botWorkerBroken = true;
+    return null;
+  }
+}
+
+/**
+ * Computes the bot's move off the main UI thread via a dedicated Web Worker,
+ * keeping 60fps animations silky smooth during 3-ply Grand Rook searches.
+ * Falls back transparently to synchronous `chooseBotMove` if Workers are unavailable.
+ */
+export function chooseBotMoveAsync(
+  fen: string,
+  difficulty: MatchOptions['difficulty'] = 'Medium',
+): Promise<BotMoveDecision | null> {
+  const worker = getBotWorker();
+  if (!worker) {
+    return Promise.resolve(chooseBotMove(fen, difficulty));
+  }
+  const id = ++botReqId;
+  return new Promise<BotMoveDecision | null>((resolve) => {
+    pendingBotRequests.set(id, { resolve });
+    worker.postMessage({ id, fen, difficulty });
+  });
 }

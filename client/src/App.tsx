@@ -1,17 +1,49 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
-import type { MatchOptions, UserPreferences } from '@arcade-chess/shared';
+import type {
+  BoardThemeId,
+  MatchOptions,
+  PennantFrameId,
+  TrailFxId,
+  UserPreferences,
+} from '@arcade-chess/shared';
 import { SoloArena } from './components/arena/SoloArena';
 import { HomeHub } from './components/hub/HomeHub';
 import { type Section } from './components/hud/TopNavBar';
 import { SidebarNav } from './components/hud/SidebarNav';
-import { Dialog, NavTabOverlay } from './components/hud/NavOverlays';
-import { SettingsPage } from './components/settings/SettingsPage';
+import { Dialog } from './components/hud/NavOverlays';
 import { loadPreferences, savePreferences } from './lib/preferences';
 import { applyXpReward, loadArcadeProfile, saveArcadeProfile } from './lib/arcadeState';
+import {
+  QUEST_DEFS,
+  advanceQuest,
+  loadProgression,
+  saveProgression,
+  type QuestId,
+  type ShopItem,
+} from './lib/progression';
+import { soundEngine } from './lib/sfx';
 import { useFriendRoom } from './hooks/useFriendRoom';
 
-const emptyQuests = { castleBeforeTen: false, knightForkExecuted: false };
+const SettingsPage = lazy(() =>
+  import('./components/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
+const ShopPage = lazy(() =>
+  import('./components/pages/ShopPage').then((m) => ({ default: m.ShopPage })),
+);
+const QuestsPage = lazy(() =>
+  import('./components/pages/QuestsPage').then((m) => ({ default: m.QuestsPage })),
+);
+const LeaderboardsPage = lazy(() =>
+  import('./components/pages/CollectionPages').then((m) => ({ default: m.LeaderboardsPage })),
+);
+const EmotesPage = lazy(() =>
+  import('./components/pages/CollectionPages').then((m) => ({ default: m.EmotesPage })),
+);
+const PuzzlePage = lazy(() =>
+  import('./components/pages/PuzzlePage').then((m) => ({ default: m.PuzzlePage })),
+);
+
 const invite =
   new URLSearchParams(location.search)
     .get('room')
@@ -22,11 +54,11 @@ const invite =
 export default function App() {
   const [preferences, setPreferences] = useState(loadPreferences);
   const [profile, setProfile] = useState(loadArcadeProfile);
+  const [progression, setProgression] = useState(loadProgression);
   const [muted, setMuted] = useState(false);
   const [section, setSection] = useState<Section | 'Settings' | 'Leave' | null>(() =>
     location.hash === '#settings' ? 'Settings' : null,
   );
-  const [quests, setQuests] = useState(emptyQuests);
   const [options, setOptions] = useState<MatchOptions | null>(null);
   const [playing, setPlaying] = useState(false);
   const [round, setRound] = useState(1);
@@ -42,6 +74,7 @@ export default function App() {
     savePreferences(preferences);
   }, [preferences]);
   useEffect(() => saveArcadeProfile(profile), [profile]);
+  useEffect(() => saveProgression(progression), [progression]);
   useEffect(() => {
     if (online) {
       setOptions(null);
@@ -49,9 +82,6 @@ export default function App() {
       history.replaceState(null, '', location.pathname);
     }
   }, [online]);
-  useEffect(() => {
-    if (room?.round === 1 && !room.moves.length && !room.result) setQuests(emptyQuests);
-  }, [room?.round, room?.moves.length, room?.result, room?.code]);
 
   useEffect(() => {
     const onHash = () => {
@@ -89,11 +119,96 @@ export default function App() {
     (patch: Partial<UserPreferences>) => setPreferences((p) => ({ ...p, ...patch })),
     [],
   );
+
   const award = useCallback((xp: number, won: boolean, draw: boolean) => {
     setProfile((p) => applyXpReward(p, xp, won, won ? 85 : draw ? 45 : 30));
+    if (won) setProgression((pr) => ({ ...pr, totalWins: pr.totalWins + 1 }));
     setPlaying(false);
     setSection(null);
   }, []);
+
+  const handleQuestEvent = useCallback((id: QuestId, delta = 1) => {
+    setProgression((prev) => advanceQuest(prev, id, delta));
+  }, []);
+
+  const handleClaimQuest = useCallback(
+    (id: QuestId) => {
+      const def = QUEST_DEFS.find((q) => q.id === id);
+      if (!def) return;
+      setProgression((prev) => {
+        if (prev.claimedQuests.includes(id)) return prev;
+        if ((prev.questProgress[id] ?? 0) < def.target) return prev;
+        return { ...prev, claimedQuests: [...prev.claimedQuests, id] };
+      });
+      setProfile((p) => {
+        const rewarded = applyXpReward(p, def.xp, false, def.coins);
+        return {
+          ...rewarded,
+          winStreak: p.winStreak,
+          gems: rewarded.gems + (def.gems ?? 0),
+        };
+      });
+      soundEngine.playVictory(preferences.soundEnabled);
+    },
+    [preferences.soundEnabled],
+  );
+
+  const equipShopItem = useCallback(
+    (item: ShopItem) => {
+      if (item.category === 'boards') update({ boardTheme: item.value as BoardThemeId });
+      else if (item.category === 'trails') update({ trailFx: item.value as TrailFxId });
+      else update({ pennantFrame: item.value as PennantFrameId });
+      soundEngine.playMove(preferences.soundEnabled);
+    },
+    [preferences.soundEnabled, update],
+  );
+
+  const buyAndEquipShopItem = useCallback(
+    (item: ShopItem) => {
+      const balance = item.currency === 'coins' ? profile.coins : profile.gems;
+      if (balance < item.price) return;
+      setProfile((p) => ({
+        ...p,
+        coins: item.currency === 'coins' ? Math.max(0, p.coins - item.price) : p.coins,
+        gems: item.currency === 'gems' ? Math.max(0, p.gems - item.price) : p.gems,
+      }));
+      setProgression((prev) =>
+        prev.ownedIds.includes(item.id)
+          ? prev
+          : { ...prev, ownedIds: [...prev.ownedIds, item.id] },
+      );
+      equipShopItem(item);
+      soundEngine.playVictory(preferences.soundEnabled);
+    },
+    [equipShopItem, preferences.soundEnabled, profile.coins, profile.gems],
+  );
+
+  const handlePuzzleSolved = useCallback((puzzleId: string, xp: number, coins: number) => {
+    setProgression((prev) => {
+      const already = prev.solvedPuzzles.includes(puzzleId);
+      const nextBase = advanceQuest(prev, 'daily-puzzle', 1);
+      return {
+        ...nextBase,
+        solvedPuzzles: already ? nextBase.solvedPuzzles : [...nextBase.solvedPuzzles, puzzleId],
+        puzzleStreak: nextBase.puzzleStreak + 1,
+      };
+    });
+    setProfile((p) => {
+      const rewarded = applyXpReward(p, xp, false, coins);
+      return { ...rewarded, winStreak: p.winStreak };
+    });
+  }, []);
+
+  const claimableQuests = useMemo(
+    () =>
+      QUEST_DEFS.filter(
+        (q) =>
+          (progression.questProgress[q.id] ?? 0) >= q.target &&
+          !progression.claimedQuests.includes(q.id),
+      ).length,
+    [progression],
+  );
+
   const common = { preferences, onUpdatePreferences: update };
   const toggle = () => setMuted((v) => !v);
   function launch(next: MatchOptions | null) {
@@ -103,14 +218,15 @@ export default function App() {
     setWins([0, 0]);
     setPlaying(false);
     setSection(null);
-    if (next) setQuests(emptyQuests);
   }
   function home() {
     friend.leave();
     history.replaceState(null, '', location.pathname);
     launch(null);
   }
-  const sidebarCollapsed = !!match && section !== 'Settings';
+
+  const showingSubpage = section !== null && section !== 'Leave';
+  const sidebarCollapsed = !!match && !showingSubpage;
   const activeView: 'play' | 'settings' | Section =
     section === 'Settings'
       ? 'settings'
@@ -126,6 +242,7 @@ export default function App() {
           profile={profile}
           collapsed={sidebarCollapsed}
           activeView={activeView}
+          claimableQuests={claimableQuests}
           onHome={() => {
             if (section === 'Settings') {
               closeSettings();
@@ -135,14 +252,14 @@ export default function App() {
               setSection(null);
               return;
             }
-            if (match && (online ? !room.result : playing)) setSection('Leave');
+            if (match && !friend.spectator && (online ? !room.result : playing)) setSection('Leave');
             else home();
           }}
           onSettings={openSettings}
           onSection={openSection}
         />
         <div className="app-content">
-          <div className="page-slot" hidden={section === 'Settings'}>
+          <div className="page-slot" hidden={showingSubpage}>
             {match ? (
               <SoloArena
                 key={online ? room.code + '-' + room.matchId : seriesId + '-' + round}
@@ -155,7 +272,7 @@ export default function App() {
                 muted={muted}
                 toggleMute={toggle}
                 paused={section !== null && !online}
-                setQuests={setQuests}
+                onQuestEvent={handleQuestEvent}
                 onAward={award}
                 onPlaying={setPlaying}
                 onHome={home}
@@ -176,24 +293,62 @@ export default function App() {
                 friend={friend}
                 onLaunch={launch}
                 profile={profile}
-                quests={quests}
+                progression={progression}
                 onOpenSettings={openSettings}
                 onOpenSection={openSection}
                 initialCode={seriesId === 0 ? invite : ''}
               />
             )}
           </div>
-          {section === 'Settings' ? (
-            <SettingsPage
-              {...common}
-              inMatch={!!match}
-              inRoom={!!room}
-              profile={profile}
-              muted={muted}
-              toggle={toggle}
-              onBack={closeSettings}
-            />
-          ) : section === 'Leave' ? (
+
+          {showingSubpage && (
+            <Suspense fallback={<div className="subpage-loading">Loading arena…</div>}>
+              {section === 'Settings' && (
+                <SettingsPage
+                  {...common}
+                  inMatch={!!match}
+                  inRoom={!!room}
+                  profile={profile}
+                  muted={muted}
+                  toggle={toggle}
+                  onBack={closeSettings}
+                />
+              )}
+              {section === 'Shop' && (
+                <ShopPage
+                  profile={profile}
+                  preferences={preferences}
+                  progression={progression}
+                  onBuyAndEquip={buyAndEquipShopItem}
+                  onEquip={equipShopItem}
+                />
+              )}
+              {section === 'Quests' && (
+                <QuestsPage
+                  progression={progression}
+                  onClaimQuest={handleClaimQuest}
+                  onPlay={() => setSection(null)}
+                />
+              )}
+              {section === 'Leaderboards' && (
+                <LeaderboardsPage
+                  profile={profile}
+                  progression={progression}
+                  name={preferences.nickname}
+                />
+              )}
+              {section === 'Emotes' && <EmotesPage soundEnabled={preferences.soundEnabled} />}
+              {section === 'Puzzles' && (
+                <PuzzlePage
+                  preferences={preferences}
+                  progression={progression}
+                  onPuzzleSolved={handlePuzzleSolved}
+                />
+              )}
+            </Suspense>
+          )}
+
+          {section === 'Leave' && (
             <Dialog title="Leave this match?" onClose={() => setSection(null)}>
               <p>
                 {online
@@ -207,16 +362,6 @@ export default function App() {
                 Leave match
               </button>
             </Dialog>
-          ) : (
-            section && (
-              <NavTabOverlay
-                tab={section}
-                profile={profile}
-                quests={quests}
-                name={preferences.nickname}
-                onClose={() => setSection(null)}
-              />
-            )
           )}
         </div>
       </div>

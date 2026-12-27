@@ -22,13 +22,15 @@ import {
 import type { FriendRoom } from '../../hooks/useFriendRoom';
 import type { ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
+import { BOT_PROFILES } from '../../lib/botEngine';
 import { BlueGemIcon, GoldCoinIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
-import type { LiveQuestStatus } from '../hud/ArcadeRightRail';
+import type { ProgressionState } from '../../lib/progression';
 import type { PreferencesProps, Section } from '../hud/TopNavBar';
 
 export const defaults: MatchOptions = {
   mode: 'bot',
   series: true,
+  escalating: false,
   seconds: 300,
   difficulty: 'Medium',
 };
@@ -38,7 +40,7 @@ interface Props extends PreferencesProps {
   friend: FriendRoom;
   onLaunch: (options: MatchOptions) => void;
   profile: ArcadeProfile;
-  quests: LiveQuestStatus;
+  progression: ProgressionState;
   onOpenSettings: () => void;
   onOpenSection: (section: Section) => void;
 }
@@ -95,7 +97,7 @@ export function HomeHub({
   friend,
   onLaunch,
   profile,
-  quests,
+  progression,
   onOpenSettings,
   onOpenSection,
   preferences,
@@ -151,11 +153,21 @@ export function HomeHub({
     friend.enter(name, { ...options, mode: 'friend' }, code);
   }
 
-  const timeSummary = options.seconds === 0 ? 'Untimed' : options.seconds / 60 + ' min';
-  const formatSummary = options.series ? 'Best of 3' : 'Single game';
+  const timeSummary =
+    options.series && options.escalating
+      ? '5m→3m→1m'
+      : options.seconds === 0
+        ? 'Untimed'
+        : options.seconds / 60 + ' min';
+  const formatSummary = !options.series
+    ? 'Single game'
+    : options.escalating
+      ? 'Escalating Bo3'
+      : 'Best of 3';
+  const botProfile = BOT_PROFILES[options.difficulty];
   const setupSummary =
     options.mode === 'bot'
-      ? `${timeSummary} · ${formatSummary} · ${options.difficulty} Bot`
+      ? `${timeSummary} · ${formatSummary} · ${botProfile.name} (${options.difficulty})`
       : options.mode === 'friend'
         ? `${timeSummary} · ${formatSummary} · Online Room`
         : `${timeSummary} · ${formatSummary} · Local 2P`;
@@ -235,7 +247,10 @@ export function HomeHub({
             </div>
 
             <div className="dash-board-stage" data-pov={preview3d ? '3d' : '2d'}>
-              <div className="dash-timber">
+              <div
+                className="dash-timber"
+                data-board-theme={preferences.boardTheme ?? 'emerald'}
+              >
                 <div className="dash-grid" data-pieces={preferences.pieceSet}>
                   {Array.from({ length: 64 }, (_, idx) => {
                     const row = Math.floor(idx / 8);
@@ -344,7 +359,7 @@ export function HomeHub({
                 <div className="dash-well">
                   {options.mode === 'bot' && (
                     <div className="dash-control-group">
-                      <span className="dash-well-lbl">Bot Difficulty</span>
+                      <span className="dash-well-lbl">Bot Rival · {botProfile.name}</span>
                       <div className="dash-chips three">
                         {DIFFICULTIES.map((d) => (
                           <button
@@ -354,7 +369,26 @@ export function HomeHub({
                             aria-pressed={options.difficulty === d.value}
                             onClick={() => setOptions({ ...options, difficulty: d.value })}
                           >
-                            {d.label}
+                            {BOT_PROFILES[d.value].name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {!(options.series && options.escalating) && (
+                    <div className="dash-control-group">
+                      <span className="dash-well-lbl">Time per Side</span>
+                      <div className="dash-chips three">
+                        {TIME_OPTIONS.map((t) => (
+                          <button
+                            key={t.seconds}
+                            type="button"
+                            className="dash-chip"
+                            aria-pressed={options.seconds === t.seconds}
+                            onClick={() => setOptions({ ...options, seconds: t.seconds })}
+                          >
+                            {t.label}
                           </button>
                         ))}
                       </div>
@@ -362,40 +396,43 @@ export function HomeHub({
                   )}
 
                   <div className="dash-control-group">
-                    <span className="dash-well-lbl">Time per Side</span>
-                    <div className="dash-chips three">
-                      {TIME_OPTIONS.map((t) => (
-                        <button
-                          key={t.seconds}
-                          type="button"
-                          className="dash-chip"
-                          aria-pressed={options.seconds === t.seconds}
-                          onClick={() => setOptions({ ...options, seconds: t.seconds })}
-                        >
-                          {t.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="dash-control-group">
                     <span className="dash-well-lbl">Series Format</span>
-                    <div className="dash-chips two">
+                    <div className="dash-chips three">
                       <button
                         type="button"
                         className="dash-chip"
-                        aria-pressed={options.series}
-                        onClick={() => setOptions({ ...options, series: true })}
+                        aria-pressed={options.series && !options.escalating}
+                        onClick={() =>
+                          setOptions({ ...options, series: true, escalating: false })
+                        }
                       >
                         Best of 3
                       </button>
                       <button
                         type="button"
                         className="dash-chip"
-                        aria-pressed={!options.series}
-                        onClick={() => setOptions({ ...options, series: false })}
+                        aria-pressed={Boolean(options.series && options.escalating)}
+                        onClick={() =>
+                          setOptions({
+                            ...options,
+                            series: true,
+                            escalating: true,
+                            seconds: 300,
+                          })
+                        }
+                        title="Round 1: 5m, Round 2: 3m, Tiebreaker: 1m Sudden Death"
                       >
-                        Single game
+                        5→3→1m
+                      </button>
+                      <button
+                        type="button"
+                        className="dash-chip"
+                        aria-pressed={!options.series}
+                        onClick={() =>
+                          setOptions({ ...options, series: false, escalating: false })
+                        }
+                      >
+                        Single
                       </button>
                     </div>
                   </div>
@@ -455,19 +492,35 @@ export function HomeHub({
               </button>
             </div>
             <div className="dash-quest-grid">
-              <div className={'dash-quest-item' + (quests.castleBeforeTen ? ' done' : '')}>
+              <div
+                className={
+                  'dash-quest-item' +
+                  ((progression.questProgress['castle-early'] ?? 0) >= 1 ? ' done' : '')
+                }
+              >
                 <div>
                   <h3>Castle early</h3>
                   <p>Within first 10 moves</p>
                 </div>
-                <strong>{quests.castleBeforeTen ? <Check /> : '+75 XP'}</strong>
+                <strong>
+                  {(progression.questProgress['castle-early'] ?? 0) >= 1 ? <Check /> : '+75 XP'}
+                </strong>
               </div>
-              <div className={'dash-quest-item' + (quests.knightForkExecuted ? ' done' : '')}>
+              <div
+                className={
+                  'dash-quest-item' +
+                  ((progression.questProgress['piece-hunter'] ?? 0) >= 10 ? ' done' : '')
+                }
+              >
                 <div>
-                  <h3>Knight fork</h3>
-                  <p>Attack 2 pieces at once</p>
+                  <h3>Piece hunter</h3>
+                  <p>
+                    {Math.min(10, progression.questProgress['piece-hunter'] ?? 0)} / 10 captures
+                  </p>
                 </div>
-                <strong>{quests.knightForkExecuted ? <Check /> : '+100 XP'}</strong>
+                <strong>
+                  {(progression.questProgress['piece-hunter'] ?? 0) >= 10 ? <Check /> : '+120 XP'}
+                </strong>
               </div>
             </div>
           </div>
@@ -495,7 +548,7 @@ export function HomeHub({
               </button>
             </div>
             <p className="dash-join-hint">
-              Have an invite code from a friend? Paste it here to jump straight into their match.
+              Join a friend’s open room—or paste an active match code to watch live as a spectator!
             </p>
           </form>
         </section>

@@ -24,6 +24,23 @@ export default defineConfig({
       '@arcade-chess/shared': path.resolve(__dirname, '../shared/src/index.ts'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/framer-motion') || id.includes('node_modules/motion-')) {
+            return 'vendor-motion';
+          }
+          if (id.includes('node_modules/chess.js')) {
+            return 'vendor-chess';
+          }
+          if (id.includes('node_modules/socket.io-client') || id.includes('node_modules/engine.io-client')) {
+            return 'vendor-socket';
+          }
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {
