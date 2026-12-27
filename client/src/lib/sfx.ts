@@ -1,0 +1,140 @@
+// Lightweight synthesized Web Audio SFX for Chess Arcade — zero external audio dependencies
+
+class SoundEngine {
+  private ctx: AudioContext | null = null;
+
+  private getContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume();
+    }
+    return this.ctx;
+  }
+
+  playMove(enabled: boolean): void {
+    if (!enabled) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.065);
+
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.08);
+  }
+
+  playCapture(enabled: boolean): void {
+    if (!enabled) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    // Punchy arcade thump + bright chime
+    const punch = ctx.createOscillator();
+    const punchGain = ctx.createGain();
+    punch.type = 'sawtooth';
+    punch.frequency.setValueAtTime(195, now);
+    punch.frequency.exponentialRampToValueAtTime(52, now + 0.13);
+    punchGain.gain.setValueAtTime(0.18, now);
+    punchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    punch.connect(punchGain);
+    punchGain.connect(ctx.destination);
+    punch.start(now);
+    punch.stop(now + 0.15);
+
+    const chime = ctx.createOscillator();
+    const chimeGain = ctx.createGain();
+    chime.type = 'sine';
+    chime.frequency.setValueAtTime(660, now + 0.02);
+    chime.frequency.exponentialRampToValueAtTime(990, now + 0.14);
+    chimeGain.gain.setValueAtTime(0.1, now + 0.02);
+    chimeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    chime.connect(chimeGain);
+    chimeGain.connect(ctx.destination);
+    chime.start(now + 0.02);
+    chime.stop(now + 0.17);
+  }
+
+  playCheck(enabled: boolean): void {
+    if (!enabled) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    [520, 680].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, now + i * 0.08);
+      gain.gain.setValueAtTime(0.08, now + i * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.11);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.08);
+      osc.stop(now + i * 0.08 + 0.12);
+    });
+  }
+
+  playEmote(enabled: boolean, index: number): void {
+    if (!enabled) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const baseFreqs = [420, 560, 210, 380, 620, 480];
+    const base = baseFreqs[index % baseFreqs.length] ?? 440;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = index === 2 ? 'sawtooth' : 'sine';
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.45, now + 0.09);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.15, now + 0.18);
+
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.21);
+  }
+
+  playVictory(enabled: boolean): void {
+    if (!enabled) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + i * 0.09;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    });
+  }
+}
+
+export const soundEngine = new SoundEngine();

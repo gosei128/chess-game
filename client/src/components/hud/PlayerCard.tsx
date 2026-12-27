@@ -1,0 +1,85 @@
+import { Crown, Timer, Infinity as Unlimited } from 'lucide-react';
+import { getPieceAssetPath, type PieceColor, type PieceType } from '@arcade-chess/shared';
+import type { EmoteDef } from '../../lib/arcadeState';
+import { EmoteBubble } from './EmoteBubble';
+
+interface Props {
+  champion: number;
+  name: string;
+  color: PieceColor;
+  rival: boolean;
+  active: boolean;
+  check: boolean;
+  shared: boolean;
+  clock: number | null;
+  captured: PieceType[];
+  advantage: number;
+  pieceSet: string;
+  wins: number;
+  reaction?: EmoteDef;
+}
+
+function format(seconds: number) {
+  return [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
+export function PlayerCard({
+  champion,
+  name,
+  color,
+  rival,
+  active,
+  check,
+  clock,
+  captured,
+  advantage,
+  pieceSet,
+  wins,
+  reaction,
+  shared,
+}: Props) {
+  const side = color === 'w' ? 'White' : 'Black';
+  return (
+    <section
+      aria-label={name + ' · ' + side}
+      className={'duelist ' + (rival ? 'rival' : 'player') + (active ? ' active' : '')}
+    >
+      <div className="pennant">
+        <div className="cloth" />
+        <i />
+        <img className="champion" src={'/assets/emote-' + champion + '.png'} alt="" />
+        {wins > 0 && (
+          <div className="pins">
+            {Array.from({ length: wins }, (_, i) => (
+              <Crown key={i} />
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="identity">
+        <h2 title={name}>{name}</h2>
+        <div className="turn">
+          <span className={'disc ' + color} />
+          {check ? 'Check!' : !active ? side : shared || rival ? side + ' to move' : 'Your move'}
+          {!!captured.length && (
+            <div className="taken">
+              {captured.map((piece, index) => (
+                <img
+                  key={index}
+                  alt={piece}
+                  src={getPieceAssetPath(color === 'w' ? 'b' : 'w', piece, pieceSet)}
+                />
+              ))}
+              {advantage > 0 && <b>+{advantage}</b>}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className={'time' + (clock !== null && clock <= 20 ? ' danger' : '')}>
+        <Timer />
+        {clock === null ? <Unlimited aria-label="Untimed" /> : format(clock)}
+      </div>
+      {reaction && <EmoteBubble emote={reaction} />}
+    </section>
+  );
+}

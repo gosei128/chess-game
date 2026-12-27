@@ -1,0 +1,111 @@
+export type PieceColor = 'w' | 'b';
+export type PieceType = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
+export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
+
+export type FileChar = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h';
+export type RankChar = '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8';
+export type Square = `${FileChar}${RankChar}`;
+
+export type GameMode = 'solo' | 'bot' | 'friend';
+
+export type GameEndReason =
+  | 'checkmate'
+  | 'stalemate'
+  | 'threefold'
+  | 'insufficient'
+  | 'fifty-move'
+  | 'draw-agreement'
+  | 'resignation'
+  | 'timeout';
+
+export interface GameResult {
+  winner: PieceColor | 'draw';
+  reason: GameEndReason;
+}
+
+export interface MoveRecord {
+  ply: number;
+  moveNumber: number;
+  color: PieceColor;
+  from: Square;
+  to: Square;
+  piece: PieceType;
+  captured?: PieceType;
+  promotion?: PromotionPiece;
+  san: string;
+  flags: string;
+  fenAfter: string;
+  isCheck: boolean;
+  isCheckmate: boolean;
+  isCastle: 'kingside' | 'queenside' | null;
+  isEnPassant: boolean;
+}
+
+export interface CapturedSummary {
+  capturedByWhite: PieceType[];
+  capturedByBlack: PieceType[];
+  /** Positive means White leads in material; negative means Black leads. */
+  materialDiff: number;
+}
+
+export interface PendingPromotion {
+  from: Square;
+  to: Square;
+  color: PieceColor;
+}
+
+export interface UserPreferences {
+  nickname: string;
+  champion?: number;
+  pieceSet: string;
+  soundEnabled: boolean;
+  reducedFx: boolean;
+  autoFlipSolo: boolean;
+}
+
+export type FxEvent =
+  | { type: 'move'; from: Square; to: Square; piece: PieceType; color: PieceColor }
+  | {
+      type: 'capture';
+      from: Square;
+      to: Square;
+      piece: PieceType;
+      captured: PieceType;
+      color: PieceColor;
+    }
+  | { type: 'check'; kingSquare: Square; attackerColor: PieceColor }
+  | { type: 'castle'; side: 'kingside' | 'queenside'; color: PieceColor; kingTo: Square }
+  | { type: 'enPassant'; from: Square; to: Square; color: PieceColor }
+  | { type: 'promotion'; square: Square; promotedTo: PromotionPiece; color: PieceColor }
+  | { type: 'fork'; square: Square; targets: Square[]; color: PieceColor }
+  | { type: 'checkmate'; winner: PieceColor; loserKingSquare: Square }
+  | { type: 'emote'; emoteId: string; sender: PieceColor };
+
+export interface MatchOptions {
+  mode: GameMode;
+  seconds: 0 | 180 | 300;
+  series: boolean;
+  difficulty: 'Easy' | 'Medium' | 'Hard';
+}
+
+export type Seat = 0 | 1;
+export interface RoomMove {
+  from: Square;
+  to: Square;
+  promotion?: PromotionPiece;
+}
+export interface RoomState {
+  code: string;
+  names: string[];
+  champions: number[];
+  matchId: number;
+  options: MatchOptions;
+  moves: RoomMove[];
+  round: number;
+  wins: [number, number];
+  clocks: [number, number];
+  result: GameResult | null;
+  drawOffer: Seat | null;
+  ready: boolean[];
+  away: Seat | null;
+}

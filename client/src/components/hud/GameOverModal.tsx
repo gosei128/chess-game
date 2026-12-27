@@ -1,0 +1,109 @@
+import type { GameEndReason, GameResult, MoveRecord, PieceColor } from '@arcade-chess/shared';
+import { RotateCw, ArrowRight } from 'lucide-react';
+import { Dialog } from './NavOverlays';
+import { LevelBar } from './TopNavBar';
+import type { ArcadeProfile } from '../../lib/arcadeState';
+
+const REASON_LABELS: Record<GameEndReason, string> = {
+  checkmate: 'CHECKMATE',
+  stalemate: 'STALEMATE',
+  threefold: 'THREEFOLD REPETITION',
+  insufficient: 'INSUFFICIENT MATERIAL',
+  'fifty-move': '50-MOVE DRAW',
+  'draw-agreement': 'MUTUAL DRAW',
+  resignation: 'RESIGNATION',
+  timeout: 'TIME EXPIRED',
+};
+
+interface Props {
+  result: GameResult;
+  player: PieceColor;
+  moves: MoveRecord[];
+  profile: ArcadeProfile;
+  xp: number;
+  name: string;
+  rival: string;
+  score: string;
+  complete: boolean;
+  ready?: boolean;
+  requested?: boolean;
+  onContinue: () => void;
+  onHome: () => void;
+  onView: () => void;
+}
+
+export function GameOverModal({
+  result,
+  player,
+  moves,
+  profile,
+  xp,
+  name,
+  rival,
+  score,
+  complete,
+  ready,
+  requested,
+  onContinue,
+  onHome,
+  onView,
+}: Props) {
+  const draw = result.winner === 'draw',
+    won = result.winner === player;
+  const title = draw ? 'Game drawn' : (won ? name : rival) + ' wins!';
+  const counts = { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0 };
+  for (const move of moves) if (move.captured && move.color === player) counts[move.piece]++;
+  const [piece, n] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  const names: Record<string, string> = {
+    p: 'Pawn',
+    n: 'Knight',
+    b: 'Bishop',
+    r: 'Rook',
+    q: 'Queen',
+    k: 'King',
+  };
+  const count = Math.ceil(moves.length / 2);
+  const captures = moves.filter((m) => m.captured).length;
+  return (
+    <Dialog title={title} onClose={onView}>
+      <div className="verdict">
+        <img src={'/assets/emote-' + (draw ? 6 : won ? 5 : 2) + '.png'} alt="" />
+        <p>
+          {REASON_LABELS[result.reason].toLowerCase().replace(/^./, (s) => s.toUpperCase())}
+          {score && ' · ' + score + ' series'}
+        </p>
+      </div>
+      <div className="rewards">
+        <h3>
+          {n ? 'MVP · ' + names[piece] : 'Match rewards'}
+          <strong>+{xp} XP</strong>
+        </h3>
+        <LevelBar profile={profile} />
+        <p>
+          {count} {count === 1 ? 'move' : 'moves'} · {captures}{' '}
+          {captures === 1 ? 'capture' : 'captures'} · +{draw ? 45 : won ? 85 : 30} coins
+        </p>
+      </div>
+      {requested && <p>{rival} is ready to play.</p>}
+      <button className="primary" disabled={ready} onClick={onContinue}>
+        {ready ? (
+          'Waiting for friend…'
+        ) : complete ? (
+          <>
+            <RotateCw />
+            Rematch
+          </>
+        ) : (
+          <>
+            Next round
+            <ArrowRight />
+          </>
+        )}
+      </button>
+      <div className="pair">
+        <button onClick={onView}>View board</button>
+        <button onClick={onHome}>Play hub</button>
+      </div>
+    </Dialog>
+  );
+}

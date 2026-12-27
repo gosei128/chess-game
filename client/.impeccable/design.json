@@ -1,0 +1,410 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-27T10:25:29.307Z",
+  "title": "Design System: Chess Arcade",
+  "extensions": {
+    "colorMeta": {
+      "deep": {
+        "role": "neutral",
+        "displayName": "Deep indigo",
+        "canonical": "#121c44",
+        "tonalRamp": [
+          "oklch(15% 0.0222 269.4)",
+          "oklch(26% 0.0436 269.4)",
+          "oklch(38% 0.0612 269.4)",
+          "oklch(50% 0.0765 269.4)",
+          "oklch(62% 0.0765 269.4)",
+          "oklch(74% 0.0658 269.4)",
+          "oklch(85% 0.0413 269.4)",
+          "oklch(95% 0.0191 269.4)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "#24376d",
+        "tonalRamp": [
+          "oklch(15% 0.0280 266.8)",
+          "oklch(26% 0.0551 266.8)",
+          "oklch(38% 0.0774 266.8)",
+          "oklch(50% 0.0967 266.8)",
+          "oklch(62% 0.0967 266.8)",
+          "oklch(74% 0.0832 266.8)",
+          "oklch(85% 0.0522 266.8)",
+          "oklch(95% 0.0242 266.8)"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Raised",
+        "canonical": "#354d8b",
+        "tonalRamp": [
+          "oklch(15% 0.0309 266.1)",
+          "oklch(26% 0.0608 266.1)",
+          "oklch(38% 0.0853 266.1)",
+          "oklch(50% 0.1066 266.1)",
+          "oklch(62% 0.1066 266.1)",
+          "oklch(74% 0.0917 266.1)",
+          "oklch(85% 0.0576 266.1)",
+          "oklch(95% 0.0267 266.1)"
+        ]
+      },
+      "ink-primary": {
+        "role": "neutral",
+        "displayName": "Ice white",
+        "canonical": "#f9fbff",
+        "tonalRamp": [
+          "oklch(15% 0.0017 264.5)",
+          "oklch(26% 0.0033 264.5)",
+          "oklch(38% 0.0046 264.5)",
+          "oklch(50% 0.0057 264.5)",
+          "oklch(62% 0.0057 264.5)",
+          "oklch(74% 0.0049 264.5)",
+          "oklch(85% 0.0031 264.5)",
+          "oklch(95% 0.0014 264.5)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Mist",
+        "canonical": "#c2cef0",
+        "tonalRamp": [
+          "oklch(15% 0.0143 270.0)",
+          "oklch(26% 0.0280 270.0)",
+          "oklch(38% 0.0393 270.0)",
+          "oklch(50% 0.0492 270.0)",
+          "oklch(62% 0.0492 270.0)",
+          "oklch(74% 0.0423 270.0)",
+          "oklch(85% 0.0266 270.0)",
+          "oklch(95% 0.0123 270.0)"
+        ]
+      },
+      "gold": {
+        "role": "primary",
+        "displayName": "Gold",
+        "canonical": "#ffd565",
+        "tonalRamp": [
+          "oklch(15% 0.0399 88.8)",
+          "oklch(26% 0.0785 88.8)",
+          "oklch(38% 0.1102 88.8)",
+          "oklch(50% 0.1377 88.8)",
+          "oklch(62% 0.1377 88.8)",
+          "oklch(74% 0.1184 88.8)",
+          "oklch(85% 0.0744 88.8)",
+          "oklch(95% 0.0344 88.8)"
+        ]
+      },
+      "lime": {
+        "role": "secondary",
+        "displayName": "Lime",
+        "canonical": "#b9fb80",
+        "tonalRamp": [
+          "oklch(15% 0.0488 132.1)",
+          "oklch(26% 0.0959 132.1)",
+          "oklch(38% 0.1346 132.1)",
+          "oklch(50% 0.1682 132.1)",
+          "oklch(62% 0.1682 132.1)",
+          "oklch(74% 0.1447 132.1)",
+          "oklch(85% 0.0908 132.1)",
+          "oklch(95% 0.0421 132.1)"
+        ]
+      },
+      "danger": {
+        "role": "secondary",
+        "displayName": "Peach",
+        "canonical": "#ffac9d",
+        "tonalRamp": [
+          "oklch(15% 0.0292 30.6)",
+          "oklch(26% 0.0574 30.6)",
+          "oklch(38% 0.0806 30.6)",
+          "oklch(50% 0.1008 30.6)",
+          "oklch(62% 0.1008 30.6)",
+          "oklch(74% 0.0867 30.6)",
+          "oklch(85% 0.0544 30.6)",
+          "oklch(95% 0.0252 30.6)"
+        ]
+      },
+      "warning": {
+        "role": "secondary",
+        "displayName": "Blush",
+        "canonical": "#ffc0bd",
+        "tonalRamp": [
+          "oklch(15% 0.0212 21.8)",
+          "oklch(26% 0.0416 21.8)",
+          "oklch(38% 0.0584 21.8)",
+          "oklch(50% 0.0730 21.8)",
+          "oklch(62% 0.0730 21.8)",
+          "oklch(74% 0.0628 21.8)",
+          "oklch(85% 0.0394 21.8)",
+          "oklch(95% 0.0182 21.8)"
+        ]
+      },
+      "square-light": {
+        "role": "neutral",
+        "displayName": "Cream",
+        "canonical": "#fff1d6",
+        "tonalRamp": [
+          "oklch(15% 0.0111 83.8)",
+          "oklch(26% 0.0219 83.8)",
+          "oklch(38% 0.0308 83.8)",
+          "oklch(50% 0.0384 83.8)",
+          "oklch(62% 0.0384 83.8)",
+          "oklch(74% 0.0331 83.8)",
+          "oklch(85% 0.0208 83.8)",
+          "oklch(95% 0.0096 83.8)"
+        ]
+      },
+      "square-dark": {
+        "role": "neutral",
+        "displayName": "Jade",
+        "canonical": "#609888",
+        "tonalRamp": [
+          "oklch(15% 0.0186 174.1)",
+          "oklch(26% 0.0366 174.1)",
+          "oklch(38% 0.0514 174.1)",
+          "oklch(50% 0.0642 174.1)",
+          "oklch(62% 0.0642 174.1)",
+          "oklch(74% 0.0552 174.1)",
+          "oklch(85% 0.0347 174.1)",
+          "oklch(95% 0.0161 174.1)"
+        ]
+      },
+      "rival": {
+        "role": "tertiary",
+        "displayName": "Rival red",
+        "canonical": "#dd355d",
+        "tonalRamp": [
+          "oklch(15% 0.0589 12.6)",
+          "oklch(26% 0.1158 12.6)",
+          "oklch(38% 0.1625 12.6)",
+          "oklch(50% 0.2031 12.6)",
+          "oklch(62% 0.2031 12.6)",
+          "oklch(74% 0.1746 12.6)",
+          "oklch(85% 0.1097 12.6)",
+          "oklch(95% 0.0508 12.6)"
+        ]
+      },
+      "player": {
+        "role": "tertiary",
+        "displayName": "Player blue",
+        "canonical": "#2762ce",
+        "tonalRamp": [
+          "oklch(15% 0.0518 261.2)",
+          "oklch(26% 0.1018 261.2)",
+          "oklch(38% 0.1428 261.2)",
+          "oklch(50% 0.1785 261.2)",
+          "oklch(62% 0.1785 261.2)",
+          "oklch(74% 0.1535 261.2)",
+          "oklch(85% 0.0964 261.2)",
+          "oklch(95% 0.0446 261.2)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Hub headings"
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Sheet headings"
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Action labels"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Instructions and field values"
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Form prompts"
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Player clocks"
+      }
+    },
+    "shadows": [
+      {
+        "name": "board",
+        "value": "0 14px 28px #09132e55",
+        "purpose": "Lift timber above the field"
+      },
+      {
+        "name": "sheet",
+        "value": "0 20px 45px #09173c46",
+        "purpose": "Separate decisions from play"
+      },
+      {
+        "name": "piece",
+        "value": "0 2px 1px #17143142",
+        "purpose": "Separate pieces from squares"
+      }
+    ],
+    "motion": [
+      {
+        "name": "controls",
+        "value": "120ms",
+        "purpose": "Hover and press"
+      },
+      {
+        "name": "ribbon",
+        "value": "0.29s cubic-bezier(0.2, 0.85, 0.2, 1.18)",
+        "purpose": "Round change"
+      },
+      {
+        "name": "pop",
+        "value": "0.27s cubic-bezier(0.2, 0.85, 0.22, 1.36)",
+        "purpose": "Emote arrival"
+      },
+      {
+        "name": "sheet",
+        "value": "0.25s ease-out",
+        "purpose": "Dialog entrance"
+      },
+      {
+        "name": "trail",
+        "value": "0.75s ease-out",
+        "purpose": "Move trace"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "nav-max-width",
+        "value": "1050px"
+      },
+      {
+        "name": "short-max-height",
+        "value": "665px"
+      },
+      {
+        "name": "short-min-width",
+        "value": "881px"
+      },
+      {
+        "name": "compact-max-width",
+        "value": "880px"
+      },
+      {
+        "name": "compact-max-height",
+        "value": "495px"
+      },
+      {
+        "name": "phone-max-width",
+        "value": "680px"
+      },
+      {
+        "name": "small-max-width",
+        "value": "365px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Start a game from setup.",
+      "html": "<button class=\"ds-button-primary\">Start game</button>",
+      "css": ".ds-button-primary{box-sizing:border-box;border:0;cursor:pointer;transition:filter 120ms,transform 120ms,background-color 120ms;font:650 18px/1.2 var(--font-display,Fredoka,Rubik,sans-serif);min-height:48px;padding:12px 16px;border-radius:14px;background:linear-gradient(#ffdc72,#ffbf42);color:#3b2842}.ds-button-primary:hover:not(:disabled){filter:brightness(1.09);transform:translateY(-2px)}.ds-button-primary:focus-visible{outline:3px solid var(--gold,#ffd565);outline-offset:2px}.ds-button-primary:active:not(:disabled){transform:translateY(2px);filter:brightness(.97)}.ds-button-primary:disabled{opacity:.54;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button-primary{transition:none}}"
+    },
+    {
+      "name": "Secondary action",
+      "kind": "button",
+      "refersTo": "button-soft",
+      "description": "Offer another path in a friend room.",
+      "html": "<button class=\"ds-button-soft\">Join with a code</button>",
+      "css": ".ds-button-soft{box-sizing:border-box;border:0;cursor:pointer;transition:filter 120ms,transform 120ms,background-color 120ms;font:650 18px/1.2 var(--font-display,Fredoka,Rubik,sans-serif);min-height:48px;padding:12px 16px;border-radius:14px;background:var(--raised,#354d8b);color:#f9fbff}.ds-button-soft:hover:not(:disabled){filter:brightness(1.09);transform:translateY(-2px);background-color:#435ea7}.ds-button-soft:focus-visible{outline:3px solid var(--gold,#ffd565);outline-offset:2px}.ds-button-soft:active:not(:disabled){transform:translateY(2px);filter:brightness(.97)}.ds-button-soft:disabled{opacity:.54;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button-soft{transition:none}}"
+    },
+    {
+      "name": "Nickname",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Enter a player name.",
+      "html": "<label class=\"ds-label\">Nickname<input class=\"ds-field\" value=\"Sam\"></label>",
+      "css": ".ds-field{box-sizing:border-box;border:0;cursor:text;transition:filter 120ms,transform 120ms,background-color 120ms;display:block;width:100%;margin-top:7px;background:var(--deep,#121c44);padding:12px 14px;border-radius:11px;font:500 16px/1.35 var(--font-sans,Rubik,system-ui,sans-serif);color:white;border:1px solid #6079b0;caret-color:var(--gold,#ffd565)}.ds-field:hover:not(:disabled){cursor:text}.ds-field:focus-visible{outline:3px solid var(--gold,#ffd565);outline-offset:2px}.ds-field:active:not(:disabled){caret-color:var(--gold,#ffd565)}.ds-field:disabled{opacity:.54;cursor:default}@media(prefers-reduced-motion:reduce){.ds-field{transition:none}}.ds-label{display:block;background:var(--panel,#24376d);color:var(--muted,#c2cef0);padding:15px;font:500 14px/1.35 var(--font-sans,Rubik,system-ui,sans-serif)}"
+    },
+    {
+      "name": "Hub navigation",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "Open a hub section.",
+      "html": "<nav class=\"ds-mast\"><button class=\"ds-navigation\"><svg width=\"18\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"var(--gold,#ffd565)\" stroke-width=\"2.25\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><circle cx=\"12\" cy=\"12\" r=\"6\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/></svg>Quests</button></nav>",
+      "css": ".ds-navigation{box-sizing:border-box;border:0;cursor:pointer;transition:filter 120ms,transform 120ms,background-color 120ms;display:inline-flex;gap:8px;align-items:center;min-height:42px;border-radius:11px;background:transparent;color:var(--muted,#c2cef0);padding:0 11px;font:600 14px/1.35 var(--font-sans,Rubik,system-ui,sans-serif)}.ds-navigation:hover:not(:disabled){background:#ffffff10}.ds-navigation:focus-visible{outline:3px solid var(--gold,#ffd565);outline-offset:2px}.ds-navigation:active:not(:disabled){transform:translateY(2px);filter:brightness(.97)}.ds-navigation:disabled{opacity:.54;cursor:default}@media(prefers-reduced-motion:reduce){.ds-navigation{transition:none}}.ds-mast{background:var(--deep,#121c44);padding:6px}"
+    },
+    {
+      "name": "Active clock",
+      "kind": "custom",
+      "refersTo": "clock-active",
+      "description": "Show the running clock.",
+      "html": "<time class=\"ds-clock-active\">04:58</time>",
+      "css": ".ds-clock-active{box-sizing:border-box;display:inline-flex;align-items:center;border-radius:13px;background:var(--lime,#b9fb80);color:#193c30;font:700 clamp(22px,min(2.2vw,3.6vh),36px)/1 var(--font-mono,\"Chivo Mono\",monospace);padding:11px 16px}"
+    },
+    {
+      "name": "Latest move",
+      "kind": "chip",
+      "refersTo": "recent-move",
+      "description": "Highlight the newest notation.",
+      "html": "<b class=\"ds-recent-move\">Nf3</b>",
+      "css": ".ds-recent-move{box-sizing:border-box;display:inline-block;text-align:center;background:var(--gold,#ffd565);color:var(--deep,#121c44);border-radius:6px;padding:2px;font:700 clamp(13px,1.1vw,17px) var(--font-mono,\"Chivo Mono\",monospace)}"
+    },
+    {
+      "name": "Round ribbon",
+      "kind": "custom",
+      "refersTo": "ribbon",
+      "description": "Announce a round above the board.",
+      "html": "<div class=\"ds-ribbon\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\" stroke-linejoin=\"round\"><path d=\"M7 3h10v6a5 5 0 0 1-10 0zM7 5H3q0 6 4 6m10-6h4q0 6-4 6m-5 3v6m-5 1h10\"/></svg>Round 1</div>",
+      "css": ".ds-ribbon{box-sizing:border-box;display:inline-flex;align-items:center;gap:9px;padding:0 22px;background:linear-gradient(#ffe68a,#ffbd39);border-radius:9px;color:#432d29;font:700 clamp(16px,1.5vw,21px) var(--font-display,Fredoka,Rubik,sans-serif);text-transform:uppercase;letter-spacing:.025em;min-height:40px}"
+    },
+    {
+      "name": "Rewards",
+      "kind": "card",
+      "refersTo": "reward-card",
+      "description": "Group level and XP in the results sheet.",
+      "html": "<section class=\"ds-reward-card\"><span>Level 2 <small>150 XP</small></span><div class=\"ds-track\"></div></section>",
+      "css": ".ds-reward-card{box-sizing:border-box;display:grid;gap:8px;padding:15px;border-radius:14px;background:#132451;color:#fff;font:700 13px/1.35 var(--font-sans,Rubik,system-ui,sans-serif)}.ds-reward-card span{display:flex;justify-content:space-between}.ds-reward-card small{font-size:12px;color:var(--muted,#c2cef0)}.ds-track{height:7px;border-radius:8px;background:linear-gradient(90deg,var(--lime,#b9fb80) 60%,#0a1230 60%)}"
+    },
+    {
+      "name": "Enabled switch",
+      "kind": "button",
+      "refersTo": "switch-on",
+      "description": "Indicate an enabled preference.",
+      "html": "<button class=\"ds-switch-on\" role=\"switch\" aria-label=\"Sound\" aria-checked=\"true\"></button>",
+      "css": ".ds-switch-on{box-sizing:border-box;border:0;cursor:pointer;transition:filter 120ms,transform 120ms,background-color 120ms;width:40px;height:24px;padding:4px;border-radius:14px;background:var(--lime,#b9fb80)}.ds-switch-on:hover:not(:disabled){cursor:pointer}.ds-switch-on:focus-visible{outline:3px solid var(--gold,#ffd565);outline-offset:2px}.ds-switch-on:active:not(:disabled){transform:translateY(2px);filter:brightness(.97)}.ds-switch-on:disabled{opacity:.54;cursor:default}@media(prefers-reduced-motion:reduce){.ds-switch-on{transition:none}}.ds-switch-on:after{content:\"\";display:block;width:16px;height:16px;background:var(--deep,#121c44);border-radius:50%;translate:16px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Crown Duel",
+    "overview": "Two players face each other across a warm wooden chessboard. A stitched pennant gives each seat a face, a place for reactions and a row of crowns that grows with each win. The gold ribbon above the board tells both players where they stand.\n\nThe same illustrated chess cast welcomes players in the hub and celebrates the result. The indigo field fades toward the edges so the cream and jade squares stay easy to read. The board stays square even when the players move into rows on a phone.",
+    "keyCharacteristics": [
+      "Red and blue pennants identify the two seats.",
+      "A gold ribbon and paired scores track the series.",
+      "Lime marks the running clock and progress.",
+      "Shared chess artwork connects setup, play and results."
+    ],
+    "rules": [
+      {
+        "name": "The Seat Rule",
+        "body": "Keep pennants and scores in seat order when the board flips.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do pair clock color with written turn status.",
+      "Do reuse the shared PNGs for pennants, reactions and results.",
+      "Do suppress transitions, animations and the move trail when reduced effects or reduced motion is enabled."
+    ],
+    "donts": [
+      "Don't swap the red and blue seats when orientation changes.",
+      "Don't place the six emote controls over playable squares.",
+      "Don't show paired scores for a single game."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "9c6bcc49352706e998da73571fe1ed1cbf60309b6fe85e482515a23e0db1f05a"
+  }
+}
