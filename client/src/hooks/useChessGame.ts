@@ -35,6 +35,9 @@ export interface LastMoveInfo {
   piece: PieceType;
   color: PieceColor;
   captured?: PieceType;
+  promotion?: PromotionPiece;
+  isCastle?: 'kingside' | 'queenside' | null;
+  isEnPassant?: boolean;
   isFork?: boolean;
   ply: number;
 }
@@ -178,6 +181,9 @@ export function useChessGame(submit?: (move: RoomMove) => void) {
           piece: last.piece,
           color: last.color,
           captured: last.captured,
+          promotion: last.promotion,
+          isCastle: last.isCastle,
+          isEnPassant: last.isEnPassant,
           isFork: lastMoveFork,
           ply: last.ply,
         }

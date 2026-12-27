@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   getBoardSquares,
@@ -14,6 +15,7 @@ import {
 } from '@arcade-chess/shared';
 import type { BoardPieceCell, LastMoveInfo, LegalTargetInfo } from '../../hooks/useChessGame';
 import { PromotionPicker } from './PromotionPicker';
+import { MoveDashFx, getAnimatedDestSquares, type MoveAnimMode } from './MoveDashFx';
 
 export interface BoardPopupFx {
   id: number;
@@ -35,6 +37,7 @@ interface ChessBoardProps {
   pendingPromotion: PendingPromotion | null;
   activePopup: BoardPopupFx | null;
   shakeKey: number;
+  pov3d?: boolean;
   reducedFx?: boolean;
   disabled?: boolean;
   allowedColors?: PieceColor[];
@@ -68,78 +71,12 @@ const SHARD_VECTORS = [
   { dx: 24, dy: 40, rot: -30 },
 ];
 
-function buildMoveTrailPath(
-  from: Square,
-  to: Square,
-  piece: PieceType,
-  orientation: PieceColor,
-): { pathD: string; arrowPoints: string } {
-  const f = squareToGridCoords(from, orientation);
-  const t = squareToGridCoords(to, orientation);
-
-  const fx = (f.col + 0.5) * 100;
-  const fy = (f.row + 0.5) * 100;
-  const tx = (t.col + 0.5) * 100;
-  const ty = (t.row + 0.5) * 100;
-
-  // Shorten endpoint slightly so arrowhead sits cleanly beneath the landing piece
-  const headInset = 24;
-
-  if (piece === 'n') {
-    // Rounded 90-degree L-path (vertical leg first if vertical span is larger, else horizontal first)
-    const verticalFirst = Math.abs(ty - fy) >= Math.abs(tx - fx);
-    const cornerX = verticalFirst ? fx : tx;
-    const cornerY = verticalFirst ? ty : fy;
-
-    const r = 20;
-    const dx1 = Math.sign(cornerX - fx);
-    const dy1 = Math.sign(cornerY - fy);
-    const dx2 = Math.sign(tx - cornerX);
-    const dy2 = Math.sign(ty - cornerY);
-
-    const endX = tx - dx2 * headInset;
-    const endY = ty - dy2 * headInset;
-
-    const p1x = cornerX - dx1 * r;
-    const p1y = cornerY - dy1 * r;
-    const p2x = cornerX + dx2 * r;
-    const p2y = cornerY + dy2 * r;
-
-    const pathD = `M ${fx} ${fy} L ${p1x} ${p1y} Q ${cornerX} ${cornerY} ${p2x} ${p2y} L ${endX} ${endY}`;
-
-    // Arrowhead pointing along (dx2, dy2)
-    const tipX = tx - dx2 * 10;
-    const tipY = ty - dy2 * 10;
-    const baseX = tipX - dx2 * 22;
-    const baseY = tipY - dy2 * 22;
-    const px = -dy2 * 15;
-    const py = dx2 * 15;
-
-    return {
-      pathD,
-      arrowPoints: `${tipX},${tipY} ${baseX + px},${baseY + py} ${baseX - px},${baseY - py}`,
-    };
-  }
-
-  const dx = tx - fx;
-  const dy = ty - fy;
-  const dist = Math.hypot(dx, dy) || 1;
-  const ux = dx / dist;
-  const uy = dy / dist;
-
-  const endX = tx - ux * headInset;
-  const endY = ty - uy * headInset;
-  const tipX = tx - ux * 8;
-  const tipY = ty - uy * 8;
-  const baseX = tipX - ux * 22;
-  const baseY = tipY - uy * 22;
-  const px = -uy * 15;
-  const py = ux * 15;
-
-  return {
-    pathD: `M ${fx} ${fy} L ${endX} ${endY}`,
-    arrowPoints: `${tipX},${tipY} ${baseX + px},${baseY + py} ${baseX - px},${baseY - py}`,
-  };
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
 }
 
 export function ChessBoard({
@@ -154,6 +91,7 @@ export function ChessBoard({
   pendingPromotion,
   activePopup,
   shakeKey,
+  pov3d = true,
   reducedFx = false,
   disabled = false,
   allowedColors = ['w', 'b'],
@@ -167,13 +105,51 @@ export function ChessBoard({
   const [drag, setDrag] = useState<ActiveDrag | null>(null);
   const [hoverSquare, setHoverSquare] = useState<Square | null>(null);
   const dragRef = useRef<ActiveDrag | null>(null);
+  const lastDragDropRef = useRef<{ from: Square; to: Square; time: number } | null>(null);
+  const lastAnimatedPlyRef = useRef<number>(lastMove?.ply ?? 0);
+  const [activeMoveAnim, setActiveMoveAnim] = useState<{
+    move: LastMoveInfo;
+    mode: MoveAnimMode;
+  } | null>(null);
 
   const squares = useMemo(() => getBoardSquares(orientation), [orientation]);
 
-  const moveTrail = useMemo(() => {
-    if (!lastMove) return null;
-    return buildMoveTrailPath(lastMove.from, lastMove.to, lastMove.piece, orientation);
-  }, [lastMove, orientation]);
+  useEffect(() => {
+    if (!lastMove) {
+      lastAnimatedPlyRef.current = 0;
+      setActiveMoveAnim(null);
+      return;
+    }
+    if (lastMove.ply === lastAnimatedPlyRef.current) return;
+    lastAnimatedPlyRef.current = lastMove.ply;
+
+    if (reducedFx || prefersReducedMotion()) {
+      setActiveMoveAnim(null);
+      return;
+    }
+
+    const recentDrop = lastDragDropRef.current;
+    const isDragDrop =
+      recentDrop !== null &&
+      recentDrop.from === lastMove.from &&
+      recentDrop.to === lastMove.to &&
+      performance.now() - recentDrop.time < 750;
+    lastDragDropRef.current = null;
+
+    setActiveMoveAnim({
+      move: lastMove,
+      mode: isDragDrop ? 'drop-only' : 'full-dash',
+    });
+  }, [lastMove, reducedFx]);
+
+  const handleMoveAnimComplete = useCallback((completedPly: number) => {
+    setActiveMoveAnim((current) => (current?.move.ply === completedPly ? null : current));
+  }, []);
+
+  const animatedDestSquares = useMemo(() => {
+    if (!activeMoveAnim) return new Set<Square>();
+    return new Set(getAnimatedDestSquares(activeMoveAnim.move));
+  }, [activeMoveAnim]);
 
   const popupCoords = useMemo(() => {
     if (!activePopup) return null;
@@ -184,6 +160,41 @@ export function ChessBoard({
     (clientX: number, clientY: number): Square | null => {
       const el = boardRef.current;
       if (!el) return null;
+
+      // Accurate 3D perspective hit-testing via DOM element projection
+      if (typeof document.elementsFromPoint === 'function') {
+        const hits = document.elementsFromPoint(clientX, clientY);
+        for (const hit of hits) {
+          const sqEl = (hit as HTMLElement).closest?.('[data-square]') as HTMLElement | null;
+          if (sqEl && el.contains(sqEl) && sqEl.dataset.square) {
+            return sqEl.dataset.square as Square;
+          }
+        }
+
+        // If the pointer is inside the projected board grid (e.g. on a subpixel seam
+        // between squares in 3D POV), resolve the nearest square cell directly.
+        if (hits.includes(el)) {
+          const squareEls = el.querySelectorAll<HTMLElement>('[data-square]');
+          let bestSquare: Square | null = null;
+          let bestDistSq = Number.POSITIVE_INFINITY;
+          for (const sqEl of squareEls) {
+            const r = sqEl.getBoundingClientRect();
+            const cx = r.left + r.width / 2;
+            const cy = r.top + r.height / 2;
+            const distSq = (clientX - cx) ** 2 + (clientY - cy) ** 2;
+            if (distSq < bestDistSq) {
+              bestDistSq = distSq;
+              bestSquare = (sqEl.dataset.square as Square) ?? null;
+            }
+          }
+          if (bestSquare) return bestSquare;
+        }
+
+        // In 3D POV mode, do not fall back to the axis-aligned 2D bounding box when
+        // outside the perspective trapezoid.
+        if (pov3d) return null;
+      }
+
       const rect = el.getBoundingClientRect();
       if (
         clientX < rect.left ||
@@ -197,7 +208,7 @@ export function ChessBoard({
       const row = Math.min(7, Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * 8)));
       return gridCoordsToSquare(row, col, orientation);
     },
-    [orientation],
+    [orientation, pov3d],
   );
 
   useEffect(() => {
@@ -236,6 +247,11 @@ export function ChessBoard({
       if (current.isDragging) {
         const dropSq = pointToSquare(e.clientX, e.clientY);
         if (dropSq && dropSq !== current.from) {
+          lastDragDropRef.current = {
+            from: current.from,
+            to: dropSq,
+            time: performance.now(),
+          };
           onAttemptMove(current.from, dropSq);
         } else if (!dropSq) {
           onClearSelection();
@@ -245,14 +261,22 @@ export function ChessBoard({
       }
     };
 
+    const handleBlur = () => {
+      dragRef.current = null;
+      setDrag(null);
+      setHoverSquare(null);
+    };
+
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
     window.addEventListener('pointercancel', handlePointerUp);
+    window.addEventListener('blur', handleBlur);
 
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
       window.removeEventListener('pointercancel', handlePointerUp);
+      window.removeEventListener('blur', handleBlur);
     };
   }, [Boolean(drag), onAttemptMove, onClearSelection, pointToSquare]);
 
@@ -307,13 +331,19 @@ export function ChessBoard({
   return (
     <div
       key={shakeKey > 0 && !reducedFx ? `shake-${shakeKey}` : 'board-steady'}
-      className={`relative select-none ${shakeKey > 0 && !reducedFx ? 'board-impact-shake' : ''}`}
+      data-pov={pov3d ? '3d' : '2d'}
+      className={`board-pov-stage relative select-none ${shakeKey > 0 && !reducedFx ? 'board-impact-shake' : ''}`}
     >
-      <div className="duel-board relative">
+      <div className="duel-board relative" data-pieces={pieceSet}>
         <div
           ref={boardRef}
           onContextMenu={(e) => e.preventDefault()}
-          className="relative grid aspect-square w-full grid-cols-8 grid-rows-8 overflow-hidden rounded-[4px] border border-[#3B2616] shadow-[inset_0_2px_6px_rgba(12,8,5,0.45)] touch-none"
+          onPointerDown={(e) => {
+            if (e.target !== boardRef.current) return;
+            const sq = pointToSquare(e.clientX, e.clientY);
+            if (sq) handleSquarePointerDown(sq, e);
+          }}
+          className="board-grid relative grid aspect-square w-full grid-cols-8 grid-rows-8 rounded-[4px] border border-[#3B2616] shadow-[inset_0_2px_6px_rgba(12,8,5,0.45)] touch-none"
         >
           {squares.map((square, index) => {
             const row = Math.floor(index / 8);
@@ -327,6 +357,7 @@ export function ChessBoard({
             const isCheckedKing = checkedKingSquare === square;
             const isDragOrigin = Boolean(drag?.isDragging && drag.from === square);
             const isDragHover = Boolean(drag?.isDragging && hoverSquare === square);
+            const isAnimHidden = animatedDestSquares.has(square);
             const isInteractivePiece =
               !disabled &&
               piece !== undefined &&
@@ -340,6 +371,8 @@ export function ChessBoard({
               <div
                 key={square}
                 data-square={square}
+                data-interactive={isInteractivePiece ? 'true' : undefined}
+                style={pov3d ? { zIndex: 10 + row } : undefined}
                 role="button"
                 tabIndex={isInteractivePiece || targetInfo ? 0 : -1}
                 aria-label={
@@ -417,11 +450,13 @@ export function ChessBoard({
                     src={getPieceAssetPath(piece.color, piece.type, pieceSet)}
                     alt={`${piece.color === 'w' ? 'White' : 'Black'} ${piece.type}`}
                     draggable={false}
-                    className={`pointer-events-none relative z-20 h-[91%] w-[91%] select-none object-contain transition-opacity duration-75 ${
+                    className={`board-piece-img pointer-events-none relative z-20 h-[91%] w-[91%] select-none object-contain ${
                       piece.color === 'w'
-                        ? 'sepia-[0.16] brightness-[0.98] drop-shadow-[0_2px_2px_rgba(20,30,44,0.38)]'
-                        : 'drop-shadow-[0_2px_3px_rgba(10,16,26,0.48)]'
-                    } ${isDragOrigin ? 'opacity-25' : 'opacity-100'}`}
+                        ? pieceSet !== 'cburnett'
+                          ? 'drop-shadow-[0_2px_2px_rgba(20,30,44,0.34)]'
+                          : 'sepia-[0.16] brightness-[0.98] drop-shadow-[0_2px_2px_rgba(20,30,44,0.38)]'
+                        : 'drop-shadow-[0_2px_3px_rgba(10,16,26,0.44)]'
+                    } ${isAnimHidden ? 'invisible' : isDragOrigin ? 'opacity-25' : 'opacity-100'}`}
                   />
                 )}
 
@@ -448,104 +483,39 @@ export function ChessBoard({
             );
           })}
 
-          {/* Glowing Golden Move Path Arrow Overlay (sits under pieces z-15 so pieces stay readable) */}
-          {moveTrail && !reducedFx && (
-            <svg
-              key={lastMove?.ply}
-              viewBox="0 0 800 800"
-              className="pointer-events-none absolute inset-0 z-15 h-full w-full trail"
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient id="arcadeMoveGold" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#FFE98A" stopOpacity="0.92" />
-                  <stop offset="100%" stopColor="#F5A623" stopOpacity="0.96" />
-                </linearGradient>
-                <filter id="goldTrailGlow" x="-25%" y="-25%" width="150%" height="150%">
-                  <feGaussianBlur stdDeviation="7" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-              </defs>
-              {/* Soft outer aura */}
-              <path
-                d={moveTrail.pathD}
-                fill="none"
-                stroke="#FDE047"
-                strokeWidth="22"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeOpacity="0.34"
-                filter={reducedFx ? undefined : 'url(#goldTrailGlow)'}
-              />
-              {/* Crisp golden shaft */}
-              <path
-                d={moveTrail.pathD}
-                fill="none"
-                stroke="url(#arcadeMoveGold)"
-                strokeWidth="12"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              {/* Inner highlight core */}
-              <path
-                d={moveTrail.pathD}
-                fill="none"
-                stroke="#FFF7CC"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeOpacity="0.85"
-              />
-              {/* Arrowhead */}
-              <polygon
-                points={moveTrail.arrowPoints}
-                fill="#FFE066"
-                stroke="#D48414"
-                strokeWidth="2.5"
-                strokeLinejoin="round"
-              />
-            </svg>
+          {/* Cloud Poof Cartoon Dash & Smoke FX Layer (replaces static move arrow) */}
+          {activeMoveAnim && !reducedFx && (
+            <MoveDashFx
+              key={activeMoveAnim.move.ply}
+              move={activeMoveAnim.move}
+              mode={activeMoveAnim.mode}
+              orientation={orientation}
+              pieceSet={pieceSet}
+              pov3d={pov3d}
+              onComplete={handleMoveAnimComplete}
+            />
           )}
 
-          {/* Arcade Capture Burst + Floating +10 XP / Tactical Callout */}
+          {/* Arcade Capture Shards */}
           <AnimatePresence>
-            {activePopup && popupCoords && (
+            {activePopup && popupCoords && activePopup.isCapture && !reducedFx && (
               <div
                 key={activePopup.id}
-                className="pointer-events-none absolute z-30"
+                className="board-popup-upright pointer-events-none absolute z-30"
                 style={{
                   left: `${(popupCoords.col + 0.5) * 12.5}%`,
                   top: `${(popupCoords.row + 0.5) * 12.5}%`,
                 }}
               >
-                {/* Golden radiant impact burst & dark shatter shards on captures */}
-                {activePopup.isCapture && !reducedFx && (
-                  <>
-                    <motion.div
-                      initial={{ scale: 0.3, opacity: 0.95 }}
-                      animate={{ scale: 1.85, opacity: 0 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-                      className="absolute -translate-x-1/2 -translate-y-1/2 h-16 w-16 rounded-full"
-                      style={{
-                        background:
-                          'radial-gradient(circle, rgba(255,244,179,0.95) 0%, rgba(247,197,68,0.65) 45%, rgba(247,197,68,0) 75%)',
-                      }}
-                    />
-                    {SHARD_VECTORS.map((s, i) => (
-                      <motion.span
-                        key={i}
-                        initial={{ x: 0, y: 0, scale: 1, opacity: 1, rotate: 0 }}
-                        animate={{ x: s.dx, y: s.dy, scale: 0.4, opacity: 0, rotate: s.rot }}
-                        transition={{ duration: 0.52, ease: [0.16, 1, 0.3, 1] }}
-                        className="absolute -translate-x-1/2 -translate-y-1/2 block h-2.5 w-3 rounded-[2px] bg-[#252D38] border border-[#FFE17A]/60"
-                      />
-                    ))}
-                  </>
-                )}
+                {SHARD_VECTORS.map((s, i) => (
+                  <motion.span
+                    key={i}
+                    initial={{ x: 0, y: 0, scale: 1, opacity: 1, rotate: 0 }}
+                    animate={{ x: s.dx, y: s.dy, scale: 0.4, opacity: 0, rotate: s.rot }}
+                    transition={{ duration: 0.52, ease: [0.16, 1, 0.3, 1] }}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 block h-2.5 w-3 rounded-[2px] bg-[#252D38] border border-[#FFE17A]/60"
+                  />
+                ))}
               </div>
             )}
           </AnimatePresence>
@@ -562,22 +532,27 @@ export function ChessBoard({
         </div>
       </div>
 
-      {/* Floating Drag Ghost */}
-      {drag?.isDragging && (
-        <img
-          src={getPieceAssetPath(drag.piece.color, drag.piece.type, pieceSet)}
-          alt="Dragging piece"
-          draggable={false}
-          className="pointer-events-none fixed z-50 select-none object-contain drop-shadow-[0_14px_18px_rgba(7,12,22,0.65)]"
-          style={{
-            width: drag.squareSize * 1.06,
-            height: drag.squareSize * 1.06,
-            left: drag.currentX,
-            top: drag.currentY,
-            transform: 'translate(-50%, -50%) scale(1.08)',
-          }}
-        />
-      )}
+      {/* Floating Drag Ghost portaled to body so .board-pov-stage's CSS perspective never offsets position:fixed */}
+      {drag?.isDragging &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <img
+            src={getPieceAssetPath(drag.piece.color, drag.piece.type, pieceSet)}
+            alt="Dragging piece"
+            draggable={false}
+            className={`pointer-events-none fixed top-0 left-0 z-[9999] select-none object-contain drop-shadow-[0_14px_18px_rgba(7,12,22,0.65)] ${
+              drag.piece.color === 'w' && pieceSet === 'cburnett'
+                ? 'sepia-[0.16] brightness-[0.98]'
+                : ''
+            }`}
+            style={{
+              width: drag.squareSize * 1.06,
+              height: drag.squareSize * 1.06,
+              transform: `translate3d(${drag.currentX}px, ${drag.currentY}px, 0) translate(-50%, -50%) scale(1.08)`,
+            }}
+          />,
+          document.body,
+        )}
     </div>
   );
 }

@@ -9,7 +9,9 @@ import {
   MessageCircle,
   LockKeyhole,
 } from 'lucide-react';
+import { getPieceAssetPath } from '@arcade-chess/shared';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
+import { PIECE_SETS } from '../../lib/preferences';
 import { BlueGemIcon, GoldCoinIcon, WinStreakFlameIcon } from './ArcadeIcons';
 import { LevelBar, type PreferencesProps, type Section } from './TopNavBar';
 import type { LiveQuestStatus } from './ArcadeRightRail';
@@ -166,6 +168,23 @@ export function ProfileSettingsModal({
           </fieldset>
         </>
       )}
+      <fieldset className="piece-choices">
+        <legend>Chess pieces</legend>
+        {PIECE_SETS.map((set) => (
+          <button
+            key={set.id}
+            type="button"
+            aria-pressed={p.pieceSet === set.id}
+            onClick={() => update({ pieceSet: set.id })}
+          >
+            <span className="piece-preview">
+              <img alt="" src={getPieceAssetPath('w', 'n', set.id)} />
+              <img alt="" src={getPieceAssetPath('b', 'k', set.id)} />
+            </span>
+            <span>{set.label}</span>
+          </button>
+        ))}
+      </fieldset>
       <div className="toggles">
         {(
           [

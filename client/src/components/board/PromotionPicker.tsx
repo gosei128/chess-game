@@ -47,7 +47,7 @@ export function PromotionPicker({
 
   return (
     <div
-      className="absolute inset-0 z-30 bg-[#0E1726]/65"
+      className="promotion-overlay absolute inset-0 z-30 bg-[#0E1726]/65"
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) {
           onCancel();

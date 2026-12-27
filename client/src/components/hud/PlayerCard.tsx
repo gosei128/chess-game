@@ -62,7 +62,7 @@ export function PlayerCard({
           <span className={'disc ' + color} />
           {check ? 'Check!' : !active ? side : shared || rival ? side + ' to move' : 'Your move'}
           {!!captured.length && (
-            <div className="taken">
+            <div className="taken" data-pieces={pieceSet}>
               {captured.map((piece, index) => (
                 <img
                   key={index}

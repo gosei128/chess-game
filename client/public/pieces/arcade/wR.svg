@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" fill="none">
+  <!-- Ground shadow -->
+  <ellipse cx="50" cy="92" rx="28" ry="4.5" fill="#0E1722" fill-opacity="0.24"/>
+  <!-- Base lower lip -->
+  <path d="M 23 83 C 23 92, 77 92, 77 83 L 77 80 C 77 86, 23 86, 23 80 Z" fill="#E6D6B5" stroke="#A8926C" stroke-width="1.4" stroke-linejoin="round"/>
+  <!-- Base upper cushion -->
+  <path d="M 23 81 C 23 75, 77 75, 77 81 C 77 87, 23 87, 23 81 Z" fill="#FBF3E0" stroke="#A8926C" stroke-width="1.4"/>
+  <!-- Right base shade -->
+  <path d="M 52 77 C 75 77, 76 84, 52 85.5 C 69 84.5, 68 79, 52 77 Z" fill="#E6D6B5" fill-opacity="0.85"/>
+  <!-- Sturdy Rook Column -->
+  <path d="M 33 47 C 32 58, 28 69, 25 79 C 28 85, 72 85, 75 79 C 72 69, 68 58, 67 47 Z" fill="#FBF3E0" stroke="#A8926C" stroke-width="1.5" stroke-linejoin="round"/>
+  <!-- Column right shade -->
+  <path d="M 56 48 L 66 48 C 67 58, 71 69, 74 79 C 72 82.5, 65 83.5, 58 83.5 C 61 72, 60 59, 56 48 Z" fill="#E6D6B5"/>
+  <!-- Column under-turret shadow -->
+  <path d="M 33.5 48 Q 50 53 66.5 48 L 67 52.5 Q 50 57 33 52.5 Z" fill="#C9B48E" fill-opacity="0.65"/>
+  <!-- Column left glossy highlight -->
+  <path d="M 37 54 C 35.5 62, 33 70, 32 76" stroke="#FFFFFF" stroke-width="4.5" stroke-linecap="round" stroke-opacity="0.82"/>
+  <!-- Back recessed battlements -->
+  <rect x="33" y="24" width="34" height="12" rx="2" fill="#C9B48E"/>
+  <!-- Front Turret Head with 3 rounded merlons -->
+  <path d="M 27 27 C 27 24.5, 36 24.5, 36 27 L 36 32.5 L 43 32.5 L 43 26.5 C 43 24, 57 24, 57 26.5 L 57 32.5 L 64 32.5 L 64 27 C 64 24.5, 73 24.5, 73 27 L 73 43.5 C 73 49, 65 51, 50 51 C 35 51, 27 49, 27 43.5 Z" fill="#FBF3E0" stroke="#A8926C" stroke-width="1.5" stroke-linejoin="round"/>
+  <!-- Turret right shade -->
+  <path d="M 60 32.5 L 64 32.5 L 64 27 C 64 25.5, 72 25.5, 72.2 27.5 L 72.2 43.5 C 72.2 47.5, 65 49.8, 56 50.2 C 61 46, 62 39, 60 32.5 Z" fill="#E6D6B5"/>
+  <!-- Turret top-left specular gleam -->
+  <rect x="29.5" y="27.5" width="3.5" height="13" rx="1.7" fill="#FFFFFF" fill-opacity="0.85"/>
+  <rect x="45.5" y="26.5" width="4" height="8" rx="2" fill="#FFFFFF" fill-opacity="0.78"/>
+</svg>

@@ -16,7 +16,7 @@ import { PlayerCard } from '../hud/PlayerCard';
 import type { MatchOptions, Seat } from '@arcade-chess/shared';
 import type { FriendRoom } from '../../hooks/useFriendRoom';
 import { MoveHistory } from '../hud/MoveHistory';
-import { BookOpen, Flag, Handshake, RotateCw, Smile, Swords } from 'lucide-react';
+import { BookOpen, Box, Flag, Handshake, RotateCw, Smile, Swords } from 'lucide-react';
 
 interface SoloArenaProps {
   preferences: UserPreferences;
@@ -77,6 +77,7 @@ export function SoloArena({
   } = useChessGame(room ? (move) => friend.send('move', move) : undefined);
   const [panel, setPanel] = useState<Panel>(null);
   const [manual, setManual] = useState(player);
+  const [pov3d, setPov3d] = useState(true);
   const orientation = shared && preferences.autoFlipSolo ? state.turn : manual;
   const [pendingXp, setPendingXp] = useState(0);
   const [clock, setClock] = useState([options.seconds * 1000, options.seconds * 1000]);
@@ -382,7 +383,7 @@ export function SoloArena({
       cooling={emoteCooldown || !!result || waiting}
     />
   );
-  const moves = <MoveHistory moves={state.moves} />;
+  const moves = <MoveHistory moves={state.moves} pieceSet={preferences.pieceSet} />;
   const actions = result ? (
     <button className="result-link" onClick={() => setPanel('Result')}>
       Show result
@@ -438,6 +439,7 @@ export function SoloArena({
           pendingPromotion={result ? null : state.pendingPromotion}
           activePopup={activePopup}
           shakeKey={shakeKey}
+          pov3d={pov3d}
           reducedFx={preferences.reducedFx}
           disabled={!!result || waiting || paused}
           allowedColors={shared ? ['w', 'b'] : [player]}
@@ -460,6 +462,13 @@ export function SoloArena({
           <button onClick={flip}>
             <RotateCw />
             Flip<span>board</span>
+          </button>
+          <button
+            onClick={() => setPov3d((v) => !v)}
+            title={pov3d ? 'Switch to flat 2D top-down view' : 'Switch to 3D tabletop POV'}
+          >
+            <Box />
+            {pov3d ? '3D POV' : '2D Flat'}
           </button>
           <button className="compact" onClick={() => setPanel(result ? 'Result' : 'Game')}>
             <Swords />

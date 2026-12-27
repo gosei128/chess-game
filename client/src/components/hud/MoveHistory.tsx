@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import type { MoveRecord } from '@arcade-chess/shared';
+import { getPieceAssetPath, type MoveRecord } from '@arcade-chess/shared';
 
-export function MoveHistory({ moves }: { moves: MoveRecord[] }) {
+export function MoveHistory({ moves, pieceSet }: { moves: MoveRecord[]; pieceSet: string }) {
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
@@ -10,7 +10,7 @@ export function MoveHistory({ moves }: { moves: MoveRecord[] }) {
     <div className="notation" ref={log}>
       {!moves.length && (
         <div className="first-move">
-          <img src="/pieces/cburnett/wP.svg" alt="" />
+          <img src={getPieceAssetPath('w', 'p', pieceSet)} alt="" />
           White moves first
         </div>
       )}

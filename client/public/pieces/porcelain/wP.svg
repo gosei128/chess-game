@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="804.5 266 226 226">
+  <defs>
+    <g id="piece">
+      <g transform="translate(917 0) scale(0.875 1)">
+      <path fill="#dfccb5" d="M-47 447C-58 459-51 468-39 473C-19 482 19 482 39 473Q60 464 47 447Z"/>
+      <path fill="#f5eddc" d="M-47 448C-56 459-50 465-39 470C-19 479 7 480 22 476Q29 472 23 464Z"/>
+      <path fill="#cbb298" d="M-49 448C-39 472 37 474 49 447Q0 462-49 448Z"/>
+      <path fill="#eee1cd" d="M-49 451Q-36 472 24 466Q-36 468-49 451Z"/>
+      </g>
+      <path fill="#dfccb5" d="M889 384C902 400 871 409 871 437C871 456 892 463 917 463C942 463 964 456 964 437C964 412 932 399 943 386Z"/>
+      <path fill="#f5eddc" d="M894 394C890 406 870 416 871 437C872 452 890 458 912 458C933 458 948 450 942 430C940 421 933 415 929 404Q927 400 921 401C909 401 899 397 894 394Z"/>
+      <path fill="#fffbef" d="M885 436C877 431 886 417 893 414C899 412 899 418 896 423C892 429 891 440 885 436Z"/>
+      <ellipse fill="#dfccb5" cx="917.5" cy="366" rx="34.5" ry="35"/>
+      <path fill="#f5eddc" d="M883 365A34.5 34.5 0 0 1 926 332C944 339 947 363 935 378C920 395 883 391 883 365Z"/>
+      <ellipse fill="#fffbef" cx="903" cy="352" rx="9" ry="10" transform="rotate(36 903 352)"/>
+    </g>
+  </defs>
+  <ellipse cx="917.5" cy="468" rx="55" ry="20" fill="#101c28" opacity=".21"/>
+  <use xlink:href="#piece" stroke="#957963" stroke-width="5" stroke-linejoin="round" opacity=".74"/>
+  <use xlink:href="#piece"/>
+</svg>
