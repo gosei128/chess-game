@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { io as createClient, type Socket } from 'socket.io-client';
-import type { ActionAck, RoomState, Seat } from '@arcade-chess/shared';
+import type { AccountProfile, ActionAck, QueueStatus, RoomState, Seat } from '@arcade-chess/shared';
+import { SESSION_COOKIE_NAME } from '../src/auth.js';
 import { attachRooms, Duel } from '../src/rooms.js';
 import { AccountStore, computeEloDelta } from '../src/store.js';
 import { handleApiRequest } from '../src/api.js';
@@ -113,12 +114,13 @@ async function startTestServer() {
   const url = `http://127.0.0.1:${port}`;
   const sockets: Socket[] = [];
 
-  function connect(): Promise<Socket> {
+  function connect(cookie?: string): Promise<Socket> {
     return new Promise((resolve, reject) => {
       const sock = createClient(url, {
         path: '/duel',
         transports: ['websocket'],
         reconnection: false,
+        extraHeaders: cookie ? { cookie } : undefined,
       });
       sockets.push(sock);
       sock.once('connect', () => resolve(sock));
@@ -132,6 +134,7 @@ async function startTestServer() {
       s.close();
     }
     await rooms.close();
+    store.close();
     await new Promise<void>((resolve) => httpServer.close(() => resolve()));
   }
 
@@ -167,6 +170,7 @@ function emitAction(
 }
 
 const DEFAULT_OPTS = { mode: 'friend' as const, series: false, seconds: 180, difficulty: 'Medium' as const };
+const RATED_OPTS = { ...DEFAULT_OPTS, rated: true };
 
 test('live Socket.io: create, join, acked move, and stale-ply idempotency guard', async () => {
   const env = await startTestServer();
@@ -327,64 +331,387 @@ test('live Socket.io: pingCheck RTT echo and sliding-window action rate limiter'
   }
 });
 
-test('live Socket.io + API: Quick-Play matchmaking pairs players and updates persistent Elo leaderboard', async () => {
+function extractCookie(res: Response): string {
+  const raw = res.headers.get('set-cookie') ?? '';
+  return raw.split(';')[0] ?? '';
+}
+
+test('Normal and Rated searches stay separate even with identical clocks and formats', async () => {
   const env = await startTestServer();
   try {
-    // 1. Register two persistent accounts via /api/account/sync
-    const accA = (await (
-      await fetch(`${env.url}/api/account/sync`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nickname: 'AlphaKing', champion: 1 }),
-      })
-    ).json()) as { account: { id: string; rating: number }; secret: string };
+    const [normal, rated, p3, p4] = await Promise.all(Array.from({ length: 4 }, () => env.connect()));
+    const waiting = waitForEvent<QueueStatus>(normal, 'queue:status');
+    normal.emit('queue:join', 'NormalOne', DEFAULT_OPTS, 1);
+    assert.equal((await waiting).rated, false);
+    const ratedWaiting = waitForEvent<QueueStatus>(rated, 'queue:status');
+    rated.emit('queue:join', 'RatedOne', RATED_OPTS, 2);
+    const status = await ratedWaiting;
+    assert.equal(status.rated, true);
+    assert.equal(status.waitingCount, 1);
+    assert.equal(env.rooms.getMetrics().queuedPlayers, 2);
 
-    const accB = (await (
-      await fetch(`${env.url}/api/account/sync`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nickname: 'BetaQueen', champion: 5 }),
-      })
-    ).json()) as { account: { id: string; rating: number }; secret: string };
+    const normalReady = waitForEvent<RoomState>(normal, 'state');
+    p3.emit('queue:join', 'NormalTwo', { ...DEFAULT_OPTS, rated: false }, 3);
+    const normalRoom = await normalReady;
+    assert.deepEqual(normalRoom.names, ['NormalOne', 'NormalTwo']);
+    assert.equal(normalRoom.rated, false);
+    const ratedReady = waitForEvent<RoomState>(rated, 'state');
+    p4.emit('queue:join', 'RatedTwo', RATED_OPTS, 4);
+    const ratedRoom = await ratedReady;
+    assert.deepEqual(ratedRoom.names, ['RatedOne', 'RatedTwo']);
+    assert.equal(ratedRoom.rated, true);
+  } finally {
+    await env.cleanup();
+  }
+});
 
-    assert.equal(accA.account.rating, 1200);
-    assert.equal(accB.account.rating, 1200);
+test('Normal best-of-three records both rounds and rewards without changing either rating', async () => {
+  const env = await startTestServer();
+  try {
+    const guests = [env.store.createGuest(), env.store.createGuest()];
+    const [a, b] = await Promise.all(guests.map((g) => env.connect(`${SESSION_COOKIE_NAME}=${g.sessionToken}`)));
+    const opts = { ...DEFAULT_OPTS, series: true, rated: false };
+    const waiting = waitForEvent<QueueStatus>(a, 'queue:status');
+    a.emit('queue:join', 'Alice', opts, 1);
+    await waiting;
+    const paired = waitForEvent<RoomState>(a, 'state');
+    b.emit('queue:join', 'Bob', opts, 2);
+    let state = await paired;
+    for (const [white, black] of [[a, b], [b, a]]) {
+      assert.equal(state.options.rated, false);
+      const id = state.matchId;
+      // Reach the minimum for rating eligibility in both rounds.
+      for (const [ply, move] of ['e2e4', 'e7e5', 'g1f3', 'b8c6'].entries()) {
+        const ack = await emitAction(ply % 2 ? black : white, 'move', {
+          from: move.slice(0, 2), to: move.slice(2), expectedPly: ply,
+        }, id);
+        assert.equal(ack.ok, true);
+      }
+      const ended = waitForEvent<RoomState>(a, 'state', (s) => !!s.result);
+      assert.equal((await emitAction(b, 'resign', undefined, id)).ok, true);
+      state = await ended;
+      assert.equal(state.rated, false);
+      assert.equal(state.ratingDeltas, null);
+      assert.deepEqual(state.ratings, [400, 400]);
+      if (state.round === 1) {
+        const advanced = waitForEvent<RoomState>(a, 'state', (s) => s.round === 2);
+        await emitAction(a, 'next', undefined, id);
+        await emitAction(b, 'next', undefined, id);
+        state = await advanced;
+      }
+    }
+    assert.deepEqual(state.wins, [2, 0]);
+    for (const { account } of guests) {
+      const after = env.store.getAccountProfile(account.id)!;
+      assert.equal(after.rating, account.rating);
+      assert.equal(after.gamesPlayed, 0);
+      assert.equal(after.poolRatings?.series, undefined);
+      assert.ok(after.coins > account.coins);
+      assert.deepEqual(env.store.getRecentMatches(account.id).map((m) => m.rated), [false, false]);
+    }
+  } finally {
+    await env.cleanup();
+  }
+});
 
-    // 2. Both join the Quick-Play queue for 3m single game
-    const sA = await env.connect();
-    const sB = await env.connect();
+test('joining a rated friend room requires an explicit opt-in before taking the second seat', async () => {
+  const env = await startTestServer();
+  try {
+    const host = await env.connect();
+    const guest = await env.connect();
+    const created = waitForEvent<RoomState>(host, 'state');
+    host.emit('enter', 'Alice', RATED_OPTS, null, 1);
+    const { code } = await created;
+    const prompt = waitForEvent<string>(guest, 'room:rated');
+    guest.emit('enter', 'Bob', { ...DEFAULT_OPTS, rated: false }, code, 2);
+    assert.equal(await prompt, code);
+    assert.equal(env.rooms.getMetrics().seatedPlayers, 1);
+    const joined = waitForEvent<RoomState>(guest, 'state');
+    guest.emit('enter', 'Bob', RATED_OPTS, code, 2);
+    assert.equal((await joined).rated, true);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('live Socket.io + API: Quick-Play matchmaking pairs cookie-authenticated players and updates persistent Elo', async () => {
+  const env = await startTestServer();
+  try {
+    // 1. Register two accounts via /api/auth/register and capture HttpOnly session cookies
+    const regA = await fetch(`${env.url}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'AlphaKing',
+        email: 'alpha@example.com',
+        password: 'password123',
+        champion: 1,
+      }),
+    });
+    assert.equal(regA.status, 201);
+    const cookieA = extractCookie(regA);
+    const accA = (await regA.json()) as { account: AccountProfile };
+
+    const regB = await fetch(`${env.url}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'BetaQueen',
+        email: 'beta@example.com',
+        password: 'password123',
+        champion: 5,
+      }),
+    });
+    assert.equal(regB.status, 201);
+    const cookieB = extractCookie(regB);
+    const accB = (await regB.json()) as { account: { id: string; rating: number; kind: string } };
+
+    assert.equal(accA.account.rating, 400);
+    assert.equal(accA.account.peakRating, 400);
+    assert.equal(accA.account.botRating, 400);
+    assert.equal(accB.account.rating, 400);
+    assert.equal(accA.account.kind, 'registered');
+
+    // 2. Both join the Quick-Play queue authenticated strictly via cookie handshake
+    const sA = await env.connect(cookieA);
+    const sB = await env.connect(cookieB);
     const queuedStatusP = waitForEvent<{ queued: boolean; waitingCount: number }>(sA, 'queue:status');
-    sA.emit('queue:join', 'AlphaKing', DEFAULT_OPTS, 1, accA.account.id);
+    sA.emit('queue:join', 'AlphaKing', RATED_OPTS, 1);
     const qStatus = await queuedStatusP;
     assert.equal(qStatus.queued, true);
     assert.equal(qStatus.waitingCount, 1);
 
     const matchAP = waitForEvent<RoomState>(sA, 'state', (s) => s.names.length === 2);
     const matchBP = waitForEvent<RoomState>(sB, 'state', (s) => s.names.length === 2);
-    sB.emit('queue:join', 'BetaQueen', DEFAULT_OPTS, 5, accB.account.id);
+    sB.emit('queue:join', 'BetaQueen', RATED_OPTS, 5);
 
     const [stateA, stateB] = await Promise.all([matchAP, matchBP]);
     assert.equal(stateA.code, stateB.code);
+    assert.equal(stateA.rated, true);
     assert.deepEqual(stateA.names, ['AlphaKing', 'BetaQueen']);
+    assert.deepEqual(stateA.ratings, [400, 400]);
     assert.equal(env.rooms.getMetrics().queuedPlayers, 0);
 
-    // 3. Seat 1 resigns -> Seat 0 (AlphaKing) gains Elo, BetaQueen loses Elo
+    // 3. Play 4 legal plies (minimum for rated game) then Seat 1 resigns
+    assert.equal((await emitAction(sA, 'move', { from: 'e2', to: 'e4', expectedPly: 0 }, stateA.matchId)).ok, true);
+    assert.equal((await emitAction(sB, 'move', { from: 'e7', to: 'e5', expectedPly: 1 }, stateA.matchId)).ok, true);
+    assert.equal((await emitAction(sA, 'move', { from: 'g1', to: 'f3', expectedPly: 2 }, stateA.matchId)).ok, true);
+    assert.equal((await emitAction(sB, 'move', { from: 'b8', to: 'c6', expectedPly: 3 }, stateA.matchId)).ok, true);
+
     const endedP = waitForEvent<RoomState>(sA, 'state', (s) => s.result !== null);
     const resignAck = await emitAction(sB, 'resign', undefined, stateA.matchId);
     assert.equal(resignAck.ok, true);
-    await endedP;
+    const endState = await endedP;
 
-    const { deltaA } = computeEloDelta(1200, 1200, 1);
-    assert.equal(env.store.getRating(accA.account.id), 1200 + deltaA);
-    assert.equal(env.store.getRating(accB.account.id), 1200 - deltaA);
+    const { deltaA } = computeEloDelta(400, 400, 1, 0, 0);
+    assert.equal(deltaA, 20); // Provisional K=40 => +20 on equal rating
+    assert.deepEqual(endState.ratingDeltas, [20, 0]); // The loser is already at the floor.
+    assert.equal(env.store.getRating(accA.account.id), 420);
+    assert.equal(env.store.getRating(accB.account.id), 400);
 
-    // 4. Verify live /api/leaderboard reflects AlphaKing ranked above BetaQueen
+    // 4. Live /api/leaderboard reflects AlphaKing ranked above BetaQueen
     const lb = (await (await fetch(`${env.url}/api/leaderboard`)).json()) as {
       entries: Array<{ id: string; rating: number }>;
     };
     const idxA = lb.entries.findIndex((e) => e.id === accA.account.id);
     const idxB = lb.entries.findIndex((e) => e.id === accB.account.id);
     assert.ok(idxA !== -1 && idxB !== -1 && idxA < idxB);
+
+    // 5. Match history endpoint returns the recorded match for AlphaKing
+    const histRes = await fetch(`${env.url}/api/matches/me`, { headers: { cookie: cookieA } });
+    const hist = (await histRes.json()) as { ok: boolean; matches: Array<{ rated: boolean; winner: string }> };
+    assert.equal(hist.ok, true);
+    assert.equal(hist.matches.length, 1);
+    assert.equal(hist.matches[0].rated, true);
+    assert.equal(hist.matches[0].winner, 'w');
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('Auth + Guest lifecycle: Guest earns rated Elo, stays off public podium, then upgrades in place with session rotation', async () => {
+  const env = await startTestServer();
+  try {
+    // Mint guest + register opponent
+    const guestRes = await fetch(`${env.url}/api/auth/guest`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nickname: 'QuickGuest', champion: 2 }),
+    });
+    assert.equal(guestRes.status, 200);
+    const guestCookie = extractCookie(guestRes);
+    const guestData = (await guestRes.json()) as { account: AccountProfile };
+    assert.equal(guestData.account.kind, 'guest');
+    assert.equal(guestData.account.rating, 400);
+    assert.equal(guestData.account.peakRating, 400);
+
+    const oppRes = await fetch(`${env.url}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'RivalOne', email: 'rival@example.com', password: 'password123' }),
+    });
+    const oppCookie = extractCookie(oppRes);
+
+    // Guest wins a 4-ply Quick-Play game
+    const sG = await env.connect(guestCookie);
+    const sO = await env.connect(oppCookie);
+    sG.emit('queue:join', 'QuickGuest', RATED_OPTS, 2);
+    const readyP = waitForEvent<RoomState>(sG, 'state', (s) => s.names.length === 2);
+    sO.emit('queue:join', 'RivalOne', RATED_OPTS, 4);
+    const ready = await readyP;
+
+    await emitAction(sG, 'move', { from: 'e2', to: 'e4', expectedPly: 0 }, ready.matchId);
+    await emitAction(sO, 'move', { from: 'e7', to: 'e5', expectedPly: 1 }, ready.matchId);
+    await emitAction(sG, 'move', { from: 'd2', to: 'd4', expectedPly: 2 }, ready.matchId);
+    await emitAction(sO, 'move', { from: 'd7', to: 'd5', expectedPly: 3 }, ready.matchId);
+    const endedP = waitForEvent<RoomState>(sG, 'state', (s) => s.result !== null);
+    await emitAction(sO, 'resign', undefined, ready.matchId);
+    await endedP;
+
+    // Guest is hidden from public leaderboard entries, but sees private viewerRank
+    const lbGuest = (await (
+      await fetch(`${env.url}/api/leaderboard`, { headers: { cookie: guestCookie } })
+    ).json()) as { entries: Array<{ id: string }>; viewerRank: { id: string; rating: number; kind: string } | null };
+    assert.equal(lbGuest.entries.some((e) => e.id === guestData.account.id), false);
+    assert.equal(lbGuest.viewerRank?.id, guestData.account.id);
+    assert.equal(lbGuest.viewerRank?.rating, 420);
+    assert.equal(lbGuest.viewerRank?.kind, 'guest');
+
+    // Upgrade Guest in-place via /api/auth/register
+    const upgradeRes = await fetch(`${env.url}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: guestCookie },
+      body: JSON.stringify({
+        username: 'PromotedChamp',
+        email: 'champ@example.com',
+        password: 'securepassword99',
+      }),
+    });
+    assert.equal(upgradeRes.status, 201);
+    const newCookie = extractCookie(upgradeRes);
+    assert.notEqual(newCookie, guestCookie); // Session rotated
+    const upgraded = (await upgradeRes.json()) as {
+      upgradedGuest: boolean;
+      account: { id: string; kind: string; rating: number; coins: number; username: string };
+    };
+    assert.equal(upgraded.upgradedGuest, true);
+    assert.equal(upgraded.account.id, guestData.account.id);
+    assert.equal(upgraded.account.kind, 'registered');
+    assert.equal(upgraded.account.rating, 420);
+    assert.equal(upgraded.account.coins, guestData.account.coins + 85);
+
+    // Old guest session cookie must now be invalid
+    const staleMe = (await (
+      await fetch(`${env.url}/api/auth/me`, { headers: { cookie: guestCookie } })
+    ).json()) as { authenticated: boolean };
+    assert.equal(staleMe.authenticated, false);
+
+    // Upgraded account now appears on public verified leaderboard
+    const lbAfter = (await (await fetch(`${env.url}/api/leaderboard`)).json()) as {
+      entries: Array<{ id: string; rating: number }>;
+    };
+    assert.ok(lbAfter.entries.some((e) => e.id === guestData.account.id && e.rating === 420));
+
+    // Logout & sign back in by username
+    const outRes = await fetch(`${env.url}/api/auth/logout`, {
+      method: 'POST',
+      headers: { cookie: newCookie },
+    });
+    assert.equal(outRes.status, 200);
+    const loginRes = await fetch(`${env.url}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: 'promotedchamp', password: 'securepassword99' }),
+    });
+    assert.equal(loginRes.status, 200);
+    const logged = (await loginRes.json()) as { account: { id: string; rating: number } };
+    assert.equal(logged.account.id, guestData.account.id);
+    assert.equal(logged.account.rating, 420);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('Security & Anti-Abuse: abort guard, casual friend default, bot Elo isolation, shop/quest authority, and CSRF guard', async () => {
+  const env = await startTestServer();
+  try {
+    const reg = await fetch(`${env.url}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'GuardTest', email: 'guard@example.com', password: 'password123' }),
+    });
+    const cookie = extractCookie(reg);
+    const { account } = (await reg.json()) as { account: { id: string; rating: number; coins: number } };
+
+    // 1. CSRF cross-origin POST rejected with 403
+    const csrfRes = await fetch(`${env.url}/api/auth/logout`, {
+      method: 'POST',
+      headers: { cookie, origin: 'https://evil.example' },
+    });
+    assert.equal(csrfRes.status, 403);
+
+    // 2. Bot match updates isolated botRating & coins, NEVER PvP Elo
+    const botRes = await fetch(`${env.url}/api/matches/bot`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ outcome: 'win', difficulty: 'Hard' }),
+    });
+    assert.equal(botRes.status, 200);
+    const botData = (await botRes.json()) as { account: { rating: number; botRating: number; coins: number } };
+    assert.equal(botData.account.rating, 400); // PvP Elo untouched!
+    assert.ok(botData.account.botRating > 400);
+    assert.equal(botData.account.coins, account.coins + 50);
+
+    // 3. Server-authoritative shop rejects unaffordable item (350 coins > 300 coins), succeeds after quest claim
+    const buyFail = await fetch(`${env.url}/api/shop/purchase`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ sku: 'board-midnight' }),
+    });
+    assert.equal(buyFail.status, 400);
+
+    const claimOk = await fetch(`${env.url}/api/quests/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ questId: 'castle-early', dateKey: '2026-12-28' }),
+    });
+    assert.equal(claimOk.status, 200);
+    // Duplicate same-day claim must return 409
+    const claimDup = await fetch(`${env.url}/api/quests/claim`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ questId: 'castle-early', dateKey: '2026-12-28' }),
+    });
+    assert.equal(claimDup.status, 409);
+
+    const buyOk = await fetch(`${env.url}/api/shop/purchase`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ sku: 'board-midnight' }),
+    });
+    assert.equal(buyOk.status, 200);
+    const bought = (await buyOk.json()) as { account: { ownedIds: string[]; coins: number } };
+    assert.ok(bought.account.ownedIds.includes('board-midnight'));
+    assert.equal(bought.account.coins, 10); // 250 + 50 + 60 - 350 = 10
+
+    // 4. Abort guard (< 4 plies) on rated Quick-Play leaves Elo untouched
+    const oppReg = await fetch(`${env.url}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'AbortOpp', email: 'abort@example.com', password: 'password123' }),
+    });
+    const oppCookie = extractCookie(oppReg);
+    const s1 = await env.connect(cookie);
+    const s2 = await env.connect(oppCookie);
+    s1.emit('queue:join', 'GuardTest', RATED_OPTS, 1);
+    const readyP = waitForEvent<RoomState>(s1, 'state', (s) => s.names.length === 2);
+    s2.emit('queue:join', 'AbortOpp', RATED_OPTS, 2);
+    const ready = await readyP;
+    const endedP = waitForEvent<RoomState>(s1, 'state', (s) => s.result !== null);
+    await emitAction(s2, 'resign', undefined, ready.matchId); // 0 plies played -> abort
+    const endState = await endedP;
+    assert.equal(endState.ratingDeltas, null);
+    assert.equal(env.store.getRating(account.id), 400);
   } finally {
     await env.cleanup();
   }

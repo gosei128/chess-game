@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, Trophy, Volume2 } from 'lucide-react';
-import type { AccountProfile, LeaderboardEntry } from '@arcade-chess/shared';
+import { RefreshCw, ShieldCheck, Trophy, Volume2 } from 'lucide-react';
+import { DEFAULT_RATING, type AccountProfile, type LeaderboardEntry } from '@arcade-chess/shared';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import type { ProgressionState } from '../../lib/progression';
 import { fetchLiveLeaderboard } from '../../lib/accountClient';
 import { soundEngine } from '../../lib/sfx';
 import { EmoteBubble } from '../hud/EmoteBubble';
 import { GoldRankCrest, WinStreakFlameIcon } from '../hud/ArcadeIcons';
+import type { AuthModalMode } from '../hud/AuthModal';
 
 const FALLBACK_STANDINGS: LeaderboardEntry[] = [
   { rank: 1, id: 'seed-rooksmasher', nickname: 'RookSmasher99', champion: 3, rating: 1620, tier: 'GOLD I', level: 29, wins: 142, losses: 48, draws: 11, winStreak: 9, isSeed: true },
@@ -21,13 +22,16 @@ export function LeaderboardsPage({
   account,
   progression,
   name,
+  onOpenAuth,
 }: {
   profile: ArcadeProfile;
   account: AccountProfile | null;
   progression: ProgressionState;
   name: string;
+  onOpenAuth?: (mode: AuthModalMode) => void;
 }) {
   const [liveEntries, setLiveEntries] = useState<LeaderboardEntry[] | null>(null);
+  const [viewerRank, setViewerRank] = useState<LeaderboardEntry | null>(null);
   const [onlineNow, setOnlineNow] = useState<number>(0);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -36,6 +40,7 @@ export function LeaderboardsPage({
     const data = await fetchLiveLeaderboard();
     if (data && data.entries.length > 0) {
       setLiveEntries(data.entries);
+      setViewerRank(data.viewerRank ?? null);
       setOnlineNow(data.onlineNow);
     }
     setRefreshing(false);
@@ -43,34 +48,17 @@ export function LeaderboardsPage({
 
   useEffect(() => {
     void loadBoard();
-  }, [loadBoard, account?.updatedAt]);
+  }, [loadBoard, account?.updatedAt, account?.kind]);
 
   const rows: Array<LeaderboardEntry & { isYou: boolean }> = liveEntries
     ? liveEntries.map((r) => ({
         ...r,
         isYou: Boolean(account && r.id === account.id),
       }))
-    : [
-        ...FALLBACK_STANDINGS.map((r) => ({ ...r, isYou: false })),
-        {
-          rank: 0,
-          id: account?.id ?? 'local-you',
-          nickname: name.trim() || 'Sam',
-          champion: 4,
-          rating: account?.rating ?? 1200,
-          tier: profile.rankShort,
-          level: profile.level,
-          wins: progression.totalWins,
-          losses: account?.losses ?? 0,
-          draws: account?.draws ?? 0,
-          winStreak: profile.winStreak,
-          isYou: true,
-        },
-      ]
-        .sort((a, b) => b.rating - a.rating)
-        .map((r, i) => ({ ...r, rank: i + 1 }));
+    : FALLBACK_STANDINGS.map((r) => ({ ...r, isYou: false }));
 
-  const yourRow = rows.find((r) => r.isYou);
+  const yourRow = rows.find((r) => r.isYou) ?? viewerRank;
+  const isGuestViewer = !account || account.kind === 'guest';
 
   return (
     <main className="subpage" aria-label="Season Leaderboards">
@@ -79,14 +67,15 @@ export function LeaderboardsPage({
           <div>
             <h1>Live Elo Leaderboards</h1>
             <p>
-              Server-persisted rankings · win Quick Match, Friend Rooms, or Bot duels to gain Elo.
+              Win Rated matches against other players to climb the PvP leaderboard.
             </p>
           </div>
           <div className="subpage-header-actions">
             {yourRow && (
               <span className="rank-pill">
                 <GoldRankCrest />
-                Rank #{yourRow.rank} · {yourRow.rating} Elo
+                {isGuestViewer ? 'Est. ' : ''}Rank #{yourRow.rank} · {yourRow.rating}
+                {yourRow.provisional ? '?' : ''} Elo
               </span>
             )}
             <button
@@ -101,13 +90,36 @@ export function LeaderboardsPage({
           </div>
         </header>
 
+        {isGuestViewer && onOpenAuth && (
+          <div className="guest-nudge-card" role="region" aria-label="Claim leaderboard rank">
+            <div>
+              <strong>
+                <ShieldCheck />
+                Playing as Guest ({account?.rating ?? DEFAULT_RATING}
+                {account?.provisional !== false ? '?' : ''} Elo)
+              </strong>
+              <p>
+                Create a free account to lock in your Elo, sync across devices, and appear on the
+                verified Global Arena Ladder.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => onOpenAuth('register')}
+            >
+              Claim Your Rank
+            </button>
+          </div>
+        )}
+
         <div className="dash-card leaderboard-card">
           <div className="dash-card-head">
             <h2>
               <Trophy /> Global Arena Ladder
             </h2>
             <small>
-              {liveEntries ? `Live Server · ${onlineNow} online` : 'Offline Snapshot'}
+              {liveEntries ? `Verified Players · ${onlineNow} online` : 'Offline Snapshot'}
             </small>
           </div>
           <div className="leaderboard-rows">
@@ -124,13 +136,42 @@ export function LeaderboardsPage({
                   </small>
                 </div>
                 <div className="standing-right">
-                  <b>{row.rating} Elo</b>
+                  <b>
+                    {row.rating}
+                    {row.provisional ? '?' : ''} Elo
+                  </b>
                   <small>
                     <WinStreakFlameIcon /> {row.winStreak} streak
                   </small>
                 </div>
               </div>
             ))}
+            {viewerRank && !rows.some((r) => r.id === viewerRank.id) && (
+              <div className="standing mine">
+                <strong>#{viewerRank.rank}</strong>
+                <div>
+                  <h3>
+                    {viewerRank.nickname}{' '}
+                    <span className="you-tag">
+                      {viewerRank.kind === 'guest' ? 'GUEST · PRIVATE' : 'YOU'}
+                    </span>
+                  </h3>
+                  <small>
+                    {viewerRank.tier} · Lv. {viewerRank.level} · {viewerRank.wins}W-
+                    {viewerRank.losses}L{viewerRank.draws > 0 ? `-${viewerRank.draws}D` : ''}
+                  </small>
+                </div>
+                <div className="standing-right">
+                  <b>
+                    {viewerRank.rating}
+                    {viewerRank.provisional ? '?' : ''} Elo
+                  </b>
+                  <small>
+                    <WinStreakFlameIcon /> {viewerRank.winStreak} streak
+                  </small>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

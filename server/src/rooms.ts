@@ -3,6 +3,7 @@ import type { Server as HttpServer } from 'node:http';
 import { Chess } from 'chess.js';
 import { Server, type Socket } from 'socket.io';
 import {
+  DEFAULT_RATING,
   getRoundSeconds,
   type ActionAck,
   type GameResult,
@@ -11,7 +12,9 @@ import {
   type RoomMove,
   type RoomState,
   type Seat,
+  type UserKind,
 } from '@arcade-chess/shared';
+import { getSessionTokenFromHeader } from './auth.js';
 import type { AccountStore } from './store.js';
 
 const GRACE_MS = 45_000;
@@ -56,6 +59,7 @@ class SlidingWindowLimiter {
 export class Duel {
   game = new Chess();
   state: RoomState;
+  pool: 'bullet' | 'blitz' | 'series' | 'friend';
   lastTick = Date.now();
   lastActivity = Date.now();
   disconnected = new Set<Seat>();
@@ -73,16 +77,22 @@ export class Duel {
     champion: number,
     playerId?: string,
     rating?: number,
+    playerKind: UserKind = 'guest',
+    pool: 'bullet' | 'blitz' | 'series' | 'friend' = 'friend',
   ) {
+    this.pool = pool;
+    const rated = options.rated === true;
     const ms = getRoundSeconds(options, 1) * 1000;
     this.state = {
       code,
       names: [name],
       champions: [champion],
       playerIds: [playerId ?? ''],
-      ratings: [rating ?? 1200],
+      playerKinds: [playerKind],
+      ratings: [rating ?? DEFAULT_RATING],
+      rated,
       matchId: 1,
-      options,
+      options: { ...options, rated },
       moves: [],
       round: 1,
       wins: [0, 0],
@@ -195,6 +205,7 @@ export class Duel {
     s.clocks.fill(getRoundSeconds(s.options, s.round) * 1000);
     s.moves = [];
     s.result = null;
+    s.ratingDeltas = null;
     s.ready.fill(false);
   }
 
@@ -216,11 +227,23 @@ interface QueueEntry {
   socket: Socket;
   name: string;
   champion: number;
-  playerId?: string;
+  playerId: string;
+  playerKind: UserKind;
   rating: number;
   options: MatchOptions;
   joinedAt: number;
   bindSeat: (duel: Duel, seat: Seat) => void;
+}
+
+function eloWindowFor(joinedAt: number, now = Date.now()): number {
+  const steps = Math.floor(Math.max(0, now - joinedAt) / 5_000);
+  return Math.min(600, 150 + steps * 50);
+}
+
+function poolForQuickMatch(options: MatchOptions): 'bullet' | 'blitz' | 'series' {
+  if (options.series) return 'series';
+  if (options.seconds === 60) return 'bullet';
+  return 'blitz';
 }
 
 export function attachRooms(server: HttpServer, store?: AccountStore): AttachedRoomsHandle {
@@ -237,16 +260,57 @@ export function attachRooms(server: HttpServer, store?: AccountStore): AttachedR
     connectionStateRecovery: { maxDisconnectionDuration: GRACE_MS },
   });
 
+  // Authenticate every WebSocket handshake from its HttpOnly session cookie.
+  // Never trust client-supplied playerIds.
+  io.use((socket, next) => {
+    if (store) {
+      const token = getSessionTokenFromHeader(socket.handshake.headers.cookie);
+      const account = store.resolveSession(token);
+      if (account) {
+        socket.data.userId = account.id;
+        socket.data.userKind = account.kind;
+        socket.data.displayName = account.nickname;
+        socket.data.rating = account.rating;
+      } else {
+        socket.data.userId = '';
+        socket.data.userKind = 'guest';
+      }
+    } else {
+      socket.data.userId = '';
+      socket.data.userKind = 'guest';
+    }
+    next();
+  });
+
   function wireStoreHooks(duel: Duel) {
     if (!store) return;
     duel.onFinished = (result) => {
       const ids = duel.state.playerIds;
       if (!ids || ids.length < 2) return;
-      const outcome: 0 | 1 | 'draw' =
-        result.winner === 'draw' ? 'draw' : result.winner === duel.color(0) ? 0 : 1;
-      const updated = store.recordOnlineMatch(ids[0] || undefined, ids[1] || undefined, outcome);
+      const whiteSeat: Seat = duel.color(0) === 'w' ? 0 : 1;
+      const blackSeat: Seat = whiteSeat === 0 ? 1 : 0;
+      const updated = store.recordOnlineMatch({
+        idempotencyKey: `${duel.state.code}:${duel.state.matchId}:${duel.state.round}`,
+        pool: duel.pool,
+        rated: Boolean(duel.state.rated),
+        whiteId: ids[whiteSeat] || null,
+        blackId: ids[blackSeat] || null,
+        whiteName: duel.state.names[whiteSeat] ?? 'White',
+        blackName: duel.state.names[blackSeat] ?? 'Black',
+        winner: result.winner,
+        reason: result.reason,
+        plyCount: duel.state.moves.length,
+        pgn: duel.game.pgn(),
+      });
       if (updated) {
-        duel.state.ratings = [updated.rating0, updated.rating1];
+        const ratingsBySeat: [number, number] = [0, 0];
+        const deltasBySeat: [number, number] = [0, 0];
+        ratingsBySeat[whiteSeat] = updated.whiteAfter;
+        ratingsBySeat[blackSeat] = updated.blackAfter;
+        deltasBySeat[whiteSeat] = updated.deltaWhite;
+        deltasBySeat[blackSeat] = updated.deltaBlack;
+        duel.state.ratings = ratingsBySeat;
+        duel.state.ratingDeltas = updated.ratedApplied ? deltasBySeat : null;
       }
     };
   }
@@ -260,13 +324,15 @@ export function attachRooms(server: HttpServer, store?: AccountStore): AttachedR
   }
 
   function broadcastQueueCounts() {
+    const ratedCount = matchQueue.filter((entry) => entry.options.rated).length;
     for (const entry of matchQueue) {
       const status: QueueStatus = {
         queued: true,
+        rated: entry.options.rated,
         seconds: entry.options.seconds,
         series: entry.options.series,
         escalating: entry.options.escalating,
-        waitingCount: matchQueue.length,
+        waitingCount: entry.options.rated ? ratedCount : matchQueue.length - ratedCount,
         startedAt: entry.joinedAt,
       };
       entry.socket.emit('queue:status', status);
@@ -313,6 +379,80 @@ export function attachRooms(server: HttpServer, store?: AccountStore): AttachedR
     };
   }
 
+  function canPairEntries(a: QueueEntry, b: QueueEntry, now: number): boolean {
+    if (a.socket.id === b.socket.id) return false;
+    if (!a.socket.connected || !b.socket.connected) return false;
+    // Prevent self-matching across two tabs of the same authenticated account
+    if (a.playerId && b.playerId && a.playerId === b.playerId) return false;
+    if (a.options.rated !== b.options.rated) return false;
+    if (a.options.seconds !== b.options.seconds) return false;
+    if (a.options.series !== b.options.series) return false;
+    if (Boolean(a.options.escalating) !== Boolean(b.options.escalating)) return false;
+    const maxGap = Math.max(eloWindowFor(a.joinedAt, now), eloWindowFor(b.joinedAt, now));
+    return Math.abs(a.rating - b.rating) <= maxGap;
+  }
+
+  function pairQueueEntries(a: QueueEntry, b: QueueEntry) {
+    const key = nextRoomCode();
+    const normOpts = a.options;
+    const duel = new Duel(
+      key,
+      a.name,
+      normOpts,
+      a.champion,
+      a.playerId,
+      a.rating,
+      a.playerKind,
+      poolForQuickMatch(normOpts),
+    );
+    duel.state.names.push(b.name);
+    duel.state.champions.push(b.champion);
+    duel.state.playerIds = [a.playerId, b.playerId];
+    duel.state.playerKinds = [a.playerKind, b.playerKind];
+    duel.state.ratings = [a.rating, b.rating];
+    wireStoreHooks(duel);
+    rooms.set(key, duel);
+
+    const cleared: QueueStatus = {
+      queued: false,
+      seconds: normOpts.seconds,
+      series: normOpts.series,
+      escalating: normOpts.escalating,
+      waitingCount: matchQueue.length,
+    };
+    a.socket.emit('queue:status', cleared);
+    b.socket.emit('queue:status', cleared);
+    a.bindSeat(duel, 0);
+    b.bindSeat(duel, 1);
+  }
+
+  function sweepMatchQueue() {
+    const now = Date.now();
+    let pairedAny = false;
+    for (let i = 0; i < matchQueue.length; i++) {
+      if (!matchQueue[i].socket.connected) {
+        matchQueue.splice(i, 1);
+        i--;
+        pairedAny = true;
+        continue;
+      }
+      for (let j = i + 1; j < matchQueue.length; j++) {
+        if (canPairEntries(matchQueue[i], matchQueue[j], now)) {
+          const b = matchQueue.splice(j, 1)[0];
+          const a = matchQueue.splice(i, 1)[0];
+          pairQueueEntries(a, b);
+          pairedAny = true;
+          i--;
+          break;
+        }
+      }
+    }
+    if (pairedAny) broadcastQueueCounts();
+  }
+
+  const queueSweeper = setInterval(sweepMatchQueue, 2_000);
+  queueSweeper.unref();
+
   const ticker = setInterval(() => {
     for (const room of rooms.values()) if (room.tick()) publish(room);
   }, 250);
@@ -338,6 +478,7 @@ export function attachRooms(server: HttpServer, store?: AccountStore): AttachedR
   gcTimer.unref();
 
   server.once('close', () => {
+    clearInterval(queueSweeper);
     clearInterval(ticker);
     clearInterval(gcTimer);
     for (const duel of rooms.values()) duel.clearAllTimers();
@@ -436,14 +577,14 @@ export function attachRooms(server: HttpServer, store?: AccountStore): AttachedR
         options: MatchOptions,
         code: string | null,
         choice: number,
-        playerId?: string,
       ) => {
         const champion = [1, 2, 3, 4, 5, 6].includes(choice) ? choice : 4;
         if (room || typeof name !== 'string') return;
         removeFromQueue(socket.id);
-        const player = name.trim().slice(0, 18) || 'Guest';
-        const cleanPid = typeof playerId === 'string' ? playerId.slice(0, 48) : '';
-        const playerRating = store?.getRating(cleanPid) ?? 1200;
+        const verifiedPid = typeof socket.data.userId === 'string' ? socket.data.userId : '';
+        const verifiedKind: UserKind = socket.data.userKind === 'registered' ? 'registered' : 'guest';
+        const player = name.trim().slice(0, 18) || socket.data.displayName || 'Guest';
+        const playerRating = store?.getRating(verifiedPid) ?? DEFAULT_RATING;
 
         if (code !== null) {
           const cleanCode = typeof code === 'string' ? code.trim().toUpperCase() : '';
@@ -454,10 +595,16 @@ export function attachRooms(server: HttpServer, store?: AccountStore): AttachedR
             enterSpectator(duel);
             return;
           }
+          // A room code alone is not consent to risk Elo.
+          if (duel.state.rated && options?.rated !== true) {
+            socket.emit('room:rated', cleanCode);
+            return;
+          }
           duel.state.names.push(player);
           duel.state.champions.push(champion);
-          duel.state.playerIds = [...(duel.state.playerIds ?? ['']), cleanPid];
-          duel.state.ratings = [...(duel.state.ratings ?? [1200]), playerRating];
+          duel.state.playerIds = [...(duel.state.playerIds ?? ['']), verifiedPid];
+          duel.state.playerKinds = [...(duel.state.playerKinds ?? ['guest']), verifiedKind];
+          duel.state.ratings = [...(duel.state.ratings ?? [DEFAULT_RATING]), playerRating];
           enterSeat(duel, 1);
         } else {
           if (!createLimiter.allow()) {
@@ -481,11 +628,14 @@ export function attachRooms(server: HttpServer, store?: AccountStore): AttachedR
               seconds: options.seconds,
               series: options.series,
               escalating: Boolean(options.series && options.escalating),
+              rated: options.rated === true,
               difficulty: 'Medium',
             },
             champion,
-            cleanPid,
+            verifiedPid,
             playerRating,
+            verifiedKind,
+            'friend',
           );
           wireStoreHooks(duel);
           rooms.set(key, duel);
@@ -494,10 +644,10 @@ export function attachRooms(server: HttpServer, store?: AccountStore): AttachedR
       },
     );
 
-    // Public Quick-Play Matchmaking Queue (matches players by time control + series)
+    // Normal and Rated games share the skill window, but never pair across modes.
     socket.on(
       'queue:join',
-      (name: string, options: MatchOptions, choice: number, playerId?: string) => {
+      (name: string, options: MatchOptions, choice: number) => {
         if (room || typeof name !== 'string') return;
         if (!createLimiter.allow()) {
           return fail('Too many queue attempts. Please wait a moment.');
@@ -514,76 +664,52 @@ export function attachRooms(server: HttpServer, store?: AccountStore): AttachedR
         }
         removeFromQueue(socket.id);
         const champion = [1, 2, 3, 4, 5, 6].includes(choice) ? choice : 4;
-        const player = name.trim().slice(0, 18) || 'Guest';
-        const cleanPid = typeof playerId === 'string' ? playerId.slice(0, 48) : '';
-        const rating = store?.getRating(cleanPid) ?? 1200;
+        const verifiedPid = typeof socket.data.userId === 'string' ? socket.data.userId : '';
+        const verifiedKind: UserKind = socket.data.userKind === 'registered' ? 'registered' : 'guest';
+        const player = name.trim().slice(0, 18) || socket.data.displayName || 'Guest';
+        const rating = store?.getRating(verifiedPid) ?? DEFAULT_RATING;
         const normOpts: MatchOptions = {
           mode: 'friend',
           seconds: options.seconds,
           series: options.series,
           escalating: Boolean(options.series && options.escalating),
+          rated: options.rated === true,
           difficulty: 'Medium',
         };
 
-        // Find an opponent queued for the exact same time control & series format
-        const matchIdx = matchQueue.findIndex(
-          (q) =>
-            q.socket.id !== socket.id &&
-            q.socket.connected &&
-            q.options.seconds === normOpts.seconds &&
-            q.options.series === normOpts.series &&
-            Boolean(q.options.escalating) === Boolean(normOpts.escalating),
-        );
-
-        if (matchIdx !== -1) {
-          const opponent = matchQueue.splice(matchIdx, 1)[0];
-          const key = nextRoomCode();
-          const duel = new Duel(
-            key,
-            opponent.name,
-            normOpts,
-            opponent.champion,
-            opponent.playerId,
-            opponent.rating,
-          );
-          duel.state.names.push(player);
-          duel.state.champions.push(champion);
-          duel.state.playerIds = [opponent.playerId ?? '', cleanPid];
-          duel.state.ratings = [opponent.rating, rating];
-          wireStoreHooks(duel);
-          rooms.set(key, duel);
-
-          opponent.socket.emit('queue:status', {
-            queued: false,
-            seconds: normOpts.seconds,
-            series: normOpts.series,
-            escalating: normOpts.escalating,
-            waitingCount: matchQueue.length,
-          } satisfies QueueStatus);
-          socket.emit('queue:status', {
-            queued: false,
-            seconds: normOpts.seconds,
-            series: normOpts.series,
-            escalating: normOpts.escalating,
-            waitingCount: matchQueue.length,
-          } satisfies QueueStatus);
-
-          opponent.bindSeat(duel, 0);
-          enterSeat(duel, 1);
-          broadcastQueueCounts();
-          return;
-        }
-
-        matchQueue.push({
+        const entry: QueueEntry = {
           socket,
           name: player,
           champion,
-          playerId: cleanPid,
+          playerId: verifiedPid,
+          playerKind: verifiedKind,
           rating,
           options: normOpts,
           joinedAt: Date.now(),
           bindSeat: enterSeat,
-        });
+        };
+
+        const now = Date.now();
+        let bestIdx = -1;
+        let bestDiff = Infinity;
+        for (let i = 0; i < matchQueue.length; i++) {
+          if (canPairEntries(matchQueue[i], entry, now)) {
+            const diff = Math.abs(matchQueue[i].rating - entry.rating);
+            if (diff < bestDiff) {
+              bestDiff = diff;
+              bestIdx = i;
+            }
+          }
+        }
+
+        if (bestIdx !== -1) {
+          const opponent = matchQueue.splice(bestIdx, 1)[0];
+          pairQueueEntries(opponent, entry);
+          broadcastQueueCounts();
+          return;
+        }
+
+        matchQueue.push(entry);
         broadcastQueueCounts();
       },
     );
@@ -706,6 +832,7 @@ export function attachRooms(server: HttpServer, store?: AccountStore): AttachedR
     io,
     getMetrics,
     async close() {
+      clearInterval(queueSweeper);
       clearInterval(ticker);
       clearInterval(gcTimer);
       for (const code of Array.from(rooms.keys())) {

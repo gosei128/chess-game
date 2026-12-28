@@ -407,6 +407,22 @@ export function useChessGame(submit?: (move: RoomMove) => void) {
     [isGameOver],
   );
 
+  const undoMoves = useCallback((plies = 1) => {
+    if (plies <= 0) return;
+    let undone = 0;
+    for (let i = 0; i < plies; i++) {
+      if (chessRef.current.undo()) undone++;
+      else break;
+    }
+    if (undone === 0) return;
+    setMoves((prev) => prev.slice(0, Math.max(0, prev.length - undone)));
+    setSelectedSquare(null);
+    setPendingPromotion(null);
+    setManualResult(null);
+    setLastMoveFork(false);
+    setVersion((v) => v + 1);
+  }, []);
+
   const resetGame = useCallback((customFen?: string) => {
     chessRef.current = new Chess(customFen);
     setMoves([]);
@@ -443,6 +459,7 @@ export function useChessGame(submit?: (move: RoomMove) => void) {
     resign,
     agreeDraw,
     flagTimeout,
+    undoMoves,
     resetGame,
   };
 }

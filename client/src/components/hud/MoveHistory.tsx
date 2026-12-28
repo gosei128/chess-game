@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, SkipBack, SkipForward } from 'lucide-react';
 import { getPieceAssetPath, type MoveRecord } from '@arcade-chess/shared';
 import { annotations, type MoveQuality } from '../../lib/moveQuality';
+import { MoveGradeBadge } from './MoveGradeBadge';
 
 interface MoveHistoryProps {
   moves: MoveRecord[];
@@ -61,11 +62,9 @@ export function MoveHistory({
                     title={annotations[grades[move.ply]]?.label}
                     aria-current={move.ply === activePly ? 'step' : undefined}
                   >
-                    {move.san}
+                    <span className="move-san">{move.san}</span>
                     {grades[move.ply] && (
-                      <b className={'move-grade ' + grades[move.ply]}>
-                        {annotations[grades[move.ply]].symbol}
-                      </b>
+                      <MoveGradeBadge grade={grades[move.ply]} variant="inline" />
                     )}
                   </button>
                 ) : (

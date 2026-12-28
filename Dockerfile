@@ -1,6 +1,8 @@
-# Stage 1: Build shared, client, and server workspaces
+# Stage 1: Build shared, client, and server workspaces (including native better-sqlite3)
 FROM node:22-alpine AS builder
 WORKDIR /app
+
+RUN apk add --no-cache python3 make g++
 
 COPY package.json package-lock.json ./
 COPY shared/package.json shared/package.json
@@ -13,23 +15,24 @@ COPY shared shared
 COPY client client
 COPY server server
 
-RUN npm run build
+RUN npm run build && npm prune --omit=dev
 
-# Stage 2: Minimal production runtime
+# Stage 2: Minimal production runtime (zero build tools)
 FROM node:22-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
 ENV PORT=3001
-ENV DATA_FILE=/data/accounts.json
+ENV DATA_FILE=/data/crown-duel.db
+ENV BILLING_ENABLED=false
+ENV UV_THREADPOOL_SIZE=4
 
-COPY package.json package-lock.json ./
-COPY shared/package.json shared/package.json
-COPY client/package.json client/package.json
-COPY server/package.json server/package.json
+RUN mkdir -p /data && chown -R node:node /data
 
-RUN npm ci --omit=dev && mkdir -p /data && chown -R node:node /data
-
+COPY --from=builder /app/package.json ./
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/shared/package.json shared/package.json
+COPY --from=builder /app/server/package.json server/package.json
 COPY --from=builder /app/shared/dist shared/dist
 COPY --from=builder /app/client/dist client/dist
 COPY --from=builder /app/server/dist server/dist

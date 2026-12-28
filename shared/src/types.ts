@@ -72,6 +72,7 @@ export interface UserPreferences {
   pennantFrame?: PennantFrameId;
   cursorStyle?: CursorStyleId;
   soundEnabled: boolean;
+  volume?: number;
   reducedFx: boolean;
   autoFlipSolo: boolean;
 }
@@ -105,8 +106,16 @@ export interface MatchOptions {
   seconds: 0 | 60 | 180 | 300;
   series: boolean;
   escalating?: boolean;
+  rated?: boolean;
   difficulty: 'Easy' | 'Medium' | 'Hard';
 }
+
+export type UserKind = 'guest' | 'registered';
+export type UserPlan = 'free' | 'pro';
+export type RatingPool = 'pvp' | 'bullet' | 'blitz' | 'series' | 'bot';
+
+export const MIN_RATING = 400;
+export const DEFAULT_RATING = 400;
 
 export type ConnectionQuality = 'good' | 'fair' | 'poor' | 'offline';
 
@@ -129,7 +138,10 @@ export interface RoomState {
   names: string[];
   champions: number[];
   playerIds?: string[];
+  playerKinds?: UserKind[];
   ratings?: number[];
+  ratingDeltas?: [number, number] | null;
+  rated?: boolean;
   matchId: number;
   options: MatchOptions;
   moves: RoomMove[];
@@ -145,11 +157,36 @@ export interface RoomState {
   serverTime?: number;
 }
 
+export interface PoolRatingSummary {
+  elo: number;
+  peakElo: number;
+  gamesPlayed: number;
+  wins: number;
+  losses: number;
+  draws: number;
+}
+
 export interface AccountProfile {
   id: string;
+  kind: UserKind;
+  username: string | null;
+  email?: string | null;
   nickname: string;
   champion: number;
+  plan: UserPlan;
+  planExpiresAt?: number | null;
   rating: number;
+  peakRating: number;
+  gamesPlayed: number;
+  provisional: boolean;
+  tier: string;
+  botRating: number;
+  poolRatings?: {
+    bullet?: PoolRatingSummary;
+    blitz?: PoolRatingSummary;
+    series?: PoolRatingSummary;
+    bot?: PoolRatingSummary;
+  };
   level: number;
   xp: number;
   coins: number;
@@ -160,12 +197,26 @@ export interface AccountProfile {
   winStreak: number;
   bestStreak: number;
   ownedIds: string[];
+  createdAt?: number;
   updatedAt: number;
+}
+
+export interface AuthCapabilities {
+  billingEnabled: boolean;
+  isGuest: boolean;
+}
+
+export interface AuthSessionResponse {
+  authenticated: boolean;
+  account: AccountProfile | null;
+  capabilities: AuthCapabilities;
 }
 
 export interface LeaderboardEntry {
   rank: number;
   id: string;
+  kind?: UserKind;
+  username?: string | null;
   nickname: string;
   champion: number;
   rating: number;
@@ -174,12 +225,33 @@ export interface LeaderboardEntry {
   wins: number;
   losses: number;
   draws: number;
+  gamesPlayed?: number;
+  provisional?: boolean;
   winStreak: number;
   isSeed?: boolean;
 }
 
+export interface MatchSummary {
+  id: string;
+  pool: string;
+  rated: boolean;
+  whiteId: string | null;
+  blackId: string | null;
+  whiteName: string;
+  blackName: string;
+  winner: 'w' | 'b' | 'draw';
+  reason: string;
+  plyCount: number;
+  whiteEloBefore: number | null;
+  whiteEloAfter: number | null;
+  blackEloBefore: number | null;
+  blackEloAfter: number | null;
+  finishedAt: number;
+}
+
 export interface QueueStatus {
   queued: boolean;
+  rated?: boolean;
   seconds: 0 | 60 | 180 | 300;
   series: boolean;
   escalating?: boolean;

@@ -10,7 +10,9 @@ primary_region = "sin"
 [env]
   NODE_ENV = "production"
   PORT = "3001"
-  DATA_FILE = "/data/accounts.json"
+  DATA_FILE = "/data/crown-duel.db"
+  BILLING_ENABLED = "false"
+  UV_THREADPOOL_SIZE = "4"
 
 [mounts]
   source = "crown_duel_data"

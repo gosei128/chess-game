@@ -10,8 +10,14 @@ import zlib from 'node:zlib';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = Number(process.env.PORT ?? 3001);
-const DATA_FILE = process.env.DATA_FILE ?? path.resolve(__dirname, '../data/accounts.json');
+const DATA_FILE = process.env.DATA_FILE ?? path.resolve(__dirname, '../data/crown-duel.db');
 const store = new AccountStore(DATA_FILE);
+
+// Periodic cleanup of expired sessions and stale 0-game guests (every 6 hours)
+const guestPruneTimer = setInterval(() => {
+  store.pruneInactiveGuests();
+}, 6 * 60 * 60 * 1000);
+guestPruneTimer.unref();
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '16kb' }));
@@ -19,6 +25,7 @@ app.use(express.json({ limit: '16kb' }));
 const MIME_MAP: Record<string, string> = {
   '.js': 'application/javascript; charset=utf-8',
   '.mjs': 'application/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
@@ -152,9 +159,10 @@ async function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`[arcade-chess] received ${signal}, draining rooms...`);
+  clearInterval(guestPruneTimer);
   try {
-    store.flushSync();
     await roomsHandle?.close();
+    store.close();
   } finally {
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 5000).unref();

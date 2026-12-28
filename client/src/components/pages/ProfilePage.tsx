@@ -1,0 +1,625 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Bot,
+  Check,
+  Crown,
+  Flame,
+  LogIn,
+  LogOut,
+  Palette,
+  Pencil,
+  Puzzle,
+  RefreshCw,
+  Settings,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+  Swords,
+  Timer,
+  Trophy,
+  Zap,
+} from 'lucide-react';
+import { DEFAULT_RATING } from '@arcade-chess/shared';
+import type {
+  AccountProfile,
+  MatchSummary,
+  PoolRatingSummary,
+  UserPreferences,
+} from '@arcade-chess/shared';
+import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
+import { PIECE_SETS } from '../../lib/preferences';
+import { SHOP_CATALOG, type ProgressionState } from '../../lib/progression';
+import { fetchMatchHistory, logoutAccount } from '../../lib/accountClient';
+import {
+  BlueGemIcon,
+  GoldCoinIcon,
+  GoldRankCrest,
+  WinStreakFlameIcon,
+} from '../hud/ArcadeIcons';
+import { LevelBar, type Section } from '../hud/TopNavBar';
+import type { AuthModalMode } from '../hud/AuthModal';
+
+interface ProfilePageProps {
+  profile: ArcadeProfile;
+  account: AccountProfile | null;
+  preferences: UserPreferences;
+  progression: ProgressionState;
+  inRoom?: boolean;
+  onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
+  onOpenAuth: (mode: AuthModalMode) => void;
+  onLogout: () => void;
+  onPlay: (queue: 'normal' | 'rated') => void;
+  onOpenSection: (section: Section) => void;
+  onOpenSettings: () => void;
+}
+
+type HistoryFilter = 'all' | 'rated' | 'normal';
+
+function formatRelativeTime(ts: number): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function formatMemberSince(ts?: number): string {
+  if (!ts) return 'Public Launch Season';
+  return `Joined ${new Date(ts).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}`;
+}
+
+export function ProfilePage({
+  profile,
+  account,
+  preferences,
+  progression,
+  inRoom = false,
+  onUpdatePreferences,
+  onOpenAuth,
+  onLogout,
+  onPlay,
+  onOpenSection,
+  onOpenSettings,
+}: ProfilePageProps) {
+  const [matches, setMatches] = useState<MatchSummary[]>([]);
+  const [loadingMatches, setLoadingMatches] = useState(false);
+  const [filter, setFilter] = useState<HistoryFilter>('all');
+  const [editing, setEditing] = useState(false);
+  const [draftName, setDraftName] = useState(preferences.nickname);
+  const [signingOut, setSigningOut] = useState(false);
+
+  const isRegistered = account?.kind === 'registered';
+  const isGuest = !isRegistered;
+  const champion = preferences.champion ?? account?.champion ?? 4;
+  const displayName = account?.nickname || preferences.nickname.trim() || 'Sam';
+  const pvpRating = account?.rating ?? DEFAULT_RATING;
+  const peakRating = account?.peakRating ?? pvpRating;
+  const gamesPlayed = account?.gamesPlayed ?? 0;
+  const wins = account?.wins ?? 0;
+  const losses = account?.losses ?? 0;
+  const draws = account?.draws ?? 0;
+  const totalDecided = wins + losses + draws;
+  const winRate = totalDecided > 0 ? Math.round((wins / totalDecided) * 100) : null;
+  const provisional = account ? account.provisional : true;
+  const tier = account?.tier ?? profile.rankShort;
+  const championFrame = preferences.pennantFrame === 'champion';
+
+  const loadHistory = useCallback(async () => {
+    if (!account) {
+      setMatches([]);
+      return;
+    }
+    setLoadingMatches(true);
+    const rows = await fetchMatchHistory();
+    setMatches(rows);
+    setLoadingMatches(false);
+  }, [account]);
+
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory, account?.updatedAt]);
+
+  useEffect(() => {
+    setDraftName(preferences.nickname);
+  }, [preferences.nickname]);
+
+  function handleSaveIdentity(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = draftName.trim().slice(0, 18);
+    if (cleaned) onUpdatePreferences({ nickname: cleaned });
+    setEditing(false);
+  }
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    await logoutAccount();
+    setSigningOut(false);
+    onLogout();
+  }
+
+  const filteredMatches = matches.filter((m) => {
+    if (filter === 'rated') return m.rated;
+    if (filter === 'normal') return !m.rated;
+    return true;
+  });
+
+  const boardItem =
+    SHOP_CATALOG.find(
+      (i) => i.category === 'boards' && i.value === (preferences.boardTheme ?? 'emerald'),
+    ) ?? SHOP_CATALOG[0];
+  const trailItem =
+    SHOP_CATALOG.find(
+      (i) => i.category === 'trails' && i.value === (preferences.trailFx ?? 'cloud'),
+    ) ?? SHOP_CATALOG[4];
+  const frameItem =
+    SHOP_CATALOG.find(
+      (i) => i.category === 'frames' && i.value === (preferences.pennantFrame ?? 'classic'),
+    ) ?? SHOP_CATALOG[7];
+  const pieceSet = PIECE_SETS.find((s) => s.id === preferences.pieceSet) ?? PIECE_SETS[0];
+
+  const poolCards: ReadonlyArray<{
+    id: string;
+    label: string;
+    subtitle: string;
+    Icon: typeof Zap;
+    data?: PoolRatingSummary;
+    fallbackElo?: number;
+  }> = [
+    {
+      id: 'blitz',
+      label: 'Blitz',
+      subtitle: '3m & 5m Ranked',
+      Icon: Flame,
+      data: account?.poolRatings?.blitz,
+    },
+    {
+      id: 'bullet',
+      label: 'Bullet',
+      subtitle: '1m Sudden Death',
+      Icon: Zap,
+      data: account?.poolRatings?.bullet,
+    },
+    {
+      id: 'series',
+      label: 'Best of 3',
+      subtitle: 'Crown Duel Sets',
+      Icon: Crown,
+      data: account?.poolRatings?.series,
+    },
+    {
+      id: 'bot',
+      label: 'Vs. Bot',
+      subtitle: 'Practice Rating',
+      Icon: Bot,
+      data: account?.poolRatings?.bot,
+      fallbackElo: account?.botRating ?? DEFAULT_RATING,
+    },
+  ];
+
+  return (
+    <main className="subpage" aria-label="Player Profile">
+      <div className="subpage-shell profile-shell">
+        {/* Hero Identity Card */}
+        <section className="dash-card profile-hero-card" aria-label="Duelist summary">
+          <div className="profile-hero-top">
+            <div className="profile-identity-cluster">
+              <div
+                className={'profile-pennant-frame' + (championFrame ? ' champion' : '')}
+                aria-hidden="true"
+              >
+                <img src={`/assets/emote-${champion}.png`} alt="" />
+                {championFrame && (
+                  <span className="profile-pennant-crown">
+                    <Crown />
+                  </span>
+                )}
+              </div>
+
+              <div className="profile-name-block">
+                <div className="profile-title-row">
+                  <h1>{displayName}</h1>
+                  {isRegistered && account?.username ? (
+                    <span className="profile-handle">@{account.username}</span>
+                  ) : (
+                    <span className="profile-guest-chip">GUEST</span>
+                  )}
+                </div>
+
+                <div className="profile-badges-row">
+                  <span className="rank-pill">
+                    <GoldRankCrest />
+                    {tier}
+                  </span>
+                  <span className="profile-plan-badge">
+                    <ShieldCheck />
+                    {isRegistered
+                      ? account?.plan === 'pro'
+                        ? 'Crown Pro'
+                        : 'Free Public Access'
+                      : 'Unsaved Guest Session'}
+                  </span>
+                  <span className="profile-joined">{formatMemberSince(account?.createdAt)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="profile-hero-actions">
+              {isGuest ? (
+                <>
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => onOpenAuth('register')}
+                  >
+                    <ShieldCheck />
+                    {account ? 'Save Progress' : 'Create Free Account'}
+                  </button>
+                  <button type="button" className="soft" onClick={() => onOpenAuth('login')}>
+                    <LogIn />
+                    Sign In
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="primary" onClick={() => onPlay('rated')}>
+                    <Swords />
+                    Play Rated
+                  </button>
+                  <button
+                    type="button"
+                    className="soft"
+                    disabled={inRoom}
+                    onClick={() => setEditing((v) => !v)}
+                    title={inRoom ? 'Identity locked during an active room' : 'Edit name and pennant'}
+                  >
+                    <Pencil />
+                    {editing ? 'Close Edit' : 'Edit'}
+                  </button>
+                  <button
+                    type="button"
+                    className="danger"
+                    disabled={signingOut}
+                    onClick={() => void handleSignOut()}
+                  >
+                    <LogOut />
+                    Sign Out
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Inline Guest Upgrade Nudge */}
+          {isGuest && (
+            <div className="profile-guest-strip">
+              <Sparkles />
+              <span>
+                Playing as Guest — create a free account anytime to lock in your{' '}
+                <b>
+                  {pvpRating}
+                  {provisional ? '?' : ''} Elo
+                </b>
+                , <b>{profile.coins.toLocaleString()} coins</b>, unlocked cosmetics, and claim your
+                spot on the Global Leaderboard.
+              </span>
+            </div>
+          )}
+
+          {/* Optional Inline Identity Editor */}
+          {editing && !inRoom && (
+            <form className="profile-editor" onSubmit={handleSaveIdentity}>
+              <label className="auth-field">
+                <span>Display Name</span>
+                <div className="profile-editor-row">
+                  <input
+                    type="text"
+                    value={draftName}
+                    onChange={(e) => setDraftName(e.target.value)}
+                    maxLength={18}
+                    placeholder="Your duelist name"
+                  />
+                  <button type="submit" className="primary">
+                    <Check />
+                    Save
+                  </button>
+                </div>
+              </label>
+              <div className="profile-champ-picker">
+                <span>Choose Champion Pennant</span>
+                <div className="profile-champ-grid">
+                  {ARCADE_EMOTES.map((e) => (
+                    <button
+                      key={e.id}
+                      type="button"
+                      className={'profile-champ-btn' + (champion === e.hotkey ? ' active' : '')}
+                      aria-label={'Select ' + e.label}
+                      aria-pressed={champion === e.hotkey}
+                      onClick={() => onUpdatePreferences({ champion: e.hotkey })}
+                    >
+                      <img src={e.image} alt="" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </form>
+          )}
+
+          {/* Level & Balances Strip */}
+          <div className="profile-progress-strip">
+            <div className="profile-level-wrap">
+              <LevelBar profile={profile} />
+            </div>
+            <div className="dash-balances">
+              <span className="hud-pill streak" title="Current win streak">
+                <WinStreakFlameIcon />
+                {profile.winStreak} streak
+              </span>
+              <span className="hud-pill coins" title="Coins">
+                <GoldCoinIcon />
+                {profile.coins.toLocaleString()}
+              </span>
+              <span className="hud-pill gems" title="Gems">
+                <BlueGemIcon />
+                {profile.gems.toLocaleString()}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* Elo & Mode Rating Breakdown */}
+        <section className="profile-ratings-section" aria-label="Ratings and statistics">
+          <div className="dash-card profile-elo-hero">
+            <div className="dash-card-head">
+              <h2>
+                <Trophy /> Overall PvP Elo
+              </h2>
+              <small>{provisional ? 'Provisional (K=40)' : 'Established'}</small>
+            </div>
+            <div className="profile-elo-big">
+              <strong>
+                {pvpRating}
+                {provisional && <span className="provisional-mark" title="Provisional rating (<15 rated games)">?</span>}
+              </strong>
+              <span className="profile-elo-peak">Peak {peakRating}</span>
+            </div>
+
+            {provisional && (
+              <div className="profile-calibration">
+                <div className="profile-cal-head">
+                  <span>Rating calibration</span>
+                  <span>{Math.min(15, gamesPlayed)} / 15 rated games</span>
+                </div>
+                <progress value={Math.min(15, gamesPlayed)} max={15} aria-label="Calibration progress" />
+              </div>
+            )}
+
+            <div className="profile-kpi-row">
+              <div>
+                <span>Record</span>
+                <strong>
+                  {wins}W-{losses}L{draws > 0 ? `-${draws}D` : ''}
+                </strong>
+              </div>
+              <div>
+                <span>Win Rate</span>
+                <strong>{winRate !== null ? `${winRate}%` : '—'}</strong>
+              </div>
+              <div>
+                <span>Best Streak</span>
+                <strong>{account?.bestStreak ?? profile.winStreak}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="profile-pools-grid">
+            {poolCards.map(({ id, label, subtitle, Icon, data, fallbackElo }) => {
+              const elo = data?.elo ?? fallbackElo ?? null;
+              const games = data?.gamesPlayed ?? 0;
+              return (
+                <article key={id} className="dash-card profile-pool-card">
+                  <div className="profile-pool-head">
+                    <span className="profile-pool-icon">
+                      <Icon />
+                    </span>
+                    <div>
+                      <h3>{label}</h3>
+                      <small>{subtitle}</small>
+                    </div>
+                  </div>
+                  <div className="profile-pool-elo">
+                    <strong>{elo !== null && (games > 0 || id === 'bot') ? elo : '—'}</strong>
+                    <span>
+                      {games > 0
+                        ? `${data!.wins}W-${data!.losses}L${data!.draws ? `-${data!.draws}D` : ''}`
+                        : 'Unplayed'}
+                    </span>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Lower 2-Column Area: Match History + Equipped Loadout */}
+        <section className="profile-lower-grid">
+          {/* Match History */}
+          <div className="dash-card profile-history-card">
+            <div className="dash-card-head">
+              <h2>
+                <Timer /> Match History
+              </h2>
+              <div className="profile-history-controls">
+                <div className="profile-filter-tabs" role="tablist" aria-label="Filter matches">
+                  {(['all', 'rated', 'normal'] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      role="tab"
+                      aria-selected={filter === tab}
+                      className={filter === tab ? 'active' : ''}
+                      onClick={() => setFilter(tab)}
+                    >
+                      {tab[0].toUpperCase() + tab.slice(1)}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="soft profile-refresh-btn"
+                  disabled={loadingMatches}
+                  onClick={() => void loadHistory()}
+                  title="Refresh match history"
+                  aria-label="Refresh match history"
+                >
+                  <RefreshCw className={loadingMatches ? 'queue-spin' : undefined} />
+                </button>
+              </div>
+            </div>
+
+            {loadingMatches ? (
+              <p className="profile-empty-note">Loading your recent games…</p>
+            ) : filteredMatches.length === 0 ? (
+              <div className="profile-empty-state">
+                <p>
+                  {matches.length === 0
+                    ? 'Play a Normal or Rated match to start your match history.'
+                    : `No ${filter} matches yet.`}
+                </p>
+                <button type="button" className="primary" onClick={() => onPlay(filter === 'normal' ? 'normal' : 'rated')}>
+                  <Swords />
+                  Find {filter === 'normal' ? 'Normal' : 'Rated'} Match
+                </button>
+              </div>
+            ) : (
+              <div className="profile-match-rows">
+                {filteredMatches.map((m) => {
+                  const isWhite = account && m.whiteId === account.id;
+                  const opp = isWhite ? m.blackName : m.whiteName;
+                  const won = (isWhite && m.winner === 'w') || (!isWhite && m.winner === 'b');
+                  const draw = m.winner === 'draw';
+                  const before = isWhite ? m.whiteEloBefore : m.blackEloBefore;
+                  const after = isWhite ? m.whiteEloAfter : m.blackEloAfter;
+                  const delta =
+                    m.rated && before !== null && after !== null ? after - before : null;
+                  const moveCount = Math.ceil(m.plyCount / 2);
+
+                  return (
+                    <div key={m.id} className="profile-match-item">
+                      <span className={'auth-res ' + (draw ? 'draw' : won ? 'win' : 'loss')}>
+                        {draw ? 'D' : won ? 'W' : 'L'}
+                      </span>
+                      <div className="profile-match-main">
+                        <strong>vs {opp}</strong>
+                        <small>
+                          {m.pool.toUpperCase()} · {m.reason} · {moveCount}{' '}
+                          {moveCount === 1 ? 'move' : 'moves'}
+                        </small>
+                      </div>
+                      <div className="profile-match-right">
+                        {delta !== null ? (
+                          <b className={'elo-delta ' + (delta >= 0 ? 'up' : 'down')}>
+                            {delta > 0 ? `+${delta}` : delta} Elo
+                          </b>
+                        ) : (
+                          <span className="profile-casual-tag">Normal</span>
+                        )}
+                        <small>{formatRelativeTime(m.finishedAt)}</small>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Loadout & Collection */}
+          <div className="dash-card profile-loadout-card">
+            <div className="dash-card-head">
+              <h2>
+                <Palette /> Equipped Loadout
+              </h2>
+              <small>
+                {progression.ownedIds.length} / {SHOP_CATALOG.length} unlocked
+              </small>
+            </div>
+
+            <div className="profile-loadout-list">
+              <div className="profile-loadout-row">
+                <div className="profile-swatch">
+                  {boardItem.swatch.map((c, idx) => (
+                    <i key={idx} style={{ background: c }} />
+                  ))}
+                </div>
+                <div>
+                  <span>Board Theme</span>
+                  <strong>{boardItem.name}</strong>
+                </div>
+              </div>
+
+              <div className="profile-loadout-row">
+                <div className="profile-swatch">
+                  {trailItem.swatch.map((c, idx) => (
+                    <i key={idx} style={{ background: c }} />
+                  ))}
+                </div>
+                <div>
+                  <span>Dash Trail FX</span>
+                  <strong>{trailItem.name}</strong>
+                </div>
+              </div>
+
+              <div className="profile-loadout-row">
+                <div className="profile-swatch">
+                  {frameItem.swatch.map((c, idx) => (
+                    <i key={idx} style={{ background: c }} />
+                  ))}
+                </div>
+                <div>
+                  <span>Pennant Frame</span>
+                  <strong>{frameItem.name}</strong>
+                </div>
+              </div>
+
+              <div className="profile-loadout-row">
+                <div className="profile-icon-pill">
+                  <Sparkles />
+                </div>
+                <div>
+                  <span>Piece Set</span>
+                  <strong>{pieceSet.label}</strong>
+                </div>
+              </div>
+
+              <div className="profile-loadout-row">
+                <div className="profile-icon-pill">
+                  <Puzzle />
+                </div>
+                <div>
+                  <span>Tactics &amp; Puzzles</span>
+                  <strong>
+                    {progression.solvedPuzzles.length} solved · {progression.puzzleStreak} streak
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="pair profile-loadout-actions">
+              <button type="button" className="soft" onClick={() => onOpenSection('Shop')}>
+                <ShoppingBag />
+                Arcade Shop
+              </button>
+              <button type="button" className="soft" onClick={onOpenSettings}>
+                <Settings />
+                Settings
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}

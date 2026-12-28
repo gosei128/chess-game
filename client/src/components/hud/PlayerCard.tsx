@@ -16,6 +16,7 @@ interface Props {
   captured: PieceType[];
   advantage: number;
   pieceSet: string;
+  rating?: number;
   wins?: number;
   championFrame?: boolean;
   reaction?: EmoteDef;
@@ -37,6 +38,7 @@ export function PlayerCard({
   captured,
   advantage,
   pieceSet,
+  rating,
   wins,
   championFrame = false,
   reaction,
@@ -60,7 +62,10 @@ export function PlayerCard({
         <img className="champion" src={'/assets/emote-' + champion + '.png'} alt="" />
       </div>
       <div className="identity">
-        <h2 title={name}>{name}</h2>
+        <div className="identity-head">
+          <h2 title={name}>{name}</h2>
+          {rating !== undefined && <span className="elo-badge">{rating}</span>}
+        </div>
         <div className="turn">
           <span className={'disc ' + color} />
           {check ? 'Check!' : !active ? side : shared || rival ? side + ' to move' : 'Your move'}

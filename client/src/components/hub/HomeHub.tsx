@@ -6,8 +6,12 @@ import {
   Copy,
   Globe,
   Link,
+  LogIn,
+  Palette,
+  ShieldCheck,
   Sparkles,
   Swords,
+  Trophy,
   Users,
   Volume2,
   VolumeX,
@@ -26,19 +30,24 @@ import type { ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
 import { BOT_PROFILES } from '../../lib/botEngine';
 import { BlueGemIcon, GoldCoinIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
-import type { ProgressionState } from '../../lib/progression';
+import { SHOP_CATALOG, type ProgressionState } from '../../lib/progression';
+import type { BoardThemeId } from '@arcade-chess/shared';
 import type { PreferencesProps, Section } from '../hud/TopNavBar';
+import type { AuthModalMode } from '../hud/AuthModal';
+import { Dialog } from '../hud/NavOverlays';
 
 export const defaults: MatchOptions = {
   mode: 'bot',
   series: true,
   escalating: false,
+  rated: false,
   seconds: 300,
   difficulty: 'Medium',
 };
 
 interface Props extends PreferencesProps {
   initialCode: string;
+  initialQueue?: 'normal' | 'rated';
   friend: FriendRoom;
   onLaunch: (options: MatchOptions) => void;
   profile: ArcadeProfile;
@@ -46,6 +55,7 @@ interface Props extends PreferencesProps {
   progression: ProgressionState;
   onOpenSettings: () => void;
   onOpenSection: (section: Section) => void;
+  onOpenAuth: (mode: AuthModalMode) => void;
 }
 
 const PREVIEW_PIECES: Record<string, [PieceColor, PieceType]> = {
@@ -97,6 +107,7 @@ const DIFFICULTIES: ReadonlyArray<{ value: MatchOptions['difficulty']; label: st
 
 export function HomeHub({
   initialCode,
+  initialQueue,
   friend,
   onLaunch,
   profile,
@@ -104,13 +115,16 @@ export function HomeHub({
   progression,
   onOpenSettings,
   onOpenSection,
+  onOpenAuth,
   preferences,
   onUpdatePreferences,
 }: Props) {
   const [options, setOptions] = useState<MatchOptions>(() =>
-    initialCode ? { ...defaults, mode: 'friend' } : defaults,
+    initialCode || initialQueue
+      ? { ...defaults, mode: 'friend', rated: initialQueue === 'rated' }
+      : defaults,
   );
-  const [quickMatchTab, setQuickMatchTab] = useState(false);
+  const [quickMatchTab, setQuickMatchTab] = useState(Boolean(initialQueue));
   const [queueElapsed, setQueueElapsed] = useState(0);
   const [code, setCode] = useState(initialCode);
   const [copied, setCopied] = useState('');
@@ -118,6 +132,8 @@ export function HomeHub({
 
   const room = friend.room;
   const queued = Boolean(friend.queueStatus?.queued);
+  const rated = room?.rated ?? friend.queueStatus?.rated ?? options.rated;
+  const matchType = rated ? 'Rated' : 'Normal';
   const name = preferences.nickname.trim() || 'Sam';
   const currentSet = PIECE_SETS.find((s) => s.id === preferences.pieceSet) ?? PIECE_SETS[0];
 
@@ -159,6 +175,25 @@ export function HomeHub({
     onUpdatePreferences({ pieceSet: next.id });
   }
 
+  const ownedBoardThemes = SHOP_CATALOG.filter(
+    (item) => item.category === 'boards' && progression.ownedIds.includes(item.id),
+  );
+  const currentBoardTheme =
+    ownedBoardThemes.find((t) => t.value === (preferences.boardTheme ?? 'emerald')) ??
+    ownedBoardThemes[0];
+
+  function cycleBoardTheme() {
+    if (ownedBoardThemes.length < 2) {
+      onOpenSection('Shop');
+      return;
+    }
+    const idx = ownedBoardThemes.findIndex(
+      (t) => t.value === (preferences.boardTheme ?? 'emerald'),
+    );
+    const next = ownedBoardThemes[(idx + 1) % ownedBoardThemes.length];
+    onUpdatePreferences({ boardTheme: next.value as BoardThemeId });
+  }
+
   async function copy(value: string, label: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -181,7 +216,7 @@ export function HomeHub({
   function handleJoinSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (code.length !== 6 || friend.connecting) return;
-    friend.enter(name, { ...options, mode: 'friend' }, code);
+    void friend.enter(name, { ...options, mode: 'friend', rated: false }, code);
   }
 
   const timeSummary =
@@ -197,11 +232,11 @@ export function HomeHub({
       : 'Best of 3';
   const botProfile = BOT_PROFILES[options.difficulty];
   const setupSummary = quickMatchTab
-    ? `${timeSummary} · ${formatSummary} · Ranked Quick Match`
+    ? `${timeSummary} · ${formatSummary} · ${matchType} match`
     : options.mode === 'bot'
       ? `${timeSummary} · ${formatSummary} · ${botProfile.name} (${options.difficulty})`
       : options.mode === 'friend'
-        ? `${timeSummary} · ${formatSummary} · Online Room`
+        ? `${timeSummary} · ${formatSummary} · ${matchType} room`
         : `${timeSummary} · ${formatSummary} · Local 2P`;
 
   return (
@@ -212,11 +247,42 @@ export function HomeHub({
           <div className="dash-heading">
             <h1>Play Hub</h1>
             <p>
-              Welcome back, <b>{name}</b> · {profile.rankTitle}
-              {account ? ` · ${account.rating} Elo` : ''}
+              Welcome back, <b>{name}</b> · {account ? account.tier : profile.rankTitle}
+              {account ? ` · ${account.rating}${account.provisional ? '?' : ''} Elo` : ''}
+              {account?.kind === 'guest' ? ' (Guest)' : ''}
             </p>
           </div>
           <div className="dash-balances" aria-label="Player balances">
+            <button
+              type="button"
+              className={'hud-pill account-pill' + (account?.kind === 'registered' ? ' signed' : '')}
+              onClick={() => {
+                if (account?.kind === 'registered') {
+                  onOpenSection('Profile');
+                } else {
+                  onOpenAuth(account?.kind === 'guest' ? 'register' : 'login');
+                }
+              }}
+              title={
+                account?.kind === 'registered'
+                  ? `Signed in as @${account.username} · Open Profile & Match History`
+                  : 'Sign in or save your Guest Elo & cosmetics'
+              }
+            >
+              {account?.kind === 'registered' ? (
+                <>
+                  <ShieldCheck />
+                  <span>
+                    @{account.username} · {account.rating}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <LogIn />
+                  <span>{account?.kind === 'guest' ? 'Save Elo' : 'Sign In'}</span>
+                </>
+              )}
+            </button>
             <button
               type="button"
               className="hud-pill streak"
@@ -275,6 +341,19 @@ export function HomeHub({
                 >
                   <Sparkles />
                   {currentSet.label.split(' ')[0]}
+                </button>
+                <button
+                  type="button"
+                  className="dash-chip"
+                  onClick={cycleBoardTheme}
+                  title={
+                    ownedBoardThemes.length > 1
+                      ? 'Cycle unlocked board themes'
+                      : 'Unlock more board themes in Shop'
+                  }
+                >
+                  <Palette />
+                  {currentBoardTheme?.name.split(' ')[0] ?? 'Theme'}
                 </button>
               </div>
             </div>
@@ -345,6 +424,7 @@ export function HomeHub({
                     aria-selected={selected}
                     aria-pressed={selected}
                     className="dash-chip mode-tab"
+                    disabled={friend.connecting}
                     onClick={() => selectMode(mode)}
                   >
                     <Icon />
@@ -356,7 +436,7 @@ export function HomeHub({
 
             {queued ? (
               <div className="dash-well dash-room-wait">
-                <p className="dash-well-lbl">Public Ranked Queue</p>
+                <p className="dash-well-lbl">{matchType} match · {rated ? 'Ranked PvP' : 'No Elo change'}</p>
                 <div className="queue-radar" role="status">
                   <Globe className="queue-spin" />
                   <strong>Finding opponent… {queueElapsed}s</strong>
@@ -375,7 +455,7 @@ export function HomeHub({
               </div>
             ) : room ? (
               <div className="dash-well dash-room-wait">
-                <p className="dash-well-lbl">Share room code</p>
+                <p className="dash-well-lbl">{matchType} room · Share room code</p>
                 <button
                   type="button"
                   className="room-code"
@@ -412,7 +492,36 @@ export function HomeHub({
               </div>
             ) : (
               <>
-                <div className="dash-well">
+                <div className="dash-well" inert={friend.connecting}>
+                  {options.mode === 'friend' && (
+                    <div className="dash-control-group" role="group" aria-label="Match type">
+                      <div className="dash-rating-label">
+                        <span className="dash-well-lbl">Match type</span>
+                        <span aria-live="polite">
+                          {rated ? (options.series ? 'Elo per game' : 'Affects your rank') : 'No Elo change'}
+                        </span>
+                      </div>
+                      <div className="dash-chips two">
+                        <button
+                          type="button"
+                          className="dash-chip"
+                          aria-pressed={!options.rated}
+                          onClick={() => setOptions({ ...options, rated: false })}
+                        >
+                          <ShieldCheck /> Normal
+                        </button>
+                        <button
+                          type="button"
+                          className="dash-chip"
+                          aria-pressed={Boolean(options.rated)}
+                          onClick={() => setOptions({ ...options, rated: true })}
+                          title={quickMatchTab ? 'Counts toward your PvP rank' : 'At least 4 half-moves, up to 3 rated games per friend in 24 hours'}
+                        >
+                          <Trophy /> Rated
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {options.mode === 'bot' && (
                     <div className="dash-control-group">
                       <span className="dash-well-lbl">Bot Rival · {botProfile.name}</span>
@@ -514,12 +623,12 @@ export function HomeHub({
                   {quickMatchTab ? (
                     <>
                       <Globe />
-                      {friend.connecting ? 'Joining queue…' : 'Find Opponent'}
+                      {friend.connecting ? 'Joining queue…' : `Find ${matchType} Match`}
                     </>
                   ) : options.mode === 'friend' ? (
                     <>
                       <Users />
-                      {friend.connecting ? 'Creating room…' : 'Create Friend Room'}
+                      {friend.connecting ? 'Creating room…' : `Create ${matchType} Room`}
                     </>
                   ) : (
                     <>
@@ -603,7 +712,7 @@ export function HomeHub({
               <button
                 type="submit"
                 className="soft dash-join-btn"
-                disabled={code.length !== 6 || friend.connecting}
+                disabled={code.length !== 6 || friend.connecting || queued || !!room}
               >
                 {friend.connecting ? 'Joining…' : 'Join'}
               </button>
@@ -614,6 +723,17 @@ export function HomeHub({
           </form>
         </section>
       </div>
+      {friend.ratedInvite && (
+        <Dialog title="Join a rated room?" onClose={friend.leave}>
+          <p>Each game in room {friend.ratedInvite} can change your PvP Elo and rank.</p>
+          <button className="primary" onClick={() =>
+            friend.enter(name, { ...options, mode: 'friend', rated: true }, friend.ratedInvite)
+          }>
+            <Trophy /> Join Rated
+          </button>
+          <button className="soft" onClick={friend.leave}>Cancel</button>
+        </Dialog>
+      )}
     </main>
   );
 }

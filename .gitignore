@@ -12,3 +12,6 @@ Thumbs.db
 npm-debug.log*
 coverage/
 .agents
+*.db
+*.db-wal
+*.db-shm

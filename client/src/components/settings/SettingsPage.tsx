@@ -14,6 +14,7 @@ import { getBoardSquares, getPieceAssetPath, isLightSquare } from '@arcade-chess
 import { VoltBurst } from '../board/VoltBurst';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import { CURSOR_STYLES, PIECE_SETS } from '../../lib/preferences';
+import { soundEngine } from '../../lib/sfx';
 import {
   BlueGemIcon,
   GoldCoinIcon,
@@ -259,6 +260,24 @@ export function SettingsPage({
                   </button>
                 ))}
               </div>
+              <label className="volume-row">
+                <span className="volume-head">
+                  <b>Master volume</b>
+                  <small>{Math.round((p.volume ?? 0.75) * 100)}%</small>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  disabled={!p.soundEnabled}
+                  value={Math.round((p.volume ?? 0.75) * 100)}
+                  onChange={(e) => update({ volume: Number(e.target.value) / 100 })}
+                  onPointerUp={() => {
+                    if (p.soundEnabled) soundEngine.playUiClick(true);
+                  }}
+                />
+              </label>
               <button className="soft volt-preview-button" type="button" onClick={() => setPreview(true)}>
                 <Zap /> Preview Volt
               </button>

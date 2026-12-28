@@ -88,6 +88,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   pennantFrame: 'classic',
   cursorStyle: 'arcade-glove',
   soundEnabled: true,
+  volume: 0.75,
   reducedFx: false,
   autoFlipSolo: false,
 };
@@ -127,6 +128,10 @@ export function loadPreferences(): UserPreferences {
         typeof parsed.soundEnabled === 'boolean'
           ? parsed.soundEnabled
           : DEFAULT_PREFERENCES.soundEnabled,
+      volume:
+        typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
+          ? Math.max(0, Math.min(1, parsed.volume))
+          : 0.75,
       reducedFx:
         typeof parsed.reducedFx === 'boolean' ? parsed.reducedFx : DEFAULT_PREFERENCES.reducedFx,
       autoFlipSolo:

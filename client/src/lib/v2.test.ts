@@ -13,7 +13,7 @@ import {
 
 describe('Tactical Puzzles integrity', () => {
   it('every puzzle has a valid FEN and every solution move is legal in chess.js', () => {
-    expect(TACTICAL_PUZZLES.length).toBeGreaterThanOrEqual(6);
+    expect(TACTICAL_PUZZLES.length).toBeGreaterThanOrEqual(12);
 
     for (const puzzle of TACTICAL_PUZZLES) {
       const game = new Chess(puzzle.fen);

@@ -1,20 +1,48 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { AuthCapabilities } from '@arcade-chess/shared';
+import {
+  BILLING_ENABLED,
+  buildClearSessionCookie,
+  buildSessionCookie,
+  getClientIp,
+  getSessionTokenFromHeader,
+  hashPassword,
+  IpRateLimiter,
+  isOriginAllowed,
+  isSecureRequest,
+  validateEmail,
+  validatePassword,
+  validateUsername,
+  verifyPassword,
+} from './auth.js';
 import type { AttachedRoomsHandle } from './rooms.js';
 import type { AccountStore } from './store.js';
 
 const startedAt = Date.now();
+const authLimiter = new IpRateLimiter(12, 60_000);
+const guestLimiter = new IpRateLimiter(30, 60_000);
+const actionLimiter = new IpRateLimiter(30, 60_000);
 
-function sendJson(res: ServerResponse, status: number, body: unknown) {
+function capabilitiesFor(kind: 'guest' | 'registered' | null): AuthCapabilities {
+  return {
+    billingEnabled: BILLING_ENABLED,
+    isGuest: kind !== 'registered',
+  };
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown, cookie?: string) {
   const payload = JSON.stringify(body);
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  if (cookie) {
+    res.setHeader('Set-Cookie', cookie);
+  }
   res.setHeader('Content-Length', Buffer.byteLength(payload));
   res.end(payload);
 }
 
 function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
-  // Support Express already having parsed req.body
   const maybeExpress = req as IncomingMessage & { body?: unknown };
   if (maybeExpress.body && typeof maybeExpress.body === 'object') {
     return Promise.resolve(maybeExpress.body as Record<string, unknown>);
@@ -52,7 +80,19 @@ export async function handleApiRequest(
   if (!url.startsWith('/api/')) return false;
 
   const method = (req.method ?? 'GET').toUpperCase();
+  const isMutation = method !== 'GET' && method !== 'HEAD';
 
+  if (isMutation && !isOriginAllowed(req)) {
+    sendJson(res, 403, { ok: false, error: 'Cross-origin request rejected' });
+    return true;
+  }
+
+  const rawToken = getSessionTokenFromHeader(req.headers.cookie);
+  const secure = isSecureRequest(req);
+  const ip = getClientIp(req);
+  const userAgent = String(req.headers['user-agent'] ?? '');
+
+  // ---- Health ----
   if (method === 'GET' && url === '/api/health') {
     const metrics = getRooms()?.getMetrics() ?? {
       activeRooms: 0,
@@ -64,50 +104,216 @@ export async function handleApiRequest(
     sendJson(res, 200, {
       ok: true,
       service: 'arcade-chess-server',
-      version: '3.0',
+      version: '4.0',
       uptimeSec: Math.floor((Date.now() - startedAt) / 1000),
       memoryMB: Math.round((mem.rss / (1024 * 1024)) * 10) / 10,
-      registeredAccounts: store.count(),
+      totalAccounts: store.count(),
+      registeredAccounts: store.countRegistered(),
+      billingEnabled: BILLING_ENABLED,
       ...metrics,
     });
     return true;
   }
 
+  // ---- Auth: Current Session ----
+  if (method === 'GET' && url === '/api/auth/me') {
+    const account = store.resolveSession(rawToken);
+    sendJson(res, 200, {
+      authenticated: Boolean(account),
+      account,
+      capabilities: capabilitiesFor(account?.kind ?? null),
+    });
+    return true;
+  }
+
+  // ---- Auth: Guest Mint (zero-friction public entry) ----
+  if (method === 'POST' && url === '/api/auth/guest') {
+    const existing = store.resolveSession(rawToken);
+    if (existing) {
+      sendJson(res, 200, {
+        ok: true,
+        account: existing,
+        capabilities: capabilitiesFor(existing.kind),
+      });
+      return true;
+    }
+    if (!guestLimiter.allow(ip)) {
+      sendJson(res, 429, { ok: false, error: 'Too many guest sessions created. Please wait a moment.' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const { account, sessionToken } = store.createGuest({
+      nickname: typeof body.nickname === 'string' ? body.nickname : undefined,
+      champion: typeof body.champion === 'number' ? body.champion : undefined,
+      userAgent,
+    });
+    sendJson(
+      res,
+      200,
+      { ok: true, account, capabilities: capabilitiesFor(account.kind) },
+      buildSessionCookie(sessionToken, secure),
+    );
+    return true;
+  }
+
+  // ---- Auth: Register (and seamlessly upgrade active Guest in-place) ----
+  if (method === 'POST' && url === '/api/auth/register') {
+    if (!authLimiter.allow(ip)) {
+      sendJson(res, 429, { ok: false, error: 'Too many attempts. Please wait a minute and try again.' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const username = validateUsername(body.username);
+    if (!username) {
+      sendJson(res, 400, {
+        ok: false,
+        error: 'Username must be 3–18 letters, numbers, or underscores.',
+      });
+      return true;
+    }
+    const email = validateEmail(body.email);
+    if (!email) {
+      sendJson(res, 400, { ok: false, error: 'Please enter a valid email address.' });
+      return true;
+    }
+    const password = validatePassword(body.password);
+    if (!password) {
+      sendJson(res, 400, { ok: false, error: 'Password must be at least 8 characters.' });
+      return true;
+    }
+
+    const current = store.resolveSession(rawToken);
+    const guestUserId = current?.kind === 'guest' ? current.id : null;
+    const passwordHash = await hashPassword(password);
+
+    const registered = store.registerAccount({
+      username,
+      email,
+      passwordHash,
+      displayName: typeof body.displayName === 'string' ? body.displayName : username,
+      champion: typeof body.champion === 'number' ? body.champion : current?.champion,
+      guestUserId,
+      oldSessionToken: rawToken,
+      userAgent,
+    });
+
+    if (!registered.ok) {
+      sendJson(res, registered.status, { ok: false, error: registered.error });
+      return true;
+    }
+
+    sendJson(
+      res,
+      201,
+      {
+        ok: true,
+        account: registered.account,
+        upgradedGuest: registered.upgradedGuest,
+        capabilities: capabilitiesFor(registered.account.kind),
+      },
+      buildSessionCookie(registered.sessionToken, secure),
+    );
+    return true;
+  }
+
+  // ---- Auth: Login ----
+  if (method === 'POST' && url === '/api/auth/login') {
+    if (!authLimiter.allow(ip)) {
+      sendJson(res, 429, { ok: false, error: 'Too many login attempts. Please wait a minute.' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const identifier = typeof body.identifier === 'string' ? body.identifier.trim() : '';
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (!identifier || !password) {
+      sendJson(res, 400, { ok: false, error: 'Enter your email or username and password.' });
+      return true;
+    }
+
+    const identity = store.lookupPasswordIdentity(identifier);
+    const valid = await verifyPassword(password, identity?.passwordHash ?? null);
+    if (!identity || !valid) {
+      sendJson(res, 401, { ok: false, error: 'Invalid username/email or password.' });
+      return true;
+    }
+
+    if (rawToken) store.logoutSession(rawToken);
+    const { account, sessionToken } = store.createSession(identity.userId, userAgent);
+    sendJson(
+      res,
+      200,
+      { ok: true, account, capabilities: capabilitiesFor(account.kind) },
+      buildSessionCookie(sessionToken, secure),
+    );
+    return true;
+  }
+
+  // ---- Auth: Logout ----
+  if (method === 'POST' && url === '/api/auth/logout') {
+    store.logoutSession(rawToken);
+    sendJson(res, 200, { ok: true }, buildClearSessionCookie(secure));
+    return true;
+  }
+
+  // ---- Auth: Update Profile (displayName & champion only — no client currency/Elo edits!) ----
+  if ((method === 'PATCH' || method === 'POST') && url === '/api/auth/profile') {
+    const account = store.resolveSession(rawToken);
+    if (!account) {
+      sendJson(res, 401, { ok: false, error: 'Sign in or start a guest session first.' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const updated = store.updateProfile(account.id, {
+      nickname: typeof body.nickname === 'string' ? body.nickname : undefined,
+      champion: typeof body.champion === 'number' ? body.champion : undefined,
+    });
+    if (!updated) {
+      sendJson(res, 404, { ok: false, error: 'Account not found.' });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, account: updated, capabilities: capabilitiesFor(updated.kind) });
+    return true;
+  }
+
+  // ---- Leaderboard (Public podium = Registered only; viewerRank private for self) ----
   if (method === 'GET' && url === '/api/leaderboard') {
+    const viewer = store.resolveSession(rawToken);
     const metrics = getRooms()?.getMetrics();
-    const entries = store.getLeaderboard(30);
+    const { entries, viewerRank } = store.getLeaderboard(30, viewer?.id);
     sendJson(res, 200, {
       entries,
+      viewerRank,
       totalPlayers: entries.length,
-      onlineNow: (metrics?.seatedPlayers ?? 0) + (metrics?.spectators ?? 0) + (metrics?.queuedPlayers ?? 0),
+      onlineNow:
+        (metrics?.seatedPlayers ?? 0) + (metrics?.spectators ?? 0) + (metrics?.queuedPlayers ?? 0),
       updatedAt: Date.now(),
     });
     return true;
   }
 
-  if (method === 'POST' && url === '/api/account/sync') {
-    const body = await readJsonBody(req);
-    const result = store.syncAccount({
-      id: typeof body.id === 'string' ? body.id : undefined,
-      secret: typeof body.secret === 'string' ? body.secret : undefined,
-      nickname: typeof body.nickname === 'string' ? body.nickname : undefined,
-      champion: typeof body.champion === 'number' ? body.champion : undefined,
-      level: typeof body.level === 'number' ? body.level : undefined,
-      xp: typeof body.xp === 'number' ? body.xp : undefined,
-      coins: typeof body.coins === 'number' ? body.coins : undefined,
-      gems: typeof body.gems === 'number' ? body.gems : undefined,
-      wins: typeof body.wins === 'number' ? body.wins : undefined,
-      winStreak: typeof body.winStreak === 'number' ? body.winStreak : undefined,
-      ownedIds: Array.isArray(body.ownedIds) ? (body.ownedIds as string[]) : undefined,
-    });
-    sendJson(res, 200, result);
+  // ---- Match History ----
+  if (method === 'GET' && url === '/api/matches/me') {
+    const account = store.resolveSession(rawToken);
+    if (!account) {
+      sendJson(res, 401, { ok: false, error: 'Not authenticated' });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, matches: store.getRecentMatches(account.id, 20) });
     return true;
   }
 
-  if (method === 'POST' && url === '/api/account/match') {
+  // ---- Bot Practice Match (Isolated bot pool + XP + daily-capped coins; NEVER alters PvP Elo) ----
+  if (method === 'POST' && url === '/api/matches/bot') {
+    if (!actionLimiter.allow(ip)) {
+      sendJson(res, 429, { ok: false, error: 'Slow down — too many match reports.' });
+      return true;
+    }
+    const account = store.resolveSession(rawToken);
+    if (!account) {
+      sendJson(res, 401, { ok: false, error: 'Not authenticated' });
+      return true;
+    }
     const body = await readJsonBody(req);
-    const id = typeof body.id === 'string' ? body.id : '';
-    const secret = typeof body.secret === 'string' ? body.secret : '';
     const outcome =
       body.outcome === 'win' || body.outcome === 'loss' || body.outcome === 'draw'
         ? body.outcome
@@ -116,16 +322,65 @@ export async function handleApiRequest(
       body.difficulty === 'Easy' || body.difficulty === 'Medium' || body.difficulty === 'Hard'
         ? body.difficulty
         : 'Medium';
-    if (!id || !secret || !outcome) {
-      sendJson(res, 400, { ok: false, error: 'Invalid match payload' });
+    if (!outcome) {
+      sendJson(res, 400, { ok: false, error: 'Invalid match outcome' });
       return true;
     }
-    const account = store.recordSoloMatch(id, secret, outcome, difficulty);
-    if (!account) {
+    const result = store.recordBotMatch(account.id, outcome, difficulty);
+    if (!result) {
       sendJson(res, 404, { ok: false, error: 'Account not found' });
       return true;
     }
-    sendJson(res, 200, { ok: true, account });
+    sendJson(res, 200, { ok: true, ...result });
+    return true;
+  }
+
+  // ---- Server-Authoritative Shop Purchase ----
+  if (method === 'POST' && url === '/api/shop/purchase') {
+    if (!actionLimiter.allow(ip)) {
+      sendJson(res, 429, { ok: false, error: 'Too many requests.' });
+      return true;
+    }
+    const account = store.resolveSession(rawToken);
+    if (!account) {
+      sendJson(res, 401, { ok: false, error: 'Not authenticated' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const sku = typeof body.sku === 'string' ? body.sku.trim() : '';
+    if (!sku) {
+      sendJson(res, 400, { ok: false, error: 'Missing item SKU.' });
+      return true;
+    }
+    const result = store.purchaseShopItem(account.id, sku);
+    if (!result.ok) {
+      sendJson(res, result.status, { ok: false, error: result.error });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, account: result.account });
+    return true;
+  }
+
+  // ---- Server-Authoritative Quest Claim ----
+  if (method === 'POST' && url === '/api/quests/claim') {
+    if (!actionLimiter.allow(ip)) {
+      sendJson(res, 429, { ok: false, error: 'Too many requests.' });
+      return true;
+    }
+    const account = store.resolveSession(rawToken);
+    if (!account) {
+      sendJson(res, 401, { ok: false, error: 'Not authenticated' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const questId = typeof body.questId === 'string' ? body.questId.trim() : '';
+    const dateKey = typeof body.dateKey === 'string' ? body.dateKey.trim() : '';
+    const result = store.claimQuest(account.id, questId, dateKey);
+    if (!result.ok) {
+      sendJson(res, result.status, { ok: false, error: result.error });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, account: result.account });
     return true;
   }
 

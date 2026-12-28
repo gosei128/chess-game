@@ -85,6 +85,7 @@ export class StockfishClient {
   private readonly opts: Required<StockfishOptions>;
   private readonly cache = new Map<string, PositionEval>();
   private readonly readyPromise: Promise<void>;
+  private initTimer: ReturnType<typeof setTimeout> | null = null;
   private queue: Promise<void> = Promise.resolve();
   private activeSearch: PendingSearch | null = null;
   private terminated = false;
@@ -99,18 +100,24 @@ export class StockfishClient {
       resolveReady = res;
       rejectReady = rej;
     });
+    // Prevent unhandled rejection noise if terminated before initialization finishes.
+    this.readyPromise.catch(() => {});
 
     let uciAcked = false;
     let readyAcked = false;
 
-    const initTimer = setTimeout(() => {
-      if (!readyAcked) {
+    this.initTimer = setTimeout(() => {
+      this.initTimer = null;
+      if (!readyAcked && !this.terminated) {
         rejectReady(new Error('Stockfish UCI initialization timed out'));
       }
     }, 10000);
 
     this.transport.onError?.((err) => {
-      clearTimeout(initTimer);
+      if (this.initTimer) {
+        clearTimeout(this.initTimer);
+        this.initTimer = null;
+      }
       const error = err instanceof Error ? err : new Error(String(err));
       if (!readyAcked) rejectReady(error);
       if (this.activeSearch) {
@@ -137,7 +144,10 @@ export class StockfishClient {
 
       if (!readyAcked && (line === 'readyok' || line.endsWith('readyok'))) {
         readyAcked = true;
-        clearTimeout(initTimer);
+        if (this.initTimer) {
+          clearTimeout(this.initTimer);
+          this.initTimer = null;
+        }
         resolveReady();
         return;
       }
@@ -276,6 +286,10 @@ export class StockfishClient {
   terminate(): void {
     if (this.terminated) return;
     this.terminated = true;
+    if (this.initTimer) {
+      clearTimeout(this.initTimer);
+      this.initTimer = null;
+    }
     if (this.activeSearch) {
       clearTimeout(this.activeSearch.timer);
       this.activeSearch.reject(new Error('StockfishClient terminated'));

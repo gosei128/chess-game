@@ -10,16 +10,26 @@ import type {
 } from '@arcade-chess/shared';
 import { SoloArena } from './components/arena/SoloArena';
 import { HomeHub } from './components/hub/HomeHub';
+import { LandingPage } from './components/hub/LandingPage';
 import { type Section } from './components/hud/TopNavBar';
 import { SidebarNav } from './components/hud/SidebarNav';
+import { AuthModal, type AuthModalMode } from './components/hud/AuthModal';
 import { Dialog } from './components/hud/NavOverlays';
 import { ArcadeCursorOverlay } from './components/hud/ArcadeCursorOverlay';
 import { loadPreferences, savePreferences } from './lib/preferences';
 import { applyXpReward, loadArcadeProfile, saveArcadeProfile } from './lib/arcadeState';
-import { recordServerBotMatch, syncServerAccount } from './lib/accountClient';
+import {
+  claimServerQuest,
+  ensureGuestSession,
+  fetchAuthSession,
+  purchaseServerShopItem,
+  recordServerBotMatch,
+  updateServerProfile,
+} from './lib/accountClient';
 import {
   QUEST_DEFS,
   advanceQuest,
+  getTodayKey,
   loadProgression,
   saveProgression,
   type QuestId,
@@ -46,6 +56,9 @@ const EmotesPage = lazy(() =>
 const PuzzlePage = lazy(() =>
   import('./components/pages/PuzzlePage').then((m) => ({ default: m.PuzzlePage })),
 );
+const ProfilePage = lazy(() =>
+  import('./components/pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+);
 
 const invite =
   new URLSearchParams(location.search)
@@ -54,11 +67,34 @@ const invite =
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 6) || '';
 
+const SESSION_HINT_KEY = 'arcade-chess:has-session:v1';
+
+function readInitialEnteredHub(): boolean {
+  if (invite) return true;
+  try {
+    if (window.sessionStorage.getItem('arcade-chess:room-session:v1')) return true;
+    return window.localStorage.getItem(SESSION_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeSessionHint(active: boolean) {
+  try {
+    if (active) window.localStorage.setItem(SESSION_HINT_KEY, '1');
+    else window.localStorage.removeItem(SESSION_HINT_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export default function App() {
   const [preferences, setPreferences] = useState(loadPreferences);
   const [profile, setProfile] = useState(loadArcadeProfile);
   const [progression, setProgression] = useState(loadProgression);
   const [account, setAccount] = useState<AccountProfile | null>(null);
+  const [enteredHub, setEnteredHub] = useState<boolean>(readInitialEnteredHub);
+  const [authModal, setAuthModal] = useState<AuthModalMode | null>(null);
   const [muted, setMuted] = useState(false);
   const [section, setSection] = useState<Section | 'Settings' | 'Leave' | null>(() =>
     location.hash === '#settings' ? 'Settings' : null,
@@ -67,51 +103,94 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [round, setRound] = useState(1);
   const [seriesId, setSeriesId] = useState(0);
+  const [initialQueue, setInitialQueue] = useState<'normal' | 'rated'>();
   const [wins, setWins] = useState<[number, number]>([0, 0]);
-  const friend = useFriendRoom(preferences.champion, account?.id);
+
+  const applyServerAccount = useCallback((next: AccountProfile | null) => {
+    setAccount(next);
+    if (!next) return;
+    setProfile((prev) => ({
+      ...prev,
+      level: next.level,
+      xp: next.xp,
+      xpToNext: Math.max(250, Math.round(250 * Math.pow(1.12, Math.max(0, next.level - 1)))),
+      coins: next.coins,
+      gems: next.gems,
+      winStreak: next.winStreak,
+      rankTitle: next.tier,
+      rankShort: next.tier,
+    }));
+    setProgression((prev) => ({
+      ...prev,
+      ownedIds: Array.from(new Set([...prev.ownedIds, ...next.ownedIds])),
+      totalWins: Math.max(prev.totalWins, next.wins),
+    }));
+    if (next.kind === 'registered') {
+      setPreferences((prev) =>
+        prev.nickname === next.nickname && prev.champion === next.champion
+          ? prev
+          : { ...prev, nickname: next.nickname, champion: next.champion },
+      );
+    }
+  }, []);
+
+  const friend = useFriendRoom(preferences.champion, applyServerAccount);
   const room = friend.room;
   const online = room?.names.length === 2;
   const match = online ? room.options : options;
 
-  // Debounced server account sync for persistent Elo, coins, gems & live leaderboards
+  // Hydrate HttpOnly cookie session on initial load (zero guest row created until player acts)
   useEffect(() => {
+    void fetchAuthSession().then((session) => {
+      if (session?.account) {
+        applyServerAccount(session.account);
+        writeSessionHint(true);
+        setEnteredHub(true);
+      } else if (session && !session.authenticated) {
+        writeSessionHint(false);
+        if (!invite && !window.sessionStorage.getItem('arcade-chess:room-session:v1')) {
+          setEnteredHub(false);
+        }
+      }
+    });
+  }, [applyServerAccount]);
+
+  // Refresh server account right after an online match finishes so Elo, coins & XP update live
+  useEffect(() => {
+    if (!room?.result) return;
     const timer = window.setTimeout(() => {
-      void syncServerAccount({
-        nickname: preferences.nickname.trim() || 'Sam',
-        champion: preferences.champion ?? 4,
-        level: profile.level,
-        xp: profile.xp,
-        coins: profile.coins,
-        gems: profile.gems,
-        wins: progression.totalWins,
-        winStreak: profile.winStreak,
-        ownedIds: progression.ownedIds,
-      }).then((synced) => {
-        if (synced) setAccount(synced);
+      void fetchAuthSession().then((session) => {
+        if (session?.account) applyServerAccount(session.account);
       });
-    }, 300);
+    }, 250);
     return () => window.clearTimeout(timer);
-  }, [
-    preferences.nickname,
-    preferences.champion,
-    profile.level,
-    profile.xp,
-    profile.coins,
-    profile.gems,
-    profile.winStreak,
-    progression.totalWins,
-    progression.ownedIds,
-  ]);
+  }, [room?.result, room?.matchId, applyServerAccount]);
+
+  // Sync only display name & champion avatar when an active session already exists
+  useEffect(() => {
+    if (!account) return;
+    const cleanName = preferences.nickname.trim() || 'Sam';
+    const champ = preferences.champion ?? 4;
+    if (cleanName === account.nickname && champ === account.champion) return;
+    const timer = window.setTimeout(() => {
+      void updateServerProfile({ nickname: cleanName, champion: champ }).then((updated) => {
+        if (updated) setAccount(updated);
+      });
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [account, preferences.nickname, preferences.champion]);
 
   useEffect(() => {
     document.documentElement.dataset.reducedFx = String(preferences.reducedFx);
     document.documentElement.dataset.cursor = preferences.cursorStyle ?? 'arcade-glove';
+    soundEngine.setVolume(preferences.volume ?? 0.75);
     savePreferences(preferences);
   }, [preferences]);
   useEffect(() => saveArcadeProfile(profile), [profile]);
   useEffect(() => saveProgression(progression), [progression]);
   useEffect(() => {
     if (online) {
+      soundEngine.playMatchFound(preferences.soundEnabled);
       setOptions(null);
       setSection(null);
       history.replaceState(null, '', location.pathname);
@@ -157,19 +236,25 @@ export default function App() {
 
   const award = useCallback(
     (xp: number, won: boolean, draw: boolean) => {
-      setProfile((p) => applyXpReward(p, xp, won, won ? 85 : draw ? 45 : 30));
+      if (!online) {
+        setProfile((p) => applyXpReward(p, xp, won, won ? 85 : draw ? 45 : 30));
+      }
       if (won) setProgression((pr) => ({ ...pr, totalWins: pr.totalWins + 1 }));
       if (!online && options?.mode === 'bot') {
-        void recordServerBotMatch(won ? 'win' : draw ? 'draw' : 'loss', options.difficulty).then(
-          (updated) => {
-            if (updated) setAccount(updated);
-          },
-        );
+        void (async () => {
+          const ensured = account ?? (await ensureGuestSession(preferences.nickname.trim() || undefined, preferences.champion ?? 4));
+          if (ensured && !account) applyServerAccount(ensured);
+          const updated = await recordServerBotMatch(
+            won ? 'win' : draw ? 'draw' : 'loss',
+            options.difficulty,
+          );
+          if (updated?.account) applyServerAccount(updated.account);
+        })();
       }
       setPlaying(false);
       setSection(null);
     },
-    [online, options?.difficulty, options?.mode],
+    [account, applyServerAccount, online, options?.difficulty, options?.mode, preferences.champion, preferences.nickname],
   );
 
   const handleQuestEvent = useCallback((id: QuestId, delta = 1) => {
@@ -193,9 +278,16 @@ export default function App() {
           gems: rewarded.gems + (def.gems ?? 0),
         };
       });
-      soundEngine.playVictory(preferences.soundEnabled);
+      soundEngine.playCoinReward(preferences.soundEnabled);
+      void (async () => {
+        if (!account) {
+          await ensureGuestSession(preferences.nickname.trim() || undefined, preferences.champion ?? 4);
+        }
+        const res = await claimServerQuest(id, getTodayKey());
+        if (res.ok && res.account) applyServerAccount(res.account);
+      })();
     },
-    [preferences.soundEnabled],
+    [account, applyServerAccount, preferences.champion, preferences.nickname, preferences.soundEnabled],
   );
 
   const equipShopItem = useCallback(
@@ -212,20 +304,46 @@ export default function App() {
     (item: ShopItem) => {
       const balance = item.currency === 'coins' ? profile.coins : profile.gems;
       if (balance < item.price) return;
-      setProfile((p) => ({
-        ...p,
-        coins: item.currency === 'coins' ? Math.max(0, p.coins - item.price) : p.coins,
-        gems: item.currency === 'gems' ? Math.max(0, p.gems - item.price) : p.gems,
-      }));
-      setProgression((prev) =>
-        prev.ownedIds.includes(item.id)
-          ? prev
-          : { ...prev, ownedIds: [...prev.ownedIds, item.id] },
-      );
-      equipShopItem(item);
-      soundEngine.playVictory(preferences.soundEnabled);
+      void (async () => {
+        if (!account) {
+          const guest = await ensureGuestSession(
+            preferences.nickname.trim() || undefined,
+            preferences.champion ?? 4,
+          );
+          if (guest) applyServerAccount(guest);
+        }
+        const res = await purchaseServerShopItem(item.id);
+        if (res.ok && res.account) {
+          applyServerAccount(res.account);
+          equipShopItem(item);
+          soundEngine.playCoinReward(preferences.soundEnabled);
+        } else if (!account) {
+          // Offline fallback only when server is unreachable
+          setProfile((p) => ({
+            ...p,
+            coins: item.currency === 'coins' ? Math.max(0, p.coins - item.price) : p.coins,
+            gems: item.currency === 'gems' ? Math.max(0, p.gems - item.price) : p.gems,
+          }));
+          setProgression((prev) =>
+            prev.ownedIds.includes(item.id)
+              ? prev
+              : { ...prev, ownedIds: [...prev.ownedIds, item.id] },
+          );
+          equipShopItem(item);
+          soundEngine.playCoinReward(preferences.soundEnabled);
+        }
+      })();
     },
-    [equipShopItem, preferences.soundEnabled, profile.coins, profile.gems],
+    [
+      account,
+      applyServerAccount,
+      equipShopItem,
+      preferences.champion,
+      preferences.nickname,
+      preferences.soundEnabled,
+      profile.coins,
+      profile.gems,
+    ],
   );
 
   const handlePuzzleSolved = useCallback((puzzleId: string, xp: number, coins: number) => {
@@ -256,7 +374,8 @@ export default function App() {
 
   const common = { preferences, onUpdatePreferences: update };
   const toggle = () => setMuted((v) => !v);
-  function launch(next: MatchOptions | null) {
+  function launch(next: MatchOptions | null, queue?: 'normal' | 'rated') {
+    setInitialQueue(queue);
     setOptions(next);
     setSeriesId((n) => n + 1);
     setRound(1);
@@ -279,6 +398,44 @@ export default function App() {
         ? section
         : 'play';
 
+  const handleSignOutToLanding = useCallback(() => {
+    friend.leave();
+    applyServerAccount(null);
+    writeSessionHint(false);
+    setOptions(null);
+    setInitialQueue(undefined);
+    setPlaying(false);
+    setSection(null);
+    setAuthModal(null);
+    setEnteredHub(false);
+  }, [applyServerAccount, friend]);
+
+  const handleLandingAuthenticated = useCallback(
+    (next: AccountProfile | null) => {
+      if (next) applyServerAccount(next);
+      writeSessionHint(true);
+      setEnteredHub(true);
+    },
+    [applyServerAccount],
+  );
+
+  if (!enteredHub && !online) {
+    return (
+      <MotionConfig reducedMotion={preferences.reducedFx ? 'always' : 'user'}>
+        <ArcadeCursorOverlay
+          style={preferences.cursorStyle ?? 'arcade-glove'}
+          reducedFx={preferences.reducedFx}
+        />
+        <LandingPage
+          defaultNickname={preferences.nickname}
+          champion={preferences.champion ?? 4}
+          reducedFx={preferences.reducedFx}
+          onAuthenticated={handleLandingAuthenticated}
+        />
+      </MotionConfig>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion={preferences.reducedFx ? 'always' : 'user'}>
       <ArcadeCursorOverlay
@@ -289,9 +446,11 @@ export default function App() {
         <SidebarNav
           {...common}
           profile={profile}
+          account={account}
           collapsed={sidebarCollapsed}
           activeView={activeView}
           claimableQuests={claimableQuests}
+          onOpenAuth={(mode) => setAuthModal(mode)}
           onHome={() => {
             if (section === 'Settings') {
               closeSettings();
@@ -316,6 +475,7 @@ export default function App() {
                 options={match}
                 friend={friend}
                 profile={profile}
+                account={account}
                 round={online ? room.round : round}
                 wins={wins}
                 muted={muted}
@@ -324,6 +484,7 @@ export default function App() {
                 onQuestEvent={handleQuestEvent}
                 onAward={award}
                 onPlaying={setPlaying}
+                onOpenAuth={(mode) => setAuthModal(mode)}
                 onHome={home}
                 onContinue={(score, complete) => {
                   if (online) friend.send('next');
@@ -346,7 +507,9 @@ export default function App() {
                 progression={progression}
                 onOpenSettings={openSettings}
                 onOpenSection={openSection}
+                onOpenAuth={(mode) => setAuthModal(mode)}
                 initialCode={seriesId === 0 ? invite : ''}
+                initialQueue={initialQueue}
               />
             )}
           </div>
@@ -362,6 +525,24 @@ export default function App() {
                   muted={muted}
                   toggle={toggle}
                   onBack={closeSettings}
+                />
+              )}
+              {section === 'Profile' && (
+                <ProfilePage
+                  profile={profile}
+                  account={account}
+                  preferences={preferences}
+                  progression={progression}
+                  inRoom={!!room}
+                  onUpdatePreferences={update}
+                  onOpenAuth={(mode) => setAuthModal(mode)}
+                  onLogout={handleSignOutToLanding}
+                  onPlay={(queue) => {
+                    if (match || room || friend.connecting || friend.queueStatus) setSection(null);
+                    else launch(null, queue);
+                  }}
+                  onOpenSection={openSection}
+                  onOpenSettings={openSettings}
                 />
               )}
               {section === 'Shop' && (
@@ -386,6 +567,7 @@ export default function App() {
                   account={account}
                   progression={progression}
                   name={preferences.nickname}
+                  onOpenAuth={(mode) => setAuthModal(mode)}
                 />
               )}
               {section === 'Emotes' && <EmotesPage soundEnabled={preferences.soundEnabled} />}
@@ -397,6 +579,20 @@ export default function App() {
                 />
               )}
             </Suspense>
+          )}
+
+          {authModal && (
+            <AuthModal
+              mode={authModal}
+              account={account}
+              defaultNickname={preferences.nickname}
+              champion={preferences.champion ?? 4}
+              onClose={() => setAuthModal(null)}
+              onAuthChange={(next) => {
+                if (next === null) handleSignOutToLanding();
+                else applyServerAccount(next);
+              }}
+            />
           )}
 
           {section === 'Leave' && (

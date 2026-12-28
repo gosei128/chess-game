@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import {
   ArrowRight,
+  Box,
   Check,
   Lightbulb,
   RotateCcw,
@@ -44,6 +45,7 @@ export function PuzzlePage({ preferences, progression, onPuzzleSolved }: PuzzleP
   const [lastMove, setLastMove] = useState<LastMoveInfo | null>(null);
   const [status, setStatus] = useState<'playing' | 'wrong' | 'solved'>('playing');
   const [showHint, setShowHint] = useState(false);
+  const [pov3d, setPov3d] = useState(true);
   const [shakeKey, setShakeKey] = useState(0);
   const [checkmateFx, setCheckmateFx] = useState<CheckmateFxState | null>(null);
   const replyTimerRef = useRef<number | null>(null);
@@ -250,6 +252,15 @@ export function PuzzlePage({ preferences, progression, onPuzzleSolved }: PuzzleP
             <p>Sharpen your vision with quick arcade checkmates and tactical forks.</p>
           </div>
           <div className="dash-balances">
+            <button
+              type="button"
+              className="dash-chip"
+              aria-pressed={pov3d}
+              onClick={() => setPov3d((v) => !v)}
+            >
+              <Box />
+              {pov3d ? '3D POV' : '2D Flat'}
+            </button>
             <span className="hud-pill streak">
               <WinStreakFlameIcon />
               {progression.puzzleStreak} solved streak
@@ -283,7 +294,7 @@ export function PuzzlePage({ preferences, progression, onPuzzleSolved }: PuzzleP
               pendingPromotion={null}
               activePopup={null}
               shakeKey={shakeKey}
-              pov3d={true}
+              pov3d={pov3d}
               reducedFx={preferences.reducedFx}
               disabled={status === 'solved'}
               allowedColors={[puzzle.orientation]}

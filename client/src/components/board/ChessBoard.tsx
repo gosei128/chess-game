@@ -17,7 +17,8 @@ import {
 } from '@arcade-chess/shared';
 import type { BoardPieceCell, LastMoveInfo, LegalTargetInfo } from '../../hooks/useChessGame';
 import { PromotionPicker } from './PromotionPicker';
-import { annotations, type MoveQuality } from '../../lib/moveQuality';
+import type { MoveQuality } from '../../lib/moveQuality';
+import { MoveGradeBadge } from '../hud/MoveGradeBadge';
 import { VoltBurst } from './VoltBurst';
 import { CheckmateFinisher } from './CheckmateFinisher';
 import { RoyalRibbon, type RibbonHandle } from './RoyalRibbon';
@@ -63,6 +64,10 @@ interface ChessBoardProps {
   reducedFx?: boolean;
   disabled?: boolean;
   allowedColors?: PieceColor[];
+  allowPremove?: boolean;
+  premove?: { from: Square; to: Square } | null;
+  onQueuePremove?: (from: Square, to: Square) => void;
+  onCancelPremove?: () => void;
   onSelectSquare: (square: Square) => void;
   onAttemptMove: (from: Square, to: Square) => boolean;
   onConfirmPromotion: (piece: PromotionPiece) => void;
@@ -125,6 +130,10 @@ export function ChessBoard({
   reducedFx = false,
   disabled = false,
   allowedColors = ['w', 'b'],
+  allowPremove = false,
+  premove = null,
+  onQueuePremove,
+  onCancelPremove,
   onSelectSquare,
   onAttemptMove,
   onConfirmPromotion,
@@ -136,6 +145,10 @@ export function ChessBoard({
   const ribbonRef = useRef<RibbonHandle>(null);
   const [drag, setDrag] = useState<ActiveDrag | null>(null);
   const [hoverSquare, setHoverSquare] = useState<Square | null>(null);
+  const [premoveFrom, setPremoveFrom] = useState<Square | null>(null);
+  const [markedSquares, setMarkedSquares] = useState<Set<Square>>(() => new Set());
+  const [arrows, setArrows] = useState<Array<{ from: Square; to: Square }>>([]);
+  const rightDragStartRef = useRef<Square | null>(null);
   const dragRef = useRef<ActiveDrag | null>(null);
   const lastDragDropRef = useRef<{ from: Square; to: Square; time: number } | null>(null);
   const lastAnimatedPlyRef = useRef<number>(lastMove?.ply ?? 0);
@@ -152,6 +165,9 @@ export function ChessBoard({
       setActiveMoveAnim(null);
       return;
     }
+    setMarkedSquares(new Set());
+    setArrows([]);
+    setPremoveFrom(null);
     if (lastMove.ply === lastAnimatedPlyRef.current) return;
     lastAnimatedPlyRef.current = lastMove.ply;
 
@@ -290,17 +306,24 @@ export function ChessBoard({
       if (current.isDragging) {
         const dropSq = pointToSquare(e.clientX, e.clientY);
         if (dropSq && dropSq !== current.from) {
-          lastDragDropRef.current = {
-            from: current.from,
-            to: dropSq,
-            time: performance.now(),
-          };
-          onAttemptMove(current.from, dropSq);
+          if (current.piece.color !== turn && allowPremove && onQueuePremove) {
+            setPremoveFrom(null);
+            onQueuePremove(current.from, dropSq);
+          } else {
+            lastDragDropRef.current = {
+              from: current.from,
+              to: dropSq,
+              time: performance.now(),
+            };
+            onAttemptMove(current.from, dropSq);
+          }
         } else if (!dropSq) {
           onClearSelection();
+          setPremoveFrom(null);
         }
       } else if (current.wasAlreadySelected) {
         onClearSelection();
+        setPremoveFrom(null);
       }
     };
 
@@ -321,16 +344,90 @@ export function ChessBoard({
       window.removeEventListener('pointercancel', handlePointerUp);
       window.removeEventListener('blur', handleBlur);
     };
-  }, [Boolean(drag), onAttemptMove, onClearSelection, pointToSquare]);
+  }, [Boolean(drag), allowPremove, onAttemptMove, onClearSelection, onQueuePremove, pointToSquare, turn]);
+
+  // Right-click square highlighting & right-drag tactical arrows
+  useEffect(() => {
+    const onRightUp = (e: PointerEvent) => {
+      if (e.button !== 2) return;
+      const startSq = rightDragStartRef.current;
+      rightDragStartRef.current = null;
+      if (!startSq) return;
+      const endSq = pointToSquare(e.clientX, e.clientY);
+      if (!endSq) return;
+
+      if (endSq === startSq) {
+        setMarkedSquares((prev) => {
+          const next = new Set(prev);
+          if (next.has(startSq)) next.delete(startSq);
+          else next.add(startSq);
+          return next;
+        });
+      } else {
+        setArrows((prev) => {
+          const exists = prev.some((a) => a.from === startSq && a.to === endSq);
+          return exists
+            ? prev.filter((a) => !(a.from === startSq && a.to === endSq))
+            : [...prev, { from: startSq, to: endSq }];
+        });
+      }
+    };
+    window.addEventListener('pointerup', onRightUp);
+    return () => window.removeEventListener('pointerup', onRightUp);
+  }, [pointToSquare]);
 
   const handleSquarePointerDown = (square: Square, e: React.PointerEvent<HTMLDivElement>) => {
     if (disabled || pendingPromotion) return;
 
     if (e.button === 2) {
+      e.preventDefault();
       onClearSelection();
+      setPremoveFrom(null);
+      onCancelPremove?.();
+      rightDragStartRef.current = square;
       return;
     }
     if (e.button !== 0) return;
+
+    // Left-click clears right-click highlights/arrows
+    if (markedSquares.size > 0) setMarkedSquares(new Set());
+    if (arrows.length > 0) setArrows([]);
+
+    // Premove click/drag flow while waiting for opponent's turn
+    const waitingForOpponent = allowPremove && !allowedColors.includes(turn);
+    if (waitingForOpponent && onQueuePremove) {
+      const piece = boardPieces.get(square);
+      if (premoveFrom && premoveFrom !== square) {
+        e.preventDefault();
+        onQueuePremove(premoveFrom, square);
+        setPremoveFrom(null);
+        return;
+      }
+      if (piece && allowedColors.includes(piece.color)) {
+        e.preventDefault();
+        const wasAlreadySelected = premoveFrom === square;
+        setPremoveFrom(wasAlreadySelected ? null : square);
+        const rect = boardRef.current?.getBoundingClientRect();
+        const squareSize = rect ? rect.width / 8 : 72;
+        const nextDrag: ActiveDrag = {
+          from: square,
+          piece,
+          startX: e.clientX,
+          startY: e.clientY,
+          currentX: e.clientX,
+          currentY: e.clientY,
+          isDragging: false,
+          wasAlreadySelected,
+          squareSize,
+        };
+        dragRef.current = nextDrag;
+        setDrag(nextDrag);
+        return;
+      }
+      setPremoveFrom(null);
+      onCancelPremove?.();
+      return;
+    }
 
     if (selectedSquare && legalTargets.has(square)) {
       e.preventDefault();
@@ -429,8 +526,11 @@ export function ChessBoard({
             const isInteractivePiece =
               !disabled &&
               piece !== undefined &&
-              piece.color === turn &&
-              allowedColors.includes(piece.color);
+              allowedColors.includes(piece.color) &&
+              (piece.color === turn || allowPremove);
+            const isMarked = markedSquares.has(square);
+            const isPremoveSq =
+              premoveFrom === square || premove?.from === square || premove?.to === square;
 
             const showRankLabel = col === 0;
             const showFileLabel = row === 7;
@@ -489,6 +589,16 @@ export function ChessBoard({
                   <div className="pointer-events-none absolute inset-0 bg-[#ffdc66] ring-3 ring-inset ring-[#bf7726]" />
                 )}
 
+                {/* Queued premove highlight */}
+                {isPremoveSq && (
+                  <div className="pointer-events-none absolute inset-0 bg-[#ff6b4a]/45 ring-2 ring-inset ring-[#ffd565]" />
+                )}
+
+                {/* Right-click tactical highlight */}
+                {isMarked && (
+                  <div className="pointer-events-none absolute inset-0 bg-[#ff4f6e]/48 ring-2 ring-inset ring-[#ff9fb0]" />
+                )}
+
                 {/* Pulsing crimson check highlight */}
                 {isCheckedKing && (
                   <div className="square-in-check pointer-events-none absolute inset-0" />
@@ -529,13 +639,6 @@ export function ChessBoard({
                   />
                 )}
 
-                {isLastTo && grade && !onFinishVolt && !isAnimHidden && (
-                  <b className={'square-grade board-popup-upright ' + grade}
-                    role="img" aria-label={annotations[grade].label} title={annotations[grade].label}>
-                    {annotations[grade].symbol}
-                  </b>
-                )}
-
                 {/* Crisp Board Coordinates */}
                 {showRankLabel && (
                   <span
@@ -558,6 +661,33 @@ export function ChessBoard({
               </div>
             );
           })}
+
+          {/* Move Grade Die-Cut Sticker Overlay (rendered above all squares & 3D pieces) */}
+          {lastMove && grade && !onFinishVolt && !animatedDestSquares.has(lastMove.to) && (() => {
+            const coords = squareToGridCoords(lastMove.to, orientation);
+            return (
+              <div
+                className="square-grade-anchor pointer-events-none absolute"
+                style={{
+                  left: `${coords.col * 12.5}%`,
+                  top: `${coords.row * 12.5}%`,
+                  width: '12.5%',
+                  height: '12.5%',
+                  zIndex: 60,
+                  transformStyle: pov3d ? 'preserve-3d' : undefined,
+                  transform: pov3d ? 'translateZ(52px)' : undefined,
+                }}
+              >
+                <MoveGradeBadge
+                  key={`${lastMove.ply}-${grade}`}
+                  grade={grade}
+                  variant="board"
+                  animated={!reducedFx}
+                  pov3d={pov3d}
+                />
+              </div>
+            );
+          })()}
 
           {/* Cloud Poof Cartoon Dash & Smoke FX Layer (replaces static move arrow) */}
           {activeMoveAnim && !reducedFx && (
@@ -596,6 +726,58 @@ export function ChessBoard({
               </div>
             )}
           </AnimatePresence>
+
+          {/* Right-drag tactical annotation arrows */}
+          {arrows.length > 0 && (
+            <svg
+              className="board-arrows-svg pointer-events-none absolute inset-0 z-[28] h-full w-full"
+              viewBox="0 0 800 800"
+              aria-hidden="true"
+            >
+              {arrows.map((arrow) => {
+                const from = squareToGridCoords(arrow.from, orientation);
+                const to = squareToGridCoords(arrow.to, orientation);
+                const x1 = from.col * 100 + 50;
+                const y1 = from.row * 100 + 50;
+                const x2 = to.col * 100 + 50;
+                const y2 = to.row * 100 + 50;
+                const dx = x2 - x1;
+                const dy = y2 - y1;
+                const len = Math.hypot(dx, dy) || 1;
+                const ux = dx / len;
+                const uy = dy / len;
+                const px = -uy;
+                const py = ux;
+                const headLen = 34;
+                const headHalf = 22;
+                const shaftHalf = 9;
+                const startX = x1 + ux * 16;
+                const startY = y1 + uy * 16;
+                const baseX = x2 - ux * headLen;
+                const baseY = y2 - uy * headLen;
+                const pts = [
+                  `${startX + px * shaftHalf},${startY + py * shaftHalf}`,
+                  `${baseX + px * shaftHalf},${baseY + py * shaftHalf}`,
+                  `${baseX + px * headHalf},${baseY + py * headHalf}`,
+                  `${x2},${y2}`,
+                  `${baseX - px * headHalf},${baseY - py * headHalf}`,
+                  `${baseX - px * shaftHalf},${baseY - py * shaftHalf}`,
+                  `${startX - px * shaftHalf},${startY - py * shaftHalf}`,
+                ].join(' ');
+                return (
+                  <polygon
+                    key={`${arrow.from}-${arrow.to}`}
+                    points={pts}
+                    fill="#ffd565"
+                    fillOpacity="0.88"
+                    stroke="#090f24"
+                    strokeWidth="5"
+                    strokeLinejoin="round"
+                  />
+                );
+              })}
+            </svg>
+          )}
 
           {pendingPromotion && (
             <PromotionPicker

@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { DEFAULT_RATING } from '@arcade-chess/shared';
 import type { GameEndReason, GameResult, MoveRecord, PieceColor } from '@arcade-chess/shared';
-import { RotateCw, ArrowRight, BarChart3, Check, Copy } from 'lucide-react';
+import { RotateCw, ArrowRight, BarChart3, Check, Copy, ShieldCheck } from 'lucide-react';
 import { Dialog } from './NavOverlays';
 import { LevelBar } from './TopNavBar';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
@@ -26,6 +27,10 @@ interface Props {
   name: string;
   rival: string;
   score: string;
+  eloDelta?: number | null;
+  rated?: boolean;
+  isGuest?: boolean;
+  ratingAfter?: number | null;
   complete: boolean;
   ready?: boolean;
   requested?: boolean;
@@ -34,6 +39,7 @@ interface Props {
   onView: () => void;
   onReview?: () => void;
   onCopyPgn?: () => void;
+  onSaveAccount?: () => void;
 }
 
 export function GameOverModal({
@@ -45,6 +51,10 @@ export function GameOverModal({
   name,
   rival,
   score,
+  eloDelta,
+  rated,
+  isGuest = false,
+  ratingAfter,
   complete,
   ready,
   requested,
@@ -53,6 +63,7 @@ export function GameOverModal({
   onView,
   onReview,
   onCopyPgn,
+  onSaveAccount,
 }: Props) {
   const [copiedPgn, setCopiedPgn] = useState(false);
   const draw = result.winner === 'draw',
@@ -79,18 +90,33 @@ export function GameOverModal({
         <p>
           {REASON_LABELS[result.reason].toLowerCase().replace(/^./, (s) => s.toUpperCase())}
           {score && ' · ' + score + ' series'}
+          {rated === false && ' · Normal · No Elo change'}
+          {rated && (eloDelta == null ? ' · No Elo change' : ' · Rated')}
         </p>
       </div>
       <div className="rewards">
         <h3>
           {n ? 'MVP · ' + names[piece] : 'Match rewards'}
-          <strong>+{xp} XP</strong>
+          <span className="reward-badges">
+            {typeof eloDelta === 'number' && (
+              <b className={'elo-delta ' + (eloDelta === 0 ? '' : eloDelta > 0 ? 'up' : 'down')}>
+                {eloDelta > 0 ? `+${eloDelta}` : eloDelta} Elo
+              </b>
+            )}
+            <strong>+{xp} XP</strong>
+          </span>
         </h3>
         <LevelBar profile={profile} />
         <p>
           {count} {count === 1 ? 'move' : 'moves'} · {captures}{' '}
           {captures === 1 ? 'capture' : 'captures'} · +{draw ? 45 : won ? 85 : 30} coins
         </p>
+        {isGuest && onSaveAccount && (
+          <button type="button" className="guest-save-inline" onClick={onSaveAccount}>
+            <ShieldCheck />
+            Save your {ratingAfter ?? DEFAULT_RATING} Elo &amp; rewards — Create free account
+          </button>
+        )}
       </div>
       {requested && <p>{rival} is ready to play.</p>}
       <button className="primary" disabled={ready} onClick={onContinue}>

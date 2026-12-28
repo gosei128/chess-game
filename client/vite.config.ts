@@ -8,7 +8,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-const devStore = new AccountStore(path.resolve(__dirname, '../server/data/accounts.json'));
+const devStore = new AccountStore(path.resolve(__dirname, '../server/data/crown-duel.db'));
 
 function syncStockfishEngine() {
   const srcDir = path.resolve(__dirname, '../node_modules/stockfish/bin');

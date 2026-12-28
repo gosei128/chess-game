@@ -1,19 +1,23 @@
 import {
+  LogIn,
   Puzzle,
   Settings,
   Swords,
+  User,
   Volume2,
   VolumeX,
   Target,
   ShoppingBag,
 } from 'lucide-react';
-import type { UserPreferences } from '@arcade-chess/shared';
+import type { AccountProfile, UserPreferences } from '@arcade-chess/shared';
 import type { ArcadeProfile } from '../../lib/arcadeState';
 import { ChessArcadeLogo } from './ArcadeIcons';
 import { sections, type Section } from './TopNavBar';
+import type { AuthModalMode } from './AuthModal';
 
 interface SidebarNavProps {
   profile: ArcadeProfile;
+  account?: AccountProfile | null;
   preferences: UserPreferences;
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
   collapsed: boolean;
@@ -22,6 +26,7 @@ interface SidebarNavProps {
   onHome: () => void;
   onSettings: () => void;
   onSection: (section: Section) => void;
+  onOpenAuth?: (mode: AuthModalMode) => void;
 }
 
 const MOBILE_TABS: ReadonlyArray<{
@@ -33,11 +38,12 @@ const MOBILE_TABS: ReadonlyArray<{
   { id: 'Puzzles', label: 'Puzzles', Icon: Puzzle },
   { id: 'Quests', label: 'Quests', Icon: Target },
   { id: 'Shop', label: 'Shop', Icon: ShoppingBag },
-  { id: 'settings', label: 'Settings', Icon: Settings },
+  { id: 'Profile', label: 'Profile', Icon: User },
 ];
 
 export function SidebarNav({
   profile,
+  account = null,
   preferences,
   onUpdatePreferences,
   collapsed,
@@ -46,9 +52,15 @@ export function SidebarNav({
   onHome,
   onSettings,
   onSection,
+  onOpenAuth,
 }: SidebarNavProps) {
   const sound = preferences.soundEnabled;
-  const displayName = preferences.nickname.trim() || 'Sam';
+  const isRegistered = account?.kind === 'registered';
+  const displayName =
+    (isRegistered && account?.username ? '@' + account.username : preferences.nickname.trim()) || 'Sam';
+  const eloLabel = account
+    ? `${account.rating}${account.provisional ? '?' : ''} Elo`
+    : `LV. ${profile.level}`;
 
   function handleMobileTab(id: 'play' | 'settings' | Section) {
     if (id === 'play') onHome();
@@ -130,19 +142,34 @@ export function SidebarNav({
             <span className="sb-label">{sound ? 'Sound on' : 'Muted'}</span>
           </button>
 
+          {onOpenAuth && !isRegistered && (
+            <button
+              type="button"
+              className="sb-auth-btn"
+              onClick={() => onOpenAuth(account?.kind === 'guest' ? 'register' : 'login')}
+              title={account?.kind === 'guest' ? 'Save Guest progress & Elo' : 'Sign in or create account'}
+              aria-label={account?.kind === 'guest' ? 'Save Guest progress' : 'Sign in'}
+            >
+              <LogIn />
+              <span className="sb-label">
+                {account?.kind === 'guest' ? 'Save Progress' : 'Sign In'}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
-            className={'sb-profile' + (activeView === 'settings' ? ' active' : '')}
-            onClick={onSettings}
-            title={displayName + ' · Profile & settings'}
-            aria-label="Profile and settings"
+            className={'sb-profile' + (activeView === 'Profile' ? ' active' : '')}
+            onClick={() => onSection('Profile')}
+            title={displayName + ' · ' + eloLabel + ' · Open Profile'}
+            aria-label="Open player profile"
           >
             <div className="sb-profile-top">
-              <img src="/assets/avatar-sam.png" alt="" />
+              <img src={`/assets/emote-${preferences.champion ?? account?.champion ?? 4}.png`} alt="" />
               <div className="sb-profile-meta">
                 <strong>{displayName}</strong>
                 <small>
-                  LV. {profile.level} · {profile.rankShort}
+                  {eloLabel} · {isRegistered ? account.tier : 'Guest'}
                 </small>
               </div>
             </div>

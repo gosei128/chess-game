@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Socket } from 'socket.io-client';
 import type {
+  AccountProfile,
   ActionAck,
   ConnectionQuality,
   MatchOptions,
@@ -9,6 +10,7 @@ import type {
   RoomState,
   Seat,
 } from '@arcade-chess/shared';
+import { ensureGuestSession } from '../lib/accountClient';
 
 const SESSION_KEY = 'arcade-chess:room-session:v1';
 
@@ -47,7 +49,10 @@ function qualityFromPing(pingMs: number | null, offline: boolean): ConnectionQua
   return 'poor';
 }
 
-export function useFriendRoom(champion = 4, playerId?: string) {
+export function useFriendRoom(
+  champion = 4,
+  onAccountEnsure?: (account: AccountProfile) => void,
+) {
   const generation = useRef(0);
   const current = useRef<Socket | null>(null);
   const resumeRef = useRef<SavedSession | null>(null);
@@ -60,6 +65,7 @@ export function useFriendRoom(champion = 4, playerId?: string) {
   const [seat, setSeat] = useState<Seat>(0);
   const [spectator, setSpectator] = useState(false);
   const [queueStatus, setQueueStatus] = useState<QueueStatus | null>(null);
+  const [ratedInvite, setRatedInvite] = useState<string | null>(null);
   const [problem, setProblem] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -87,6 +93,7 @@ export function useFriendRoom(champion = 4, playerId?: string) {
     setRoom(null);
     setSpectator(false);
     setQueueStatus(null);
+    setRatedInvite(null);
     setConnecting(false);
     setOffline(false);
     setPingMs(null);
@@ -116,6 +123,7 @@ export function useFriendRoom(champion = 4, playerId?: string) {
 
       const socket = client.io({
         path: '/duel',
+        withCredentials: true,
         transports: ['websocket', 'polling'],
         timeout: 6000,
         forceNew: true,
@@ -192,6 +200,10 @@ export function useFriendRoom(champion = 4, playerId?: string) {
 
       socket.on('seat', setSeat);
       socket.on('spectator', setSpectator);
+      socket.on('room:rated', (code: string) => {
+        setConnecting(false);
+        setRatedInvite(code);
+      });
       socket.on('queue:status', (status: QueueStatus) => {
         setConnecting(false);
         setQueueStatus(status.queued ? status : null);
@@ -236,16 +248,21 @@ export function useFriendRoom(champion = 4, playerId?: string) {
   async function enter(name: string, options: MatchOptions, code: string | null) {
     leave();
     setConnecting(true);
+    // Ensure a verified HttpOnly guest or registered session cookie exists before Socket.io handshake.
+    const ensured = await ensureGuestSession(name, champion);
+    if (ensured) onAccountEnsure?.(ensured);
     await attachSocket((socket) => {
-      socket.emit('enter', name, options, code, champion, playerId);
+      socket.emit('enter', name, options, code, champion);
     });
   }
 
   async function joinQueue(name: string, options: MatchOptions) {
     leave();
     setConnecting(true);
+    const ensured = await ensureGuestSession(name, champion);
+    if (ensured) onAccountEnsure?.(ensured);
     await attachSocket((socket) => {
-      socket.emit('queue:join', name, options, champion, playerId);
+      socket.emit('queue:join', name, options, champion);
     });
   }
 
@@ -296,6 +313,7 @@ export function useFriendRoom(champion = 4, playerId?: string) {
     seat,
     spectator,
     queueStatus,
+    ratedInvite,
     problem,
     connecting,
     offline,

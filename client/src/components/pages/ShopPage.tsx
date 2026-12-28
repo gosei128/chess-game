@@ -13,7 +13,7 @@ import {
   type ShopCategory,
   type ShopItem,
 } from '../../lib/progression';
-import { BlueGemIcon, GoldCoinIcon } from '../hud/ArcadeIcons';
+import { BlueGemIcon, GoldCoinIcon, GoldRankCrest } from '../hud/ArcadeIcons';
 
 interface ShopPageProps {
   profile: ArcadeProfile;
@@ -165,7 +165,7 @@ export function ShopPage({
                         borderColor: item.swatch[2],
                       }}
                     >
-                      <span>👑</span>
+                      <GoldRankCrest />
                     </div>
                   )}
                 </div>
