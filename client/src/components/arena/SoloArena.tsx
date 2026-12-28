@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
+import { InlineRank } from '../hud/RankBadge';
 import {
   findKingSquare,
   getRoundSeconds,
+  MIN_RATED_PLIES,
   previewElo,
   type FxEvent,
   type PieceColor,
@@ -14,12 +16,21 @@ import { useChessGame, type BoardPieceCell, type LastMoveInfo } from '../../hook
 import { useMoveGrades } from '../../hooks/useMoveGrades';
 import { ARCADE_EMOTES, type ArcadeProfile, type EmoteDef } from '../../lib/arcadeState';
 import { BOT_PROFILES, analyzeGameAsync, chooseBotMoveAsync } from '../../lib/botEngine';
-import { buildPgn, computeReviewStats, formatEvalLabel, type PositionEval } from '../../lib/pgn';
+import {
+  buildPgn,
+  computeReviewStats,
+  findNextKeyMoment,
+  formatEvalLabel,
+  type PositionEval,
+} from '../../lib/pgn';
+import { detectOpening } from '../../lib/openings';
+import { saveArchivedMatch } from '../../lib/matchArchive';
 import type { QuestId } from '../../lib/progression';
 import { fxBus } from '../../lib/fxBus';
 import { soundEngine } from '../../lib/sfx';
 import { ChessBoard, type BoardPopupFx, type CheckmateFxState } from '../board/ChessBoard';
 import { EvalBar } from './EvalBar';
+import { EvalGraph } from './EvalGraph';
 import { MatchEntrance } from './MatchEntrance';
 import { ArcadeRightRail } from '../hud/ArcadeRightRail';
 import { BestOfThreeBanner } from '../hud/BestOfThreeBanner';
@@ -27,14 +38,36 @@ import { KingStomp } from '../hud/KingStomp';
 import { seriesReward } from './seriesReward';
 
 import { GameOverModal } from '../hud/GameOverModal';
+import { RoyalForge, usePromotionPlayback } from '../hud/RoyalForge';
+import { rankPromotion } from '../../lib/rankPromotion';
 import type { AuthModalMode } from '../hud/AuthModal';
 import { Dialog } from '../hud/NavOverlays';
 import { PlayerCard } from '../hud/PlayerCard';
+import { ReviewReplayDialog } from './ReviewReplayDialog';
 
 import type { AccountProfile, MatchOptions, Seat } from '@arcade-chess/shared';
 import type { FriendRoom } from '../../hooks/useFriendRoom';
 import { MoveHistory } from '../hud/MoveHistory';
-import { BarChart3, BookOpen, Box, Check, Copy, Eye, Flag, Handshake, RotateCw, Smile, Swords, Undo2, Wifi, WifiOff, X } from 'lucide-react';
+import {
+  BarChart3,
+  BookOpen,
+  Box,
+  Check,
+  Copy,
+  Eye,
+  FastForward,
+  Flag,
+  FlaskConical,
+  Handshake,
+  HelpCircle,
+  RotateCw,
+  Smile,
+  Swords,
+  Undo2,
+  Wifi,
+  WifiOff,
+  X,
+} from 'lucide-react';
 
 interface SoloArenaProps {
   preferences: UserPreferences;
@@ -57,7 +90,7 @@ interface SoloArenaProps {
 }
 
 const EMOTE_COOLDOWN_MS = 2500;
-type Panel = 'Draw' | 'Resign' | 'Moves' | 'Emotes' | 'Game' | 'Result' | null;
+type Panel = 'Draw' | 'Resign' | 'Moves' | 'Emotes' | 'Game' | 'Result' | 'Help' | null;
 export function SoloArena({
   preferences,
   onUpdatePreferences,
@@ -127,6 +160,18 @@ export function SoloArena({
   const reducedFxRef = useRef(preferences.reducedFx);
   reducedFxRef.current = preferences.reducedFx;
   const waiting = !!room && (offline || room.away !== null);
+  const forfeitAt = !offline && !spectator && room?.away === other ? room.forfeitAt : undefined;
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  useEffect(() => {
+    if (!forfeitAt) return;
+    const tick = () => setSecondsLeft(Math.max(0, Math.ceil((forfeitAt - Date.now() - clockOffsetMs) / 1000)));
+    tick();
+    const timer = window.setInterval(tick, 500);
+    return () => window.clearInterval(timer);
+  }, [forfeitAt, clockOffsetMs]);
+  const reconnectMessage = forfeitAt
+    ? `Opponent offline · Forfeit in ${secondsLeft}s`
+    : 'Reconnecting…';
   const result = room
     ? state.moves.length === room.moves.length
       ? room.result
@@ -136,6 +181,8 @@ export function SoloArena({
     ? [room.wins[seat], room.wins[other]]
     : [wins[0] + Number(result?.winner === player), wins[1] + Number(result?.winner === rival)];
   const complete = !options.series || score.includes(2);
+  const promotion = panel === 'Result' && result ? rankPromotion(room, seat, !!spectator, complete) : null;
+  const finishPromotion = usePromotionPlayback(promotion?.id, preferences.reducedFx);
   const reward = seriesReward(options.series, room?.result?.winner ?? result?.winner, player, score);
   const displayedScore = reward && !preferences.reducedFx &&
     (rewardPhase === 'pending' || rewardPhase === 'flying') ? reward.before : score;
@@ -232,17 +279,39 @@ export function SoloArena({
       ended.current = true;
       const win = result.winner === player,
         draw = result.winner === 'draw';
-      const earned = pendingXp + (win ? 80 : draw ? 40 : 25);
+      const earned = result.reason === 'forfeit'
+        ? (state.moves.length < MIN_RATED_PLIES ? 0 : win ? 80 : 25)
+        : pendingXp + (win ? 80 : draw ? 40 : 25);
       setPendingXp(earned);
       if (!spectator) {
         onAward(earned, win, draw);
-        if (win) onQuestEvent('arena-victor', 1);
+        if (win && earned > 0) onQuestEvent('arena-victor', 1);
       }
 
       if (result.reason !== 'checkmate') {
         if (draw) soundEngine.playDraw(soundEnabledRef.current);
         else if (win) soundEngine.playVictory(soundEnabledRef.current);
         else soundEngine.playDefeat(soundEnabledRef.current);
+      }
+
+      // Archive completed game locally so it can be reviewed anytime from Profile
+      if (!spectator && state.moves.length >= 2) {
+        const wName = player === 'w' ? name : rivalName;
+        const bName = player === 'b' ? name : rivalName;
+        const foundOpening = detectOpening(state.moves.map((m) => m.san));
+        saveArchivedMatch({
+          id: `${Date.now()}-${state.moves.length}`,
+          whiteName: wName,
+          blackName: bName,
+          playerColor: player,
+          mode: options.mode,
+          rated: room?.rated,
+          opening: foundOpening?.name ?? null,
+          eco: foundOpening?.eco ?? null,
+          result,
+          moves: state.moves,
+          finishedAt: Date.now(),
+        });
       }
 
       if (result.reason === 'checkmate' && checkmateFx?.finisherActive && !reducedFxRef.current) {
@@ -277,7 +346,7 @@ export function SoloArena({
       last = now;
       const active = state.turn === 'w' ? 0 : 1;
       setClock((c) => c.map((v, i) => (i === active ? Math.max(0, v - elapsed) : v)));
-    }, 200);
+    }, 100);
     return () => clearInterval(id);
   }, [roundSecs, state.turn, state.moves.length, holdPlay, waiting, result]);
   useEffect(() => {
@@ -545,6 +614,11 @@ export function SoloArena({
         setPov3d((v) => !v);
         return;
       }
+      if (e.key === '?') {
+        e.preventDefault();
+        setPanel('Help');
+        return;
+      }
       const emote = ARCADE_EMOTES[Number(e.key) - 1];
       if (emote) send(emote);
     };
@@ -624,15 +698,22 @@ export function SoloArena({
     }
   }, []);
 
+  const opening = useMemo(
+    () => detectOpening(state.moves.map((m) => m.san)),
+    [state.moves],
+  );
+
   const handleCopyPgn = useCallback(() => {
     const pgn = buildPgn({
       white: whiteName,
       black: blackName,
       moves: state.moves,
       result,
+      opening: opening?.name,
+      eco: opening?.eco,
     });
     void copyText(pgn, 'pgn');
-  }, [whiteName, blackName, state.moves, result, copyText]);
+  }, [whiteName, blackName, state.moves, result, opening, copyText]);
 
   const activeFenForCopy =
     reviewPly === null
@@ -652,6 +733,23 @@ export function SoloArena({
   );
   const activeReviewTag =
     reviewMode && activeEvalIndex > 0 ? reviewSummary?.swingTags[activeEvalIndex] : undefined;
+
+  const bestMoveHintArrow = useMemo(() => {
+    if (!reviewMode || activeEvalIndex <= 0) return null;
+    const grade = volt.grades[activeEvalIndex];
+    const isMiss =
+      activeReviewTag === 'blunder' ||
+      activeReviewTag === 'inaccuracy' ||
+      grade === 'blunder' ||
+      grade === 'mistake' ||
+      grade === 'inaccuracy';
+    if (!isMiss) return null;
+    const rec = reviewEvals[activeEvalIndex - 1]?.bestMove;
+    const played = state.moves[activeEvalIndex - 1];
+    if (!rec || !played) return null;
+    if (rec.from === played.from && rec.to === played.to) return null;
+    return rec;
+  }, [reviewMode, activeEvalIndex, activeReviewTag, volt.grades, reviewEvals, state.moves]);
 
   function flip() {
     if (shared && preferences.autoFlipSolo) onUpdatePreferences({ autoFlipSolo: false });
@@ -710,6 +808,7 @@ export function SoloArena({
         wins={options.series ? displayedScore[isRival ? 1 : 0] : undefined}
         championFrame={!isRival && !spectator && preferences.pennantFrame === 'champion'}
         clock={roundSecs ? Math.ceil(clock[white ? 0 : 1] / 1000) : null}
+        clockMs={roundSecs ? clock[white ? 0 : 1] : null}
         reaction={
           activeEmote?.sender === (isRival ? 'opponent' : 'player') ? activeEmote.emote : undefined
         }
@@ -782,10 +881,22 @@ export function SoloArena({
         <Handshake />
         {room?.drawOffer === seat ? 'Draw offered' : 'Draw'}
       </button>
-      <button disabled={waiting} className="resign" onClick={() => setPanel('Resign')}>
-        <Flag />
-        Resign
-      </button>
+      {state.moves.length < 2 ? (
+        <button
+          disabled={waiting}
+          className="resign"
+          onClick={onHome}
+          title="Abort before move 2 without penalty"
+        >
+          <X />
+          Abort
+        </button>
+      ) : (
+        <button disabled={waiting} className="resign" onClick={() => setPanel('Resign')}>
+          <Flag />
+          Resign
+        </button>
+      )}
     </>
   );
   function confirm() {
@@ -808,6 +919,15 @@ export function SoloArena({
             Moves
             <BookOpen />
           </button>
+          {opening && (
+            <div
+              className={'opening-pill' + (opening.isGambit ? ' gambit' : '')}
+              title={`${opening.eco} · ${opening.name}`}
+            >
+              <b>{opening.eco}</b>
+              <span>{opening.name}</span>
+            </div>
+          )}
           {moves}
         </section>
       </div>
@@ -819,7 +939,7 @@ export function SoloArena({
           round={round}
           callout={
             waiting
-              ? 'Reconnecting…'
+              ? forfeitAt ? 'Opponent offline' : 'Reconnecting…'
               : spectator
                 ? `Spectating · ${room?.spectators ?? 1} watching`
                 : result
@@ -833,6 +953,7 @@ export function SoloArena({
         {room && (
           <div className="arena-status-row">
             <span className="signal-pill">{room.rated ? 'Rated' : 'Normal'}</span>
+            {forfeitAt && <span className="signal-pill">Forfeit in {secondsLeft}s</span>}
             <span className={'signal-pill ' + quality} title="Live WebSocket connection quality">
               {quality === 'offline' ? <WifiOff /> : <Wifi />}
               {quality === 'offline'
@@ -886,6 +1007,7 @@ export function SoloArena({
             selectedSquare={reviewBoard ? null : state.selectedSquare}
             legalTargets={reviewBoard ? new Map() : state.legalTargets}
             lastMove={reviewBoard ? reviewBoard.last : state.lastMove}
+            hintArrow={bestMoveHintArrow}
             grade={volt.grades[reviewPly ?? state.moves.length]}
             onFinishVolt={volt.active ? volt.finish : undefined}
             checkedKingSquare={reviewBoard ? reviewBoard.checkedKing : state.checkedKingSquare}
@@ -945,6 +1067,31 @@ export function SoloArena({
                 )}
               </div>
               <div className="review-export-btns">
+                <button
+                  type="button"
+                  onClick={() => setPanel('Moves')}
+                  title="Open Side-by-Side Studio to explore alternate moves & counters"
+                >
+                  <FlaskConical />
+                  Explore
+                </button>
+                {reviewSummary && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = findNextKeyMoment(
+                        state.moves.length,
+                        reviewSummary.swingTags,
+                        activeEvalIndex,
+                      );
+                      if (next !== null) setReviewPly(next);
+                    }}
+                    title="Jump to next blunder, inaccuracy, or brilliant move"
+                  >
+                    <FastForward />
+                    Key Move
+                  </button>
+                )}
                 <button type="button" onClick={handleCopyPgn}>
                   {copiedTag === 'pgn' ? <Check /> : <Copy />}
                   {copiedTag === 'pgn' ? 'PGN Copied' : 'Copy PGN'}
@@ -955,6 +1102,14 @@ export function SoloArena({
                 </button>
               </div>
             </div>
+            {reviewEvals.length > 1 && (
+              <EvalGraph
+                evals={reviewEvals}
+                swingTags={reviewSummary?.swingTags}
+                activePly={activeEvalIndex}
+                onSelectPly={(p) => setReviewPly(p === state.moves.length ? null : p)}
+              />
+            )}
           </div>
         ) : (
           reviewPly !== null && (
@@ -986,10 +1141,19 @@ export function SoloArena({
           </button>
           <button
             onClick={() => setPov3d((v) => !v)}
-            title={pov3d ? 'Switch to flat 2D top-down view' : 'Switch to 3D tabletop POV'}
+            title={pov3d ? 'Switch to flat 2D top-down view (V)' : 'Switch to 3D tabletop POV (V)'}
           >
             <Box />
             {pov3d ? '3D POV' : '2D Flat'}
+          </button>
+          <button
+            type="button"
+            className="help-btn"
+            onClick={() => setPanel('Help')}
+            title="Controls & Keyboard Shortcuts (?)"
+            aria-label="Controls and keyboard shortcuts"
+          >
+            <HelpCircle />
           </button>
           <button className="compact" onClick={() => setPanel(result ? 'Result' : 'Game')}>
             <Swords />
@@ -1009,13 +1173,15 @@ export function SoloArena({
           playerColor={player}
           playerRating={playerElo}
           playerStreak={profile.winStreak}
-          playerSubtitle={profile.rankTitle}
+          playerSubtitle={<InlineRank rating={account?.rating ?? profile.rating} />}
           rivalName={rivalName}
           rivalChampion={resolvedRivalChamp}
           rivalColor={rival}
           rivalRating={rivalElo}
           rivalSubtitle={
-            room ? 'Online Rival' : shared ? 'Local Challenger' : botProfile.tagline
+            room && rivalElo != null ? (
+              <InlineRank rating={rivalElo} />
+            ) : room ? 'Online Rival' : shared ? 'Local Challenger' : botProfile.tagline
           }
           roundLabel={
             options.series
@@ -1042,7 +1208,14 @@ export function SoloArena({
           onFinish={revealResult}
         />
       )}
-      {panel === 'Result' && result && (
+      {promotion && finishPromotion ? (
+        <RoyalForge
+          before={promotion.before}
+          after={promotion.after}
+          soundEnabled={preferences.soundEnabled}
+          onFinish={finishPromotion}
+        />
+      ) : panel === 'Result' && result && (
         <GameOverModal
           result={result}
           player={player}
@@ -1055,6 +1228,7 @@ export function SoloArena({
           score={options.series ? [score[1], score[0]].join(' – ') : ''}
           eloDelta={room?.ratingDeltas?.[seat] ?? null}
           rated={room?.rated}
+          reconnectMessage={waiting && room?.rated && !complete ? reconnectMessage : undefined}
           isGuest={!account || account.kind === 'guest'}
           ratingAfter={room?.ratings?.[seat] ?? account?.rating ?? null}
           ready={room?.ready[seat]}
@@ -1067,12 +1241,43 @@ export function SoloArena({
           onSaveAccount={onOpenAuth ? () => onOpenAuth('register') : undefined}
         />
       )}
-      {panel && panel !== 'Result' && (
-        <Dialog title={panel} onClose={() => setPanel(null)}>
-          {panel === 'Game' ? (
+      {panel === 'Moves' && (
+        <ReviewReplayDialog
+          title={result ? 'Match Review & Explore' : 'Moves Studio'}
+          match={{
+            id: 'live-arena-moves',
+            whiteName,
+            blackName,
+            playerColor: player,
+            mode: options.mode,
+            rated: room?.rated,
+            opening: opening?.name ?? null,
+            eco: opening?.eco ?? null,
+            result: result ?? null,
+            moves: state.moves,
+            finishedAt: Date.now(),
+          }}
+          preferences={preferences}
+          initialPly={reviewPly ?? state.moves.length}
+          grades={volt.grades}
+          fairPlayLock={Boolean(room) && !result}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel && panel !== 'Result' && panel !== 'Moves' && (
+        <Dialog title={panel === 'Help' ? 'Controls & Shortcuts' : panel} onClose={() => setPanel(null)}>
+          {panel === 'Help' ? (
+            <div className="shortcuts-list">
+              <div className="shortcut-row"><kbd>F</kbd><span>Flip board orientation</span></div>
+              <div className="shortcut-row"><kbd>V</kbd><span>Toggle 3D POV / 2D Flat</span></div>
+              <div className="shortcut-row"><kbd>1 – 6</kbd><span>Send arcade emote reactions</span></div>
+              <div className="shortcut-row"><kbd>← / →</kbd><span>Step backward / forward in move history</span></div>
+              <div className="shortcut-row"><kbd>Home / End</kbd><span>Jump to opening or live position</span></div>
+              <div className="shortcut-row"><kbd>Right-Click</kbd><span>Highlight square · Right-drag draws golden arrow</span></div>
+              <div className="shortcut-row"><kbd>Esc</kbd><span>Cancel queued blitz premove</span></div>
+            </div>
+          ) : panel === 'Game' ? (
             <div className="pair">{actions}</div>
-          ) : panel === 'Moves' ? (
-            moves
           ) : panel === 'Emotes' ? (
             tray
           ) : (

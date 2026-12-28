@@ -24,7 +24,8 @@ export function riveTimeline(url: string, board: string, clip: string) {
   }));
   return {
     preload,
-    async create(canvas: HTMLCanvasElement) {
+    // Motion-only artboards drive the game's own renderer through their nodes.
+    async create(canvas?: HTMLCanvasElement) {
       return createPlayer(await preload(), canvas, board, clip);
     },
   };
@@ -32,7 +33,7 @@ export function riveTimeline(url: string, board: string, clip: string) {
 
 function createPlayer(
   { runtime, file }: Awaited<ReturnType<typeof loadFile>>,
-  canvas: HTMLCanvasElement,
+  canvas: HTMLCanvasElement | undefined,
   board: string,
   clip: string,
 ) {
@@ -45,7 +46,7 @@ function createPlayer(
     throw new Error(`Missing ${board} timeline metadata`);
   }
   const animation = new runtime.LinearAnimationInstance(timeline, artboard);
-  const renderer = runtime.makeRenderer(canvas);
+  const renderer = canvas ? runtime.makeRenderer(canvas) : null;
   const duration = frames / fps;
   let previous = -1;
   return {
@@ -59,6 +60,7 @@ function createPlayer(
       animation.advance(0);
       animation.apply(1);
       artboard.advance(0);
+      if (!canvas || !renderer) return;
       renderer.beginFrame();
       renderer.save();
       renderer.align(
@@ -75,7 +77,7 @@ function createPlayer(
     dispose() {
       animation.delete();
       artboard.delete();
-      renderer.delete();
+      renderer?.delete();
     },
   };
 }

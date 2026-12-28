@@ -2,6 +2,7 @@ import type { MatchOptions } from '@arcade-chess/shared';
 import {
   analyzeGamePositions,
   chooseBotMove,
+  type AnalyzedPosition,
   type BotMoveDecision,
 } from './botEngine';
 
@@ -25,7 +26,7 @@ export type BotWorkerResponse =
     }
   | {
       id: number;
-      evals: Array<{ scoreCp: number; mateIn: number | null }>;
+      evals: AnalyzedPosition[];
     };
 
 self.addEventListener('message', (event: MessageEvent<BotWorkerRequest>) => {

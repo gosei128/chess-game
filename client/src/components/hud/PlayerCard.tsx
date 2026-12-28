@@ -13,6 +13,7 @@ interface Props {
   check: boolean;
   shared: boolean;
   clock: number | null;
+  clockMs?: number | null;
   captured: PieceType[];
   advantage: number;
   pieceSet: string;
@@ -23,7 +24,12 @@ interface Props {
   reactionKey?: number;
 }
 
-function format(seconds: number) {
+function formatClock(seconds: number, ms?: number | null) {
+  if (typeof ms === 'number' && ms > 0 && ms < 10_000) {
+    const secs = Math.floor(ms / 1000);
+    const tenths = Math.floor((ms % 1000) / 100);
+    return `0:${String(secs).padStart(2, '0')}.${tenths}`;
+  }
   return [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, '0')).join(':');
 }
 
@@ -35,6 +41,7 @@ export function PlayerCard({
   active,
   check,
   clock,
+  clockMs,
   captured,
   advantage,
   pieceSet,
@@ -96,9 +103,9 @@ export function PlayerCard({
           ))}
         </div>
       )}
-      <div className={'time' + (clock !== null && clock <= 20 ? ' danger' : '')}>
+      <div className={'time' + (clock !== null && clock <= 20 ? ' danger' : '') + (typeof clockMs === 'number' && clockMs > 0 && clockMs < 10_000 ? ' critical' : '')}>
         <Timer />
-        {clock === null ? <Unlimited aria-label="Untimed" /> : format(clock)}
+        {clock === null ? <Unlimited aria-label="Untimed" /> : formatClock(clock, clockMs)}
       </div>
       {reaction && <EmoteBubble key={reactionKey} emote={reaction} />}
     </section>

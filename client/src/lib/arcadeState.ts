@@ -1,3 +1,5 @@
+import { DEFAULT_RATING } from '@arcade-chess/shared';
+
 export interface EmoteDef {
   id: string;
   hotkey: number;
@@ -58,8 +60,7 @@ export interface ArcadeProfile {
   coins: number;
   gems: number;
   winStreak: number;
-  rankTitle: string;
-  rankShort: string;
+  rating: number;
 }
 
 const PROFILE_STORAGE_KEY = 'chess-arcade:profile:v1';
@@ -71,8 +72,7 @@ export const DEFAULT_ARCADE_PROFILE: ArcadeProfile = {
   coins: 1250,
   gems: 320,
   winStreak: 3,
-  rankTitle: 'GOLD RANK III',
-  rankShort: 'GOLD I',
+  rating: DEFAULT_RATING,
 };
 
 export function loadArcadeProfile(): ArcadeProfile {
@@ -87,8 +87,7 @@ export function loadArcadeProfile(): ArcadeProfile {
       coins: typeof parsed.coins === 'number' ? parsed.coins : DEFAULT_ARCADE_PROFILE.coins,
       gems: typeof parsed.gems === 'number' ? parsed.gems : DEFAULT_ARCADE_PROFILE.gems,
       winStreak: typeof parsed.winStreak === 'number' ? parsed.winStreak : DEFAULT_ARCADE_PROFILE.winStreak,
-      rankTitle: typeof parsed.rankTitle === 'string' ? parsed.rankTitle : DEFAULT_ARCADE_PROFILE.rankTitle,
-      rankShort: typeof parsed.rankShort === 'string' ? parsed.rankShort : DEFAULT_ARCADE_PROFILE.rankShort,
+      rating: typeof parsed.rating === 'number' ? parsed.rating : DEFAULT_RATING,
     };
   } catch {
     return { ...DEFAULT_ARCADE_PROFILE };

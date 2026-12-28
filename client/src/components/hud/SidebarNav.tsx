@@ -12,6 +12,7 @@ import {
 import type { AccountProfile, UserPreferences } from '@arcade-chess/shared';
 import type { ArcadeProfile } from '../../lib/arcadeState';
 import { ChessArcadeLogo } from './ArcadeIcons';
+import { RankBadge } from './RankBadge';
 import { sections, type Section } from './TopNavBar';
 import type { AuthModalMode } from './AuthModal';
 
@@ -165,7 +166,10 @@ export function SidebarNav({
             aria-label="Open player profile"
           >
             <div className="sb-profile-top">
-              <img src={`/assets/emote-${preferences.champion ?? account?.champion ?? 4}.png`} alt="" />
+              <span className="sb-avatar">
+                <img src={`/assets/emote-${preferences.champion ?? account?.champion ?? 4}.png`} alt="" />
+                <RankBadge rating={account?.rating ?? profile.rating} size={20} />
+              </span>
               <div className="sb-profile-meta">
                 <strong>{displayName}</strong>
                 <small>

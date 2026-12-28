@@ -6,10 +6,14 @@ export function Dialog({
   title,
   children,
   onClose,
+  className,
+  hideHeader = false,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
+  className?: string;
+  hideHeader?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -20,6 +24,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
+      className={className}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault();
@@ -29,13 +34,15 @@ export function Dialog({
         if (e.target === ref.current) onClose();
       }}
     >
-      <div className="sheet">
-        <div className="sheet-heading">
-          <h2>{title}</h2>
-          <button className="sheet-close" onClick={onClose} aria-label="Close">
-            <X />
-          </button>
-        </div>
+      <div className={'sheet' + (className ? ' ' + className + '-sheet' : '')}>
+        {!hideHeader && (
+          <div className="sheet-heading">
+            <h2>{title}</h2>
+            <button className="sheet-close" onClick={onClose} aria-label="Close">
+              <X />
+            </button>
+          </div>
+        )}
         {children}
       </div>
     </dialog>

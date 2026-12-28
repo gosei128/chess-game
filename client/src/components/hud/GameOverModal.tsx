@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { DEFAULT_RATING } from '@arcade-chess/shared';
+import { DEFAULT_RATING, ratingToTier } from '@arcade-chess/shared';
+import { RankBadge } from './RankBadge';
 import type { GameEndReason, GameResult, MoveRecord, PieceColor } from '@arcade-chess/shared';
 import { RotateCw, ArrowRight, BarChart3, Check, Copy, ShieldCheck } from 'lucide-react';
 import { Dialog } from './NavOverlays';
@@ -15,6 +16,7 @@ const REASON_LABELS: Record<GameEndReason, string> = {
   'fifty-move': '50-MOVE DRAW',
   'draw-agreement': 'MUTUAL DRAW',
   resignation: 'RESIGNATION',
+  forfeit: 'SERIES FORFEIT',
   timeout: 'TIME EXPIRED',
 };
 
@@ -29,6 +31,7 @@ interface Props {
   score: string;
   eloDelta?: number | null;
   rated?: boolean;
+  reconnectMessage?: string;
   isGuest?: boolean;
   ratingAfter?: number | null;
   complete: boolean;
@@ -53,6 +56,7 @@ export function GameOverModal({
   score,
   eloDelta,
   rated,
+  reconnectMessage,
   isGuest = false,
   ratingAfter,
   complete,
@@ -68,7 +72,10 @@ export function GameOverModal({
   const [copiedPgn, setCopiedPgn] = useState(false);
   const draw = result.winner === 'draw',
     won = result.winner === player;
-  const title = draw ? 'Game drawn' : (won ? name : rival) + ' wins!';
+  const forfeited = result.reason === 'forfeit';
+  const rankChanged = rated && complete && ratingAfter != null && eloDelta != null &&
+    ratingToTier(ratingAfter) !== ratingToTier(ratingAfter - eloDelta);
+  const title = draw ? 'Game drawn' : (won ? name : rival) + (forfeited ? ' wins the series!' : ' wins!');
   const counts = { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0 };
   for (const move of moves) if (move.captured && move.color === player) counts[move.piece]++;
   const [piece, n] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
@@ -97,21 +104,31 @@ export function GameOverModal({
       </div>
       <div className="rewards">
         <h3>
-          {n ? 'MVP · ' + names[piece] : 'Match rewards'}
+          {forfeited ? 'Series result' : n ? 'MVP · ' + names[piece] : 'Match rewards'}
           <span className="reward-badges">
             {typeof eloDelta === 'number' && (
               <b className={'elo-delta ' + (eloDelta === 0 ? '' : eloDelta > 0 ? 'up' : 'down')}>
                 {score && 'Series '}{eloDelta > 0 ? `+${eloDelta}` : eloDelta} Elo
               </b>
             )}
-            <strong>+{xp} XP</strong>
+            {xp > 0 && <strong>+{xp} XP</strong>}
           </span>
         </h3>
+        {rankChanged && (
+          <div className="rank-reward">
+            <RankBadge rating={ratingAfter} size={54} />
+            <div>
+              <small>{eloDelta > 0 ? 'Rank up!' : 'New rank'}</small>
+              <b>{ratingToTier(ratingAfter)} · {ratingAfter} Elo</b>
+            </div>
+          </div>
+        )}
         <LevelBar profile={profile} />
-        <p>
+        {forfeited && <p>{won ? rival : name} left before the series ended.</p>}
+        {xp > 0 && <p>
           {count} {count === 1 ? 'move' : 'moves'} · {captures}{' '}
           {captures === 1 ? 'capture' : 'captures'} · +{draw ? 45 : won ? 85 : 30} coins
-        </p>
+        </p>}
         {isGuest && onSaveAccount && (
           <button type="button" className="guest-save-inline" onClick={onSaveAccount}>
             <ShieldCheck />
@@ -119,8 +136,9 @@ export function GameOverModal({
           </button>
         )}
       </div>
-      {requested && <p>{rival} is ready to play.</p>}
-      <button className="primary" disabled={ready} onClick={onContinue}>
+      {reconnectMessage && <p role="status">{reconnectMessage}</p>}
+      {requested && !reconnectMessage && <p>{rival} is ready to play.</p>}
+      {!forfeited && <button className="primary" disabled={ready || !!reconnectMessage} onClick={onContinue}>
         {ready ? (
           'Waiting for friend…'
         ) : complete ? (
@@ -134,7 +152,7 @@ export function GameOverModal({
             <ArrowRight />
           </>
         )}
-      </button>
+      </button>}
       {onReview && moves.length > 0 && (
         <div className="pair">
           <button className="soft" onClick={onReview}>
@@ -160,8 +178,8 @@ export function GameOverModal({
         <button className="soft" onClick={onView}>
           View board
         </button>
-        <button className="soft" onClick={onHome}>
-          Play hub
+        <button className={forfeited ? 'primary' : 'soft'} onClick={onHome}>
+          {rated && !complete ? 'Leave series' : 'Play hub'}
         </button>
       </div>
     </Dialog>

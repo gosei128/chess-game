@@ -23,6 +23,7 @@ import { VoltBurst } from './VoltBurst';
 import { CheckmateFinisher } from './CheckmateFinisher';
 import { RoyalRibbon, type RibbonHandle } from './RoyalRibbon';
 import { MoveDashFx, getAnimatedDestSquares, type MoveAnimMode } from './MoveDashFx';
+import { buildBoardArrowGeometry } from '../../lib/boardArrows';
 
 export interface BoardPopupFx {
   id: number;
@@ -66,6 +67,7 @@ interface ChessBoardProps {
   allowedColors?: PieceColor[];
   allowPremove?: boolean;
   premove?: { from: Square; to: Square } | null;
+  hintArrow?: { from: Square; to: Square } | null;
   onQueuePremove?: (from: Square, to: Square) => void;
   onCancelPremove?: () => void;
   onSelectSquare: (square: Square) => void;
@@ -132,6 +134,7 @@ export function ChessBoard({
   allowedColors = ['w', 'b'],
   allowPremove = false,
   premove = null,
+  hintArrow = null,
   onQueuePremove,
   onCancelPremove,
   onSelectSquare,
@@ -727,53 +730,82 @@ export function ChessBoard({
             )}
           </AnimatePresence>
 
-          {/* Right-drag tactical annotation arrows */}
-          {arrows.length > 0 && (
+          {/* Smooth tactical annotation arrows + Emerald coach / Best-Move arrow (L-shaped for Knights) */}
+          {(arrows.length > 0 || hintArrow) && (
             <svg
               className="board-arrows-svg pointer-events-none absolute inset-0 z-[28] h-full w-full"
               viewBox="0 0 800 800"
+              shapeRendering="geometricPrecision"
               aria-hidden="true"
             >
-              {arrows.map((arrow) => {
-                const from = squareToGridCoords(arrow.from, orientation);
-                const to = squareToGridCoords(arrow.to, orientation);
-                const x1 = from.col * 100 + 50;
-                const y1 = from.row * 100 + 50;
-                const x2 = to.col * 100 + 50;
-                const y2 = to.row * 100 + 50;
-                const dx = x2 - x1;
-                const dy = y2 - y1;
-                const len = Math.hypot(dx, dy) || 1;
-                const ux = dx / len;
-                const uy = dy / len;
-                const px = -uy;
-                const py = ux;
-                const headLen = 34;
-                const headHalf = 22;
-                const shaftHalf = 9;
-                const startX = x1 + ux * 16;
-                const startY = y1 + uy * 16;
-                const baseX = x2 - ux * headLen;
-                const baseY = y2 - uy * headLen;
-                const pts = [
-                  `${startX + px * shaftHalf},${startY + py * shaftHalf}`,
-                  `${baseX + px * shaftHalf},${baseY + py * shaftHalf}`,
-                  `${baseX + px * headHalf},${baseY + py * headHalf}`,
-                  `${x2},${y2}`,
-                  `${baseX - px * headHalf},${baseY - py * headHalf}`,
-                  `${baseX - px * shaftHalf},${baseY - py * shaftHalf}`,
-                  `${startX - px * shaftHalf},${startY - py * shaftHalf}`,
-                ].join(' ');
-                return (
-                  <polygon
-                    key={`${arrow.from}-${arrow.to}`}
-                    points={pts}
-                    fill="#ffd565"
-                    fillOpacity="0.88"
-                    stroke="#090f24"
-                    strokeWidth="5"
-                    strokeLinejoin="round"
+              <defs>
+                <filter id="board-arrow-shadow" x="-15%" y="-15%" width="130%" height="130%">
+                  <feDropShadow
+                    dx="0"
+                    dy="3.5"
+                    stdDeviation="3"
+                    floodColor="#060c1f"
+                    floodOpacity="0.42"
                   />
+                </filter>
+              </defs>
+              {[
+                ...(hintArrow ? [{ ...hintArrow, kind: 'hint' as const }] : []),
+                ...arrows.map((a) => ({ ...a, kind: 'user' as const })),
+              ].map((arrow) => {
+                const geom = buildBoardArrowGeometry(arrow.from, arrow.to, orientation);
+                const isHint = arrow.kind === 'hint';
+                const fillColor = isHint ? '#5df26f' : '#ffd65a';
+                const outlineColor = isHint ? '#0a2915' : '#181a2e';
+                return (
+                  <g
+                    key={`${arrow.kind}-${arrow.from}-${arrow.to}`}
+                    data-arrow-shape={geom.isKnight ? 'knight-l' : 'straight'}
+                    opacity={isHint ? 0.93 : 0.9}
+                    filter="url(#board-arrow-shadow)"
+                  >
+                    {/* Crisp rounded outer rim painted behind fill so shaft & head merge seamlessly */}
+                    <path
+                      d={geom.shaftPath}
+                      fill="none"
+                      stroke={outlineColor}
+                      strokeWidth="22"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d={geom.headPath}
+                      fill={outlineColor}
+                      stroke={outlineColor}
+                      strokeWidth="5.5"
+                      strokeLinejoin="round"
+                    />
+                    {/* Smooth vibrant fill layer */}
+                    <path
+                      d={geom.shaftPath}
+                      fill="none"
+                      stroke={fillColor}
+                      strokeWidth="16.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d={geom.headPath}
+                      fill={fillColor}
+                      stroke={fillColor}
+                      strokeWidth="1.6"
+                      strokeLinejoin="round"
+                    />
+                    {/* Subtle glossy sheen along the arrow centerline */}
+                    <path
+                      d={geom.sheenPath}
+                      fill="none"
+                      stroke="rgba(255,255,255,0.34)"
+                      strokeWidth="4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </g>
                 );
               })}
             </svg>

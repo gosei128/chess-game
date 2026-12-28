@@ -96,7 +96,7 @@ test('escalating Bo3 steps round clocks from 5m to 3m to 1m tiebreaker', () => {
 // Live Socket.io Integration Tests (Ephemeral Server + Real WebSocket Clients)
 // =========================================================================
 
-async function startTestServer() {
+async function startTestServer(graceMs?: number) {
   const store = new AccountStore(null);
   let roomsRef: ReturnType<typeof attachRooms> | null = null;
   const httpServer = http.createServer((req, res) => {
@@ -107,7 +107,7 @@ async function startTestServer() {
       }
     });
   });
-  const rooms = attachRooms(httpServer, store);
+  const rooms = attachRooms(httpServer, store, graceMs);
   roomsRef = rooms;
   await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
   const { port } = httpServer.address() as AddressInfo;
@@ -420,7 +420,7 @@ for (const source of ['queue', 'friend'] as const) {
     try {
       const a = env.store.createGuest();
       const b = env.store.createGuest();
-      // Start Bob above the rating floor so the loss is observable.
+      // Give Bob a higher starting rating to test an upset.
       env.store.recordOnlineMatch({
         idempotencyKey: 'prior-win', pool: 'blitz', rated: true,
         whiteId: b.account.id, blackId: env.store.createGuest().account.id,
@@ -483,8 +483,8 @@ for (const source of ['queue', 'friend'] as const) {
       }
       await play(bob, source === 'friend');
       assert.deepEqual(state.wins, [2, source === 'queue' ? 0 : 1]);
-      assert.deepEqual(state.ratingDeltas, [21, -20]);
-      assert.deepEqual(state.ratings, [421, 400]);
+      assert.deepEqual(state.ratingDeltas, [21, -21]);
+      assert.deepEqual(state.ratings, [421, 399]);
       const winner = env.store.getAccountProfile(a.account.id)!;
       assert.equal(winner.gamesPlayed, 1);
       assert.equal(winner.wins, 1);
@@ -510,6 +510,158 @@ for (const source of ['queue', 'friend'] as const) {
     }
   });
 }
+
+async function startRatedSeries(env: Awaited<ReturnType<typeof startTestServer>>) {
+  const a = env.store.createGuest();
+  const b = env.store.createGuest();
+  const alice = await env.connect(`${SESSION_COOKIE_NAME}=${a.sessionToken}`);
+  const bob = await env.connect(`${SESSION_COOKIE_NAME}=${b.sessionToken}`);
+  const opts = { ...RATED_OPTS, series: true };
+  const queued = waitForEvent<QueueStatus>(alice, 'queue:status');
+  const token = waitForEvent<{ code: string; token: string }>(alice, 'resumeToken');
+  alice.emit('queue:join', 'Alice', opts, 1);
+  await queued;
+  const paired = waitForEvent<RoomState>(bob, 'state');
+  bob.emit('queue:join', 'Bob', opts, 2);
+  const state = await paired;
+  return { alice, bob, state, resume: await token, a: a.account.id, b: b.account.id };
+}
+
+test('leaving before the opening move forfeits the rated series exactly once', async () => {
+  const env = await startTestServer();
+  try {
+    const { alice, bob, state, a, b } = await startRatedSeries(env);
+    const ended = waitForEvent<RoomState>(bob, 'state', (s) => s.result?.reason === 'forfeit');
+    assert.equal((await emitAction(alice, 'forfeit', undefined, state.matchId)).ok, true);
+    const final = await ended;
+    assert.deepEqual(final.wins, [0, 2]);
+    assert.equal(final.result?.winner, 'b');
+    assert.deepEqual(final.ratingDeltas, [-20, 20]);
+    assert.equal((await emitAction(alice, 'forfeit', undefined, state.matchId)).ok, false);
+    alice.disconnect();
+    assert.equal((await emitAction(bob, 'next', undefined, state.matchId)).ok, false);
+    assert.equal(env.store.getRating(a), 380);
+    assert.equal(env.store.getAccountProfile(a)!.poolRatings?.series?.elo, 380);
+    assert.equal(env.store.getRating(b), 420);
+    assert.equal(env.store.getAccountProfile(b)!.poolRatings?.series?.wins, 1);
+    assert.equal(env.store.getRecentMatches(b).length, 1);
+    assert.equal(env.store.getAccountProfile(b)!.coins, 250);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('departing while ahead between rounds preserves the round and awards the opponent the series', async () => {
+  const env = await startTestServer();
+  try {
+    const { alice, bob, state, a, b } = await startRatedSeries(env);
+    for (const [i, m] of ['e2e4', 'e7e5', 'g1f3', 'b8c6'].entries()) {
+      await emitAction(i % 2 ? bob : alice, 'move', { from: m.slice(0, 2), to: m.slice(2) }, state.matchId);
+    }
+    const first = waitForEvent<RoomState>(bob, 'state', (s) => !!s.result);
+    await emitAction(bob, 'resign', undefined, state.matchId);
+    assert.deepEqual((await first).wins, [1, 0]);
+    await emitAction(bob, 'next', undefined, state.matchId);
+    const coins = env.store.getAccountProfile(b)!.coins;
+    const ended = waitForEvent<RoomState>(bob, 'state', (s) => s.result?.reason === 'forfeit');
+    alice.disconnect();
+    const final = await ended;
+    assert.equal(final.result?.winner, 'w');
+    assert.deepEqual(final.wins, [1, 2]);
+    assert.deepEqual(final.ready, [false, false]);
+    assert.equal(final.away, null);
+    assert.equal(env.store.getAccountProfile(b)!.coins, coins);
+    assert.equal(env.store.getAccountProfile(a)!.losses, 1);
+    assert.equal(env.store.getAccountProfile(b)!.wins, 1);
+    const history = env.store.getRecentMatches(b);
+    assert.equal(history.length, 2);
+    assert.equal(history.find((m) => m.rated)?.reason, 'forfeit');
+    assert.equal(history.find((m) => !m.rated)?.reason, 'resignation');
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('a dropped connection can resume, but an expired grace period awards a rated series win', async () => {
+  const env = await startTestServer(500);
+  try {
+    const { alice, bob, state, resume, a, b } = await startRatedSeries(env);
+    const away = waitForEvent<RoomState>(bob, 'state', (s) => s.away === 0);
+    alice.io.engine.close();
+    const paused = await away;
+    assert.equal(paused.result, null);
+    assert.ok(paused.forfeitAt! > paused.serverTime!);
+    const back = await env.connect();
+    const restored = waitForEvent<RoomState>(bob, 'state', (s) => s.away === null);
+    back.emit('resume', resume.code, resume.token);
+    const resumed = await restored;
+    assert.equal(resumed.result, null);
+    assert.equal(resumed.forfeitAt, undefined);
+    assert.equal((await emitAction(back, 'move', { from: 'e2', to: 'e4' }, state.matchId)).ok, true);
+    const dropped = waitForEvent<RoomState>(bob, 'state', (s) => s.away === 0);
+    const ended = waitForEvent<RoomState>(bob, 'state', (s) => s.result?.reason === 'forfeit');
+    back.io.engine.close();
+    await dropped;
+    assert.equal(env.store.getRating(a), 400);
+    assert.equal(env.store.getRating(b), 400);
+    const final = await ended;
+    assert.equal(final.away, null);
+    assert.equal(final.forfeitAt, undefined);
+    assert.deepEqual(final.wins, [0, 2]);
+    assert.deepEqual(final.ratings, [380, 420]);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('a spectator or replaced connection leaving a rated friend series cannot forfeit a seat', async () => {
+  const env = await startTestServer();
+  try {
+    const host = await env.connect();
+    const guest = await env.connect();
+    const observer = await env.connect();
+    const replacement = await env.connect();
+    const opts = { ...RATED_OPTS, series: true };
+    const token = waitForEvent<{ code: string; token: string }>(host, 'resumeToken');
+    host.emit('enter', 'Alice', opts, null, 1);
+    const saved = await token;
+    const ready = waitForEvent<RoomState>(guest, 'state');
+    guest.emit('enter', 'Bob', opts, saved.code, 2);
+    const { matchId } = await ready;
+    const watching = waitForEvent<RoomState>(observer, 'state');
+    observer.emit('enter', 'Watcher', opts, saved.code, 3);
+    await watching;
+    assert.equal((await emitAction(observer, 'forfeit', undefined, matchId)).ok, false);
+    observer.disconnect();
+    const seated = waitForEvent<RoomState>(replacement, 'state');
+    replacement.emit('resume', saved.code, saved.token);
+    await seated;
+    host.disconnect();
+    assert.equal((await emitAction(replacement, 'move', { from: 'e2', to: 'e4' }, matchId)).ok, true);
+    const ended = waitForEvent<RoomState>(guest, 'state', (s) => !!s.result);
+    replacement.disconnect();
+    assert.deepEqual((await ended).wins, [0, 2]);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('no series forfeit for waiting rooms, Normal games, singles or completed series', () => {
+  const duel = new Duel('ABC123', 'Alice', { ...RATED_OPTS, series: true }, 1);
+  assert.equal(duel.forfeitSeries(0), false);
+  duel.state.names.push('Bob');
+  duel.state.rated = false;
+  assert.equal(duel.forfeitSeries(0), false);
+  duel.state.rated = true;
+  duel.state.options.series = false;
+  assert.equal(duel.forfeitSeries(0), false);
+  duel.state.options.series = true;
+  duel.state.wins = [1, 0];
+  duel.finish({ winner: 'w', reason: 'checkmate' });
+  assert.equal(duel.forfeitSeries(0), false);
+  assert.deepEqual(duel.state.wins, [2, 0]);
+  assert.equal(duel.state.result?.reason, 'checkmate');
+});
 
 test('joining a rated friend room requires an explicit opt-in before taking the second seat', async () => {
   const env = await startTestServer();
@@ -564,6 +716,7 @@ test('live Socket.io + API: Quick-Play matchmaking pairs cookie-authenticated pl
     const accB = (await regB.json()) as { account: { id: string; rating: number; kind: string } };
 
     assert.equal(accA.account.rating, 400);
+    assert.equal(accA.account.tier, 'BRONZE I');
     assert.equal(accA.account.peakRating, 400);
     assert.equal(accA.account.botRating, 400);
     assert.equal(accB.account.rating, 400);
@@ -602,17 +755,21 @@ test('live Socket.io + API: Quick-Play matchmaking pairs cookie-authenticated pl
 
     const { deltaA } = computeEloDelta(400, 400, 1, 0, 0);
     assert.equal(deltaA, 20); // Provisional K=40 => +20 on equal rating
-    assert.deepEqual(endState.ratingDeltas, [20, 0]); // The loser is already at the floor.
+    assert.deepEqual(endState.ratingDeltas, [20, -20]);
     assert.equal(env.store.getRating(accA.account.id), 420);
-    assert.equal(env.store.getRating(accB.account.id), 400);
+    assert.equal(env.store.getRating(accB.account.id), 380);
+    assert.equal(env.store.getAccountProfile(accB.account.id)!.tier, 'BRONZE II');
+    assert.equal(env.store.getAccountProfile(accB.account.id)!.peakRating, 400);
 
     // 4. Live /api/leaderboard reflects AlphaKing ranked above BetaQueen
     const lb = (await (await fetch(`${env.url}/api/leaderboard`)).json()) as {
-      entries: Array<{ id: string; rating: number }>;
+      entries: Array<{ id: string; rating: number; tier: string }>;
     };
     const idxA = lb.entries.findIndex((e) => e.id === accA.account.id);
     const idxB = lb.entries.findIndex((e) => e.id === accB.account.id);
     assert.ok(idxA !== -1 && idxB !== -1 && idxA < idxB);
+    assert.equal(lb.entries[idxA].tier, 'BRONZE I');
+    assert.equal(lb.entries[idxB].tier, 'BRONZE II');
 
     // 5. Match history endpoint returns the recorded match for AlphaKing
     const histRes = await fetch(`${env.url}/api/matches/me`, { headers: { cookie: cookieA } });

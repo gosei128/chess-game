@@ -1,0 +1,60 @@
+"""Write only the Royal Forge motion tracks to a Rive v7 runtime file."""
+from pathlib import Path
+import struct
+from xml.etree import ElementTree
+
+root = Path(__file__).resolve().parent
+board = ElementTree.parse(root / "rive/scene.rml").find("Artboard")
+timeline = board.find("LinearAnimation")
+
+
+def uint(value):
+    n = int(value)
+    return bytes([n]) if n < 128 else bytes([128 | (n & 127)]) + uint(n >> 7)
+
+
+def number(value):
+    return struct.pack("<f", float(value))
+
+
+def name(element):
+    raw = element.attrib["name"].encode()
+    return uint(len(raw)) + raw
+
+
+# Object and property IDs from 'rive schema'. Each property list ends with 0.
+data = bytearray(b"RIVE" + uint(7) + uint(0) + uint(0) + uint(0))
+
+
+def record(kind, *properties):
+    data.extend(uint(kind))
+    for key, value in properties:
+        data.extend(uint(key) + value)
+    data.extend(uint(0))
+
+
+record(23)  # Backboard
+record(1, (4, name(board)), (7, number(board.get("width"))), (8, number(board.get("height"))))
+nodes = {}
+for i, node in enumerate(board.findall("Node"), 1):
+    nodes[node.get("id")] = i
+    record(2, (4, name(node)), (5, uint(0)))
+
+curves = {}
+for i, curve in enumerate(timeline.iter("CubicEaseInterpolator"), len(nodes) + 1):
+    curves[curve] = i
+    record(28, *((63 + j, number(curve.get(k))) for j, k in enumerate(("x1", "y1", "x2", "y2"))))
+
+record(31, (55, name(timeline)), (56, uint(timeline.get("fps"))), (57, uint(timeline.get("duration"))))
+for obj in timeline.findall("KeyedObject"):
+    record(25, (51, uint(nodes[obj.get("objectId")])))
+    for prop in obj.findall("KeyedProperty"):
+        record(26, (53, uint({"x": 13, "y": 14}[prop.get("property")])))
+        for key in prop.findall("KeyFrameDouble"):
+            mode = {"hold": 0, "linear": 1, "cubic": 2}[key.get("interpolationType", "hold")]
+            fields = [(67, uint(key.get("frame"))), (68, uint(mode)), (70, number(key.get("value")))]
+            if mode == 2:
+                fields.append((69, uint(curves[key.find("CubicEaseInterpolator")])))
+            record(30, *fields)
+
+(root.parents[1] / "client/src/assets/royal-forge.riv").write_bytes(data)

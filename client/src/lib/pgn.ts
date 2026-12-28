@@ -1,4 +1,4 @@
-import type { GameResult, MoveRecord } from '@arcade-chess/shared';
+import type { GameResult, MoveRecord, Square } from '@arcade-chess/shared';
 import type { MoveQuality } from './moveQuality';
 
 export interface PositionEval {
@@ -6,6 +6,8 @@ export interface PositionEval {
   scoreCp: number;
   /** Mate in N moves if forced mate detected (+N = White mates, -N = Black mates) */
   mateIn: number | null;
+  /** Engine-recommended best move from this position (for Best-Move review arrows) */
+  bestMove?: { from: Square; to: Square } | null;
 }
 
 export interface ReviewSummary {
@@ -41,9 +43,11 @@ export function buildPgn(params: {
   black: string;
   moves: MoveRecord[];
   result: GameResult | null;
+  opening?: string | null;
+  eco?: string | null;
   date?: Date;
 }): string {
-  const { white, black, moves, result, date = new Date() } = params;
+  const { white, black, moves, result, opening, eco, date = new Date() } = params;
   const yyyy = date.getFullYear();
   const mm = String(date.getMonth() + 1).padStart(2, '0');
   const dd = String(date.getDate()).padStart(2, '0');
@@ -63,6 +67,8 @@ export function buildPgn(params: {
     `[Black "${black.replace(/"/g, "'")}"]`,
     `[Result "${pgnResult}"]`,
   ];
+  if (eco) headers.push(`[ECO "${eco}"]`);
+  if (opening) headers.push(`[Opening "${opening.replace(/"/g, "'")}"]`);
 
   const tokens: string[] = [];
   for (let i = 0; i < moves.length; i++) {
@@ -138,4 +144,20 @@ export function computeReviewStats(
     inaccuracies,
     swingTags,
   };
+}
+
+/** Finds the next turning-point ply (blunder, inaccuracy, or brilliant) after `currentPly`, wrapping cleanly. */
+export function findNextKeyMoment(
+  totalPlies: number,
+  swingTags: ReviewSummary['swingTags'],
+  currentPly: number,
+): number | null {
+  const keyPlies = Object.entries(swingTags)
+    .filter(([, tag]) => tag === 'blunder' || tag === 'inaccuracy' || tag === 'brilliant')
+    .map(([ply]) => Number(ply))
+    .filter((p) => p >= 1 && p <= totalPlies)
+    .sort((a, b) => a - b);
+  if (keyPlies.length === 0) return null;
+  const next = keyPlies.find((p) => p > currentPly);
+  return next ?? keyPlies[0];
 }

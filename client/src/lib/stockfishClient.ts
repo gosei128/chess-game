@@ -109,9 +109,15 @@ export class StockfishClient {
     this.initTimer = setTimeout(() => {
       this.initTimer = null;
       if (!readyAcked && !this.terminated) {
+        this.terminated = true;
+        try {
+          this.transport.terminate();
+        } catch {
+          // Ignore worker cleanup errors
+        }
         rejectReady(new Error('Stockfish UCI initialization timed out'));
       }
-    }, 10000);
+    }, 15000);
 
     this.transport.onError?.((err) => {
       if (this.initTimer) {
@@ -119,7 +125,10 @@ export class StockfishClient {
         this.initTimer = null;
       }
       const error = err instanceof Error ? err : new Error(String(err));
-      if (!readyAcked) rejectReady(error);
+      if (!readyAcked) {
+        this.terminated = true;
+        rejectReady(error);
+      }
       if (this.activeSearch) {
         clearTimeout(this.activeSearch.timer);
         this.activeSearch.reject(error);

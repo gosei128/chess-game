@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Crown, LogIn, LogOut, ShieldCheck, Sparkles, Trophy, UserPlus } from 'lucide-react';
+import { Crown, LogIn, LogOut, ShieldCheck, Sparkles, UserPlus } from 'lucide-react';
+import { RankBadge } from './RankBadge';
 import type { AccountProfile, MatchSummary } from '@arcade-chess/shared';
 import {
   ensureGuestSession,
@@ -13,6 +14,7 @@ import { Dialog } from './NavOverlays';
 export type AuthModalMode = 'login' | 'register' | 'account';
 
 interface AuthModalProps {
+  confirmSignOut?: () => boolean;
   mode: AuthModalMode;
   account: AccountProfile | null;
   defaultNickname: string;
@@ -22,6 +24,7 @@ interface AuthModalProps {
 }
 
 export function AuthModal({
+  confirmSignOut,
   mode: initialMode,
   account,
   defaultNickname,
@@ -105,6 +108,7 @@ export function AuthModal({
   }
 
   async function handleLogout() {
+    if (confirmSignOut && !confirmSignOut()) return;
     setBusy(true);
     await logoutAccount();
     setBusy(false);
@@ -118,7 +122,7 @@ export function AuthModal({
         <div className="auth-account-head">
           <div className="auth-badge-row">
             <span className="auth-tier-pill">
-              <Trophy />
+              <RankBadge rating={account.rating} />
               {account.rating}
               {account.provisional ? '?' : ''} Elo · {account.tier}
             </span>

@@ -1,6 +1,45 @@
-import { MIN_RATING } from './types.js';
+import { MIN_RATING, type RoomState } from './types.js';
+
+export const MIN_RATED_PLIES = 4;
+
+export function isOpenRatedSeries(room: RoomState): boolean {
+  return room.rated === true && room.options.series && room.names.length === 2 && !room.wins.includes(2);
+}
 
 export const PROVISIONAL_GAMES_THRESHOLD = 15;
+
+export const PVP_TIERS = [
+  { min: MIN_RATING, title: 'BRONZE III' },
+  { min: 300, title: 'BRONZE II' },
+  { min: 400, title: 'BRONZE I' },
+  { min: 500, title: 'SILVER III' },
+  { min: 600, title: 'SILVER II' },
+  { min: 700, title: 'SILVER I' },
+  { min: 800, title: 'GOLD III' },
+  { min: 900, title: 'GOLD II' },
+  { min: 1000, title: 'GOLD I' },
+  { min: 1100, title: 'PLATINUM III' },
+  { min: 1200, title: 'PLATINUM II' },
+  { min: 1300, title: 'PLATINUM I' },
+  { min: 1400, title: 'DIAMOND III' },
+  { min: 1500, title: 'DIAMOND II' },
+  { min: 1600, title: 'DIAMOND I' },
+  { min: 1700, title: 'MASTER III' },
+  { min: 1800, title: 'MASTER II' },
+  { min: 1900, title: 'MASTER I' },
+  { min: 2000, title: 'GRANDMASTER' },
+] as const;
+
+export function ratingToTier(rating: number): string {
+  for (let i = PVP_TIERS.length - 1; i > 0; i--) {
+    if (rating >= PVP_TIERS[i].min) return PVP_TIERS[i].title;
+  }
+  return PVP_TIERS[0].title;
+}
+
+export function nextRatingTier(rating: number) {
+  return PVP_TIERS.find((tier) => tier.min > rating);
+}
 
 export function kFactorFor(rating: number, gamesPlayed: number): number {
   if (gamesPlayed < PROVISIONAL_GAMES_THRESHOLD) return 40;

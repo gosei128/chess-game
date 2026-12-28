@@ -285,32 +285,66 @@ export function chooseBotMove(
   };
 }
 
+export interface AnalyzedPosition {
+  scoreCp: number;
+  mateIn: number | null;
+  bestMove?: { from: Square; to: Square } | null;
+}
+
 /**
  * Evaluates a single FEN position from White's perspective using a shallow
- * alpha-beta search so Post-Game Review has accurate tactical scores.
+ * alpha-beta search, returning both centipawn score and engine best move.
  */
-export function evaluatePosition(
-  fen: string,
-  depth = 2,
-): { scoreCp: number; mateIn: number | null } {
+export function evaluatePosition(fen: string, depth = 2): AnalyzedPosition {
   const chess = new Chess(fen);
   if (chess.isCheckmate()) {
-    // Side to move is checkmated
-    return { scoreCp: chess.turn() === 'w' ? -99999 : 99999, mateIn: chess.turn() === 'w' ? -1 : 1 };
+    return {
+      scoreCp: chess.turn() === 'w' ? -99999 : 99999,
+      mateIn: chess.turn() === 'w' ? -1 : 1,
+      bestMove: null,
+    };
   }
   if (chess.isDraw()) {
-    return { scoreCp: 0, mateIn: null };
+    return { scoreCp: 0, mateIn: null, bestMove: null };
   }
   const maximizing = chess.turn() === 'w';
   const deadline = performance.now() + 45;
-  const val = alphabeta(chess, depth, -Infinity, Infinity, maximizing, 'w', deadline, false);
-  if (Math.abs(val) > 50000) {
-    return { scoreCp: val > 0 ? 99999 : -99999, mateIn: val > 0 ? 1 : -1 };
+  const moves = chess.moves({ verbose: true }).sort((a, b) => moveOrderScore(b) - moveOrderScore(a));
+  if (moves.length === 0) return { scoreCp: 0, mateIn: null, bestMove: null };
+
+  let bestVal = maximizing ? -Infinity : Infinity;
+  let best: Move = moves[0];
+  let alpha = -Infinity;
+  let beta = Infinity;
+
+  for (const move of moves) {
+    chess.move(move);
+    const val = alphabeta(chess, Math.max(0, depth - 1), alpha, beta, !maximizing, 'w', deadline, false);
+    chess.undo();
+    if (maximizing) {
+      if (val > bestVal) {
+        bestVal = val;
+        best = move;
+      }
+      if (bestVal > alpha) alpha = bestVal;
+    } else {
+      if (val < bestVal) {
+        bestVal = val;
+        best = move;
+      }
+      if (bestVal < beta) beta = bestVal;
+    }
+    if (alpha >= beta || performance.now() > deadline) break;
   }
-  return { scoreCp: Math.round(val), mateIn: null };
+
+  const bestMove = { from: best.from as Square, to: best.to as Square };
+  if (Math.abs(bestVal) > 50000) {
+    return { scoreCp: bestVal > 0 ? 99999 : -99999, mateIn: bestVal > 0 ? 1 : -1, bestMove };
+  }
+  return { scoreCp: Math.round(bestVal), mateIn: null, bestMove };
 }
 
-export function analyzeGamePositions(fens: string[]): Array<{ scoreCp: number; mateIn: number | null }> {
+export function analyzeGamePositions(fens: string[]): AnalyzedPosition[] {
   return fens.map((fen) => evaluatePosition(fen, 2));
 }
 
@@ -329,7 +363,7 @@ function getBotWorker(): Worker | null {
     const worker = new Worker(new URL('./botWorker.ts', import.meta.url), { type: 'module' });
     worker.addEventListener(
       'message',
-      (event: MessageEvent<{ id: number; move?: BotMoveDecision | null; evals?: Array<{ scoreCp: number; mateIn: number | null }> }>) => {
+      (event: MessageEvent<{ id: number; move?: BotMoveDecision | null; evals?: AnalyzedPosition[] }>) => {
         const entry = pendingBotRequests.get(event.data.id);
         if (entry) {
           pendingBotRequests.delete(event.data.id);
@@ -377,9 +411,7 @@ export function chooseBotMoveAsync(
 /**
  * Evaluates every ply of a finished game off the main thread for Post-Game Review.
  */
-export function analyzeGameAsync(
-  fens: string[],
-): Promise<Array<{ scoreCp: number; mateIn: number | null }>> {
+export function analyzeGameAsync(fens: string[]): Promise<AnalyzedPosition[]> {
   const worker = getBotWorker();
   if (!worker) {
     return Promise.resolve(analyzeGamePositions(fens));
@@ -388,11 +420,7 @@ export function analyzeGameAsync(
   return new Promise((resolve) => {
     pendingBotRequests.set(id, {
       resolve: (val) =>
-        resolve(
-          Array.isArray(val)
-            ? (val as Array<{ scoreCp: number; mateIn: number | null }>)
-            : analyzeGamePositions(fens),
-        ),
+        resolve(Array.isArray(val) ? (val as AnalyzedPosition[]) : analyzeGamePositions(fens)),
     });
     worker.postMessage({ type: 'analyze', id, fens });
   });

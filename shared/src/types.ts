@@ -25,6 +25,7 @@ export type GameEndReason =
   | 'fifty-move'
   | 'draw-agreement'
   | 'resignation'
+  | 'forfeit'
   | 'timeout';
 
 export interface GameResult {
@@ -114,7 +115,7 @@ export type UserKind = 'guest' | 'registered';
 export type UserPlan = 'free' | 'pro';
 export type RatingPool = 'pvp' | 'bullet' | 'blitz' | 'series' | 'bot';
 
-export const MIN_RATING = 400;
+export const MIN_RATING = 0;
 export const DEFAULT_RATING = 400;
 
 export type ConnectionQuality = 'good' | 'fair' | 'poor' | 'offline';
@@ -152,6 +153,7 @@ export interface RoomState {
   drawOffer: Seat | null;
   ready: boolean[];
   away: Seat | null;
+  forfeitAt?: number;
   spectators?: number;
   seq?: number;
   serverTime?: number;

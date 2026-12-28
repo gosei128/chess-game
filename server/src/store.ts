@@ -2,7 +2,14 @@ import { randomBytes, randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { computeEloDelta, DEFAULT_RATING, MIN_RATING, PROVISIONAL_GAMES_THRESHOLD } from '@arcade-chess/shared';
+import {
+  computeEloDelta,
+  DEFAULT_RATING,
+  MIN_RATED_PLIES,
+  MIN_RATING,
+  PROVISIONAL_GAMES_THRESHOLD,
+  ratingToTier,
+} from '@arcade-chess/shared';
 import type {
   AccountProfile,
   LeaderboardEntry,
@@ -14,21 +21,11 @@ import type {
 import { generateSessionToken, hashSessionToken, sanitizeDisplayName, SESSION_TTL_MS } from './auth.js';
 import { DEFAULT_OWNED_SKUS, SERVER_CATALOG, SERVER_QUESTS } from './catalog.js';
 
-export { computeEloDelta, DEFAULT_RATING, MIN_RATING, PROVISIONAL_GAMES_THRESHOLD };
+export { computeEloDelta, DEFAULT_RATING, MIN_RATING, PROVISIONAL_GAMES_THRESHOLD, ratingToTier };
 export { kFactorFor } from '@arcade-chess/shared';
-export const MIN_RATED_PLIES = 4;
+export { MIN_RATED_PLIES };
 export const MAX_RATED_FRIEND_MATCHES_PER_DAY = 3;
 export const MAX_BOT_COIN_MATCHES_PER_DAY = 15;
-
-export function ratingToTier(rating: number): string {
-  if (rating >= 1800) return 'CHAMPION I';
-  if (rating >= 1650) return 'PLATINUM I';
-  if (rating >= 1500) return 'GOLD I';
-  if (rating >= 1350) return 'GOLD II';
-  if (rating >= 1200) return 'GOLD III';
-  if (rating >= 1050) return 'SILVER I';
-  return 'BRONZE I';
-}
 
 function xpThresholdForLevel(level: number): number {
   return Math.max(250, Math.round(250 * Math.pow(1.12, Math.max(0, level - 1))));
@@ -1002,7 +999,7 @@ export class AccountStore {
   /**
    * Server-authoritative PvP match completion:
    * - Idempotent via `idempotencyKey` (immune to double-scoring)
-   * - Enforces the four-ply minimum across the rated game or series
+   * - Enforces the four-ply minimum except for rated series forfeits
    * - Enforces Friend-room anti-boost cap (max 3 rated matches per pair per 24h)
    * - Atomically updates both players' Elo, peak rating, streaks, XP, coins & match history
    */
@@ -1061,7 +1058,9 @@ export class AccountStore {
       // Apply Elo once per completed contest. A short resignation in the last
       // round must not erase eligibility earned in earlier rounds.
       const ratingPlies = input.series?.plies ?? input.plyCount;
-      let ratedApplied = input.rated && (input.series?.complete ?? true) && ratingPlies >= MIN_RATED_PLIES;
+      const seriesForfeit = input.series?.complete && input.reason === 'forfeit';
+      let ratedApplied = input.rated && (input.series?.complete ?? true) &&
+        (ratingPlies >= MIN_RATED_PLIES || seriesForfeit === true);
       if (ratedApplied && validWhite && validBlack && validWhite.id === validBlack.id) {
         ratedApplied = false; // Never let a player farm Elo against themselves
       }

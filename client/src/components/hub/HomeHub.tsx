@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Bot,
   Box,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Gift,
   Globe,
@@ -31,6 +33,7 @@ import type { ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
 import { BOT_PROFILES } from '../../lib/botEngine';
 import { BlueGemIcon, GoldCoinIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
+import { InlineRank } from '../hud/RankBadge';
 import { QUEST_DEFS, SHOP_CATALOG, type ProgressionState, type QuestId } from '../../lib/progression';
 import type { BoardThemeId } from '@arcade-chess/shared';
 import type { PreferencesProps, Section } from '../hud/TopNavBar';
@@ -132,6 +135,25 @@ export function HomeHub({
   const [code, setCode] = useState(initialCode);
   const [copied, setCopied] = useState('');
   const [preview3d, setPreview3d] = useState(true);
+  const [questPage, setQuestPage] = useState(0);
+
+  const QUESTS_PER_HUB_PAGE = 2;
+  const orderedQuests = useMemo(() => {
+    const rank = (id: QuestId, target: number) => {
+      const done = (progression.questProgress[id] ?? 0) >= target;
+      const claimed = progression.claimedQuests.includes(id);
+      if (done && !claimed) return 0; // Claimable first
+      if (!claimed) return 1; // Active next
+      return 2; // Claimed last
+    };
+    return [...QUEST_DEFS].sort((a, b) => rank(a.id, a.target) - rank(b.id, b.target));
+  }, [progression.questProgress, progression.claimedQuests]);
+  const questTotalPages = Math.max(1, Math.ceil(orderedQuests.length / QUESTS_PER_HUB_PAGE));
+  const safeQuestPage = Math.min(questPage, questTotalPages - 1);
+  const visibleHubQuests = orderedQuests.slice(
+    safeQuestPage * QUESTS_PER_HUB_PAGE,
+    safeQuestPage * QUESTS_PER_HUB_PAGE + QUESTS_PER_HUB_PAGE,
+  );
 
   const room = friend.room;
   const queued = Boolean(friend.queueStatus?.queued);
@@ -250,7 +272,8 @@ export function HomeHub({
           <div className="dash-heading">
             <h1>Play Hub</h1>
             <p>
-              Welcome back, <b>{name}</b> · {account ? account.tier : profile.rankTitle}
+              Welcome back, <b>{name}</b> ·{' '}
+              <InlineRank rating={account?.rating ?? profile.rating} />
               {account ? ` · ${account.rating}${account.provisional ? '?' : ''} Elo` : ''}
               {account?.kind === 'guest' ? ' (Guest)' : ''}
             </p>
@@ -651,25 +674,59 @@ export function HomeHub({
           </div>
         </section>
 
-        {/* Bottom Strip: Daily Quests + Instant Friend Room Join */}
+        {/* Bottom Strip: Daily Quests (2 per page) + Instant Friend Room Join */}
         <section className="dash-bottom">
           <div className="dash-card dash-quests-card">
             <div className="dash-card-head">
-              <h2>Daily Quests</h2>
-              <small>
-                {(() => {
-                  const claimable = QUEST_DEFS.filter(
-                    (q) =>
-                      (progression.questProgress[q.id] ?? 0) >= q.target &&
-                      !progression.claimedQuests.includes(q.id),
-                  ).length;
-                  if (claimable > 0) return `${claimable} Ready to Claim`;
-                  return `${progression.claimedQuests.length} / ${QUEST_DEFS.length} Claimed`;
-                })()}
-              </small>
+              <div className="dash-quests-title inline-flex items-baseline gap-2.5">
+                <h2>Daily Quests</h2>
+                <small>
+                  {(() => {
+                    const claimable = QUEST_DEFS.filter(
+                      (q) =>
+                        (progression.questProgress[q.id] ?? 0) >= q.target &&
+                        !progression.claimedQuests.includes(q.id),
+                    ).length;
+                    if (claimable > 0) return `${claimable} Ready`;
+                    return `${progression.claimedQuests.length}/${QUEST_DEFS.length} Claimed`;
+                  })()}
+                </small>
+              </div>
+              {questTotalPages > 1 && (
+                <div
+                  className="dash-quest-pager inline-flex items-center gap-1.5"
+                  role="navigation"
+                  aria-label="Daily quests pages"
+                >
+                  <button
+                    type="button"
+                    className="dash-pager-btn !w-7 !h-7 !min-h-7 !p-0 rounded-lg border-2 border-[#090f24] bg-[#243b82] text-[#eef4ff]"
+                    disabled={safeQuestPage <= 0}
+                    onClick={() => setQuestPage((p) => Math.max(0, p - 1))}
+                    aria-label="Previous quests"
+                  >
+                    <ChevronLeft />
+                  </button>
+                  <span
+                    className="dash-pager-label min-w-[34px] text-center font-mono text-xs font-bold text-[#ffd565]"
+                    aria-live="polite"
+                  >
+                    {safeQuestPage + 1} / {questTotalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="dash-pager-btn !w-7 !h-7 !min-h-7 !p-0 rounded-lg border-2 border-[#090f24] bg-[#243b82] text-[#eef4ff]"
+                    disabled={safeQuestPage >= questTotalPages - 1}
+                    onClick={() => setQuestPage((p) => Math.min(questTotalPages - 1, p + 1))}
+                    aria-label="Next quests"
+                  >
+                    <ChevronRight />
+                  </button>
+                </div>
+              )}
             </div>
             <div className="dash-quest-grid">
-              {QUEST_DEFS.map((q) => {
+              {visibleHubQuests.map((q) => {
                 const current = Math.min(q.target, progression.questProgress[q.id] ?? 0);
                 const completed = current >= q.target;
                 const claimed = progression.claimedQuests.includes(q.id);

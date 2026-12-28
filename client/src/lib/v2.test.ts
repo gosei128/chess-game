@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { TACTICAL_PUZZLES } from './puzzles';
 import { chooseBotMove, evaluatePosition } from './botEngine';
-import { buildPgn, computeReviewStats, evalToWhitePercent, formatEvalLabel } from './pgn';
+import {
+  buildPgn,
+  computeReviewStats,
+  evalToWhitePercent,
+  findNextKeyMoment,
+  formatEvalLabel,
+} from './pgn';
+import { detectOpening } from './openings';
+import { OPENING_LESSONS } from './openingLessons';
+import { buildBoardArrowGeometry } from './boardArrows';
 import {
   DEFAULT_PROGRESSION,
   QUEST_DEFS,
@@ -143,5 +152,75 @@ describe('Post-Game Review, Evaluation Bar & PGN Export', () => {
     expect(stats.blunders).toBe(1);
     expect(stats.swingTags[2]).toBe('blunder');
     expect(stats.whiteAccuracy).toBeGreaterThan(stats.blackAccuracy);
+    expect(findNextKeyMoment(2, stats.swingTags, 0)).toBe(2);
+  });
+
+  it('detects classic ECO openings and gambits and includes them in exported PGN', () => {
+    const italian = detectOpening(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4']);
+    expect(italian?.eco).toBe('C50');
+    expect(italian?.name).toBe('Italian Game');
+
+    const friedLiver = detectOpening(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'Ng5']);
+    expect(friedLiver?.name).toBe('Fried Liver Attack');
+    expect(friedLiver?.isGambit).toBe(true);
+
+    const qg = detectOpening(['d4', 'd5', 'c4']);
+    expect(qg?.name).toBe("Queen's Gambit");
+    expect(qg?.isGambit).toBe(true);
+
+    const pgn = buildPgn({
+      white: 'Sam',
+      black: 'Giga Knight',
+      moves: [],
+      result: null,
+      eco: italian?.eco,
+      opening: italian?.name,
+    });
+    expect(pgn).toContain('[ECO "C50"]');
+    expect(pgn).toContain('[Opening "Italian Game"]');
+
+    const startEval = evaluatePosition('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+    expect(startEval.bestMove).toBeTruthy();
+  });
+
+  it('every Opening Handbook lesson has 100% legal moves in chess.js', () => {
+    expect(OPENING_LESSONS.length).toBeGreaterThanOrEqual(12);
+    for (const lesson of OPENING_LESSONS) {
+      const game = new Chess();
+      expect(lesson.steps.length).toBeGreaterThanOrEqual(6);
+      for (const step of lesson.steps) {
+        const res = game.move({
+          from: step.uci.slice(0, 2),
+          to: step.uci.slice(2, 4),
+          promotion: step.uci[4],
+        });
+        expect(res, `Illegal move ${step.uci} in opening ${lesson.id}`).not.toBeNull();
+        expect(step.note.length).toBeGreaterThan(5);
+      }
+    }
+  });
+
+  it('builds smooth rounded L-shaped arrows for Knight moves and straight arrows otherwise', () => {
+    const knightTargets = ['c6', 'e6', 'f5', 'f3', 'e2', 'c2', 'b3', 'b5'] as const;
+    for (const target of knightTargets) {
+      const geom = buildBoardArrowGeometry('d4', target, 'w');
+      expect(geom.isKnight).toBe(true);
+      expect(geom.shaftPath).toContain(' Q ');
+      expect(geom.headPath).toContain(' Z');
+    }
+
+    const nf3White = buildBoardArrowGeometry('g1', 'f3', 'w');
+    expect(nf3White.isKnight).toBe(true);
+    // g1=(col 6,row 7)->(650,750), f3=(col 5,row 5)->(550,550), elbow=(650,550)
+    expect(nf3White.shaftPath).toContain('Q 650 550');
+
+    const nf3Black = buildBoardArrowGeometry('g1', 'f3', 'b');
+    expect(nf3Black.isKnight).toBe(true);
+    expect(nf3Black.shaftPath).toContain(' Q ');
+
+    const e2e4 = buildBoardArrowGeometry('e2', 'e4', 'w');
+    expect(e2e4.isKnight).toBe(false);
+    expect(e2e4.shaftPath).not.toContain(' Q ');
+    expect(e2e4.headPath).toContain(' Z');
   });
 });

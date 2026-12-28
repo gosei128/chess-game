@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
+import { isOpenRatedSeries } from '@arcade-chess/shared';
 import type {
   AccountProfile,
   BoardThemeId,
@@ -111,8 +112,7 @@ export default function App() {
       coins: next.coins,
       gems: next.gems,
       winStreak: next.winStreak,
-      rankTitle: next.tier,
-      rankShort: next.tier,
+      rating: next.rating,
     }));
     setProgression((prev) => ({
       ...prev,
@@ -132,6 +132,10 @@ export default function App() {
   const room = friend.room;
   const online = room?.names.length === 2;
   const match = online ? room.options : options;
+  const atRisk = !!room && !friend.spectator && isOpenRatedSeries(room);
+  const [leaving, setLeaving] = useState(false);
+  const forfeitWarning = 'Your opponent will win the entire series and you’ll take a rated loss.';
+  const confirmSignOut = () => !atRisk || window.confirm(`Sign out and forfeit? ${forfeitWarning}`);
 
   // Hydrate HttpOnly cookie session on initial load (zero guest row created until player acts)
   useEffect(() => {
@@ -383,6 +387,22 @@ export default function App() {
     launch(null);
   }
 
+  function requestHome() {
+    if (atRisk || (match && !friend.spectator && (online ? !room.result : playing))) {
+      setSection('Leave');
+    } else home();
+  }
+
+  async function confirmLeave() {
+    if (!atRisk) return home();
+    setLeaving(true);
+    await friend.forfeitSeries();
+    home();
+    setLeaving(false);
+    const session = await fetchAuthSession();
+    if (session?.account) applyServerAccount(session.account);
+  }
+
   const showingSubpage = section !== null && section !== 'Leave';
   const sidebarCollapsed = !!match && !showingSubpage;
   const activeView: 'play' | 'settings' | Section =
@@ -454,8 +474,7 @@ export default function App() {
               setSection(null);
               return;
             }
-            if (match && !friend.spectator && (online ? !room.result : playing)) setSection('Leave');
-            else home();
+            requestHome();
           }}
           onSettings={openSettings}
           onSection={openSection}
@@ -479,7 +498,7 @@ export default function App() {
                 onAward={award}
                 onPlaying={setPlaying}
                 onOpenAuth={(mode) => setAuthModal(mode)}
-                onHome={home}
+                onHome={atRisk ? requestHome : home}
                 onContinue={(score, complete) => {
                   if (online) friend.send('next');
                   else if (complete) launch(match);
@@ -532,6 +551,7 @@ export default function App() {
                   onUpdatePreferences={update}
                   onOpenAuth={(mode) => setAuthModal(mode)}
                   onLogout={handleSignOutToLanding}
+                  confirmSignOut={confirmSignOut}
                   onPlay={(queue) => {
                     if (match || room || friend.connecting || friend.queueStatus) setSection(null);
                     else launch(null, queue);
@@ -571,6 +591,7 @@ export default function App() {
           {authModal && (
             <AuthModal
               mode={authModal}
+              confirmSignOut={confirmSignOut}
               account={account}
               defaultNickname={preferences.nickname}
               champion={preferences.champion ?? 4}
@@ -583,17 +604,17 @@ export default function App() {
           )}
 
           {section === 'Leave' && (
-            <Dialog title="Leave this match?" onClose={() => setSection(null)}>
+            <Dialog title={atRisk ? 'Forfeit this series?' : 'Leave this match?'} onClose={() => !leaving && setSection(null)}>
               <p>
-                {online
+                {atRisk ? forfeitWarning : online
                   ? 'Leaving closes the room for both players.'
                   : 'Your current game and series score will be lost.'}
               </p>
-              <button className="primary" onClick={() => setSection(null)}>
+              <button className="primary" disabled={leaving} onClick={() => setSection(null)}>
                 Keep playing
               </button>
-              <button className="danger" onClick={home}>
-                Leave match
+              <button className="danger" disabled={leaving} onClick={() => void confirmLeave()}>
+                {leaving ? 'Leaving…' : atRisk ? 'Forfeit series' : 'Leave match'}
               </button>
             </Dialog>
           )}

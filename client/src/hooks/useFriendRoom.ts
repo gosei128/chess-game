@@ -271,6 +271,14 @@ export function useFriendRoom(
     leave();
   }
 
+  async function forfeitSeries() {
+    const socket = current.current;
+    if (!socket?.connected || !room || spectator) return;
+    // Wait for the server to commit Elo before refreshing the departing player's profile.
+    // If delivery fails, the server still handles disconnects and expired reconnects.
+    await socket.timeout(3000).emitWithAck('action', 'forfeit', null, room.matchId).catch(() => {});
+  }
+
   function send(
     action: 'move' | 'draw' | 'resign' | 'decline' | 'next' | 'emote',
     payload?: RoomMove | number,
@@ -324,6 +332,7 @@ export function useFriendRoom(
     enter,
     joinQueue,
     cancelQueue,
+    forfeitSeries,
     leave,
     send,
   };

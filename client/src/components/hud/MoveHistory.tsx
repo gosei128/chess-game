@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, SkipBack, SkipForward } from 'lucide-react';
 import { getPieceAssetPath, type MoveRecord } from '@arcade-chess/shared';
+import { PIECE_DISPLAY_NAMES } from '../../lib/boardArrows';
 import { annotations, type MoveQuality } from '../../lib/moveQuality';
 import { MoveGradeBadge } from './MoveGradeBadge';
 
@@ -10,6 +11,7 @@ interface MoveHistoryProps {
   pieceSet: string;
   reviewPly?: number | null;
   onSelectPly?: (ply: number | null) => void;
+  columns?: { white: string; black: string };
 }
 
 export function MoveHistory({
@@ -18,6 +20,7 @@ export function MoveHistory({
   pieceSet,
   reviewPly = null,
   onSelectPly,
+  columns,
 }: MoveHistoryProps) {
   const log = useRef<HTMLDivElement>(null);
   const totalPlies = moves.length;
@@ -36,7 +39,20 @@ export function MoveHistory({
   }
 
   return (
-    <div className="notation-wrap">
+    <div className={'notation-wrap' + (columns ? ' ledger-mode' : '')}>
+      {columns && (
+        <div className="notation-head" aria-hidden="true">
+          <span>#</span>
+          <span>
+            <i className="disc w" />
+            <b>{columns.white}</b>
+          </span>
+          <span>
+            <i className="disc b" />
+            <b>{columns.black}</b>
+          </span>
+        </div>
+      )}
       <div className="notation" ref={log}>
         {!moves.length && (
           <div className="first-move">
@@ -58,10 +74,16 @@ export function MoveHistory({
                       'move-cell' + (move.ply === activePly ? ' recent' : '')
                     }
                     onClick={() => jumpTo(move.ply)}
-                    aria-label={`Jump to move ${move.moveNumber} ${move.san} ${annotations[grades[move.ply]]?.label ?? ''}`.trim()}
-                    title={annotations[grades[move.ply]]?.label}
+                    aria-label={`Jump to move ${move.moveNumber} ${move.color === 'w' ? 'White' : 'Black'} ${PIECE_DISPLAY_NAMES[move.piece]} ${move.san} ${annotations[grades[move.ply]]?.label ?? ''}`.trim()}
+                    title={`${move.color === 'w' ? 'White' : 'Black'} ${PIECE_DISPLAY_NAMES[move.piece]} · ${move.san}${annotations[grades[move.ply]]?.label ? ` · ${annotations[grades[move.ply]].label}` : ''}`}
                     aria-current={move.ply === activePly ? 'step' : undefined}
                   >
+                    <img
+                      className="move-piece-icon"
+                      src={getPieceAssetPath(move.color, move.piece, pieceSet)}
+                      alt=""
+                      draggable={false}
+                    />
                     <span className="move-san">{move.san}</span>
                     {grades[move.ply] && (
                       <MoveGradeBadge grade={grades[move.ply]} variant="inline" />

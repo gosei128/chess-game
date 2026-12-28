@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Flame, Swords } from 'lucide-react';
 import type { PieceColor } from '@arcade-chess/shared';
 import { soundEngine } from '../../lib/sfx';
@@ -9,12 +9,12 @@ export interface MatchEntranceProps {
   playerColor: PieceColor;
   playerRating?: number;
   playerStreak?: number;
-  playerSubtitle?: string;
+  playerSubtitle?: ReactNode;
   rivalName: string;
   rivalChampion: number;
   rivalColor: PieceColor;
   rivalRating?: number;
-  rivalSubtitle?: string;
+  rivalSubtitle?: ReactNode;
   formatLabel: string;
   stakesLabel?: string;
   roundLabel: string;

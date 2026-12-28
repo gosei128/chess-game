@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  BarChart3,
   Bot,
   Check,
   Crown,
@@ -21,7 +22,7 @@ import {
   Volume2,
   Zap,
 } from 'lucide-react';
-import { DEFAULT_RATING } from '@arcade-chess/shared';
+import { DEFAULT_RATING, nextRatingTier, ratingToTier } from '@arcade-chess/shared';
 import type {
   AccountProfile,
   MatchSummary,
@@ -32,12 +33,18 @@ import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
 import { SHOP_CATALOG, type ProgressionState } from '../../lib/progression';
 import { fetchMatchHistory, logoutAccount } from '../../lib/accountClient';
+import {
+  findArchivedMatch,
+  loadArchivedMatches,
+  type ArchivedMatch,
+} from '../../lib/matchArchive';
+import { ReviewReplayDialog } from '../arena/ReviewReplayDialog';
 import { soundEngine } from '../../lib/sfx';
 import { EmoteBubble } from '../hud/EmoteBubble';
+import { RankBadge, RankPill } from '../hud/RankBadge';
 import {
   BlueGemIcon,
   GoldCoinIcon,
-  GoldRankCrest,
   WinStreakFlameIcon,
 } from '../hud/ArcadeIcons';
 import { LevelBar, type Section } from '../hud/TopNavBar';
@@ -52,6 +59,7 @@ interface ProfilePageProps {
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
   onOpenAuth: (mode: AuthModalMode) => void;
   onLogout: () => void;
+  confirmSignOut: () => boolean;
   onPlay: (queue: 'normal' | 'rated') => void;
   onOpenSection: (section: Section) => void;
   onOpenSettings: () => void;
@@ -85,11 +93,14 @@ export function ProfilePage({
   onUpdatePreferences,
   onOpenAuth,
   onLogout,
+  confirmSignOut,
   onPlay,
   onOpenSection,
   onOpenSettings,
 }: ProfilePageProps) {
   const [matches, setMatches] = useState<MatchSummary[]>([]);
+  const [archived, setArchived] = useState<ArchivedMatch[]>(() => loadArchivedMatches());
+  const [reviewMatch, setReviewMatch] = useState<ArchivedMatch | null>(null);
   const [loadingMatches, setLoadingMatches] = useState(false);
   const [filter, setFilter] = useState<HistoryFilter>('all');
   const [editing, setEditing] = useState(false);
@@ -102,7 +113,7 @@ export function ProfilePage({
   const isGuest = !isRegistered;
   const champion = preferences.champion ?? account?.champion ?? 4;
   const displayName = account?.nickname || preferences.nickname.trim() || 'Sam';
-  const pvpRating = account?.rating ?? DEFAULT_RATING;
+  const pvpRating = account?.rating ?? profile.rating;
   const peakRating = account?.peakRating ?? pvpRating;
   const gamesPlayed = account?.gamesPlayed ?? 0;
   const wins = account?.wins ?? 0;
@@ -111,10 +122,12 @@ export function ProfilePage({
   const totalDecided = wins + losses + draws;
   const winRate = totalDecided > 0 ? Math.round((wins / totalDecided) * 100) : null;
   const provisional = account ? account.provisional : true;
-  const tier = account?.tier ?? profile.rankShort;
+  const tier = account?.tier ?? ratingToTier(pvpRating);
+  const nextTier = nextRatingTier(pvpRating);
   const championFrame = preferences.pennantFrame === 'champion';
 
   const loadHistory = useCallback(async () => {
+    setArchived(loadArchivedMatches());
     if (!account) {
       setMatches([]);
       return;
@@ -141,6 +154,7 @@ export function ProfilePage({
   }
 
   async function handleSignOut() {
+    if (!confirmSignOut()) return;
     setSigningOut(true);
     await logoutAccount();
     setSigningOut(false);
@@ -237,10 +251,7 @@ export function ProfilePage({
                 </div>
 
                 <div className="profile-badges-row">
-                  <span className="rank-pill">
-                    <GoldRankCrest />
-                    {tier}
-                  </span>
+                  <RankPill rating={pvpRating} />
                   <span className="profile-plan-badge">
                     <ShieldCheck />
                     {isRegistered
@@ -387,11 +398,16 @@ export function ProfilePage({
               <small>{provisional ? 'Provisional (K=40)' : 'Established'}</small>
             </div>
             <div className="profile-elo-big">
+              <RankBadge rating={pvpRating} size={60} />
               <strong>
                 {pvpRating}
                 {provisional && <span className="provisional-mark" title="Provisional rating (fewer than 15 rated matches)">?</span>}
               </strong>
               <span className="profile-elo-peak">Peak {peakRating}</span>
+            </div>
+            <div className="profile-cal-head">
+              <b>{tier}</b>
+              <span>{nextTier ? `${nextTier.min - pvpRating} Elo to ${nextTier.title}` : 'Highest rank'}</span>
             </div>
 
             {provisional && (
@@ -513,6 +529,12 @@ export function ProfilePage({
                   const delta =
                     m.rated && before !== null && after !== null ? after - before : null;
                   const moveCount = Math.ceil(m.plyCount / 2);
+                  const savedReplay = findArchivedMatch({
+                    whiteName: m.whiteName,
+                    blackName: m.blackName,
+                    plyCount: m.plyCount,
+                    finishedAt: m.finishedAt,
+                  });
 
                   return (
                     <div key={m.id} className="profile-match-item">
@@ -528,6 +550,16 @@ export function ProfilePage({
                         </small>
                       </div>
                       <div className="profile-match-right">
+                        {savedReplay && (
+                          <button
+                            type="button"
+                            className="profile-review-btn"
+                            onClick={() => setReviewMatch(savedReplay)}
+                            title="Open Post-Game Review with Eval Bar & Best Move arrows"
+                          >
+                            <BarChart3 /> Review
+                          </button>
+                        )}
                         {delta !== null ? (
                           <b className={'elo-delta ' + (delta >= 0 ? 'up' : 'down')}>
                             {m.ratedSeriesRound != null && 'Series '}{delta > 0 ? `+${delta}` : delta} Elo
@@ -540,6 +572,43 @@ export function ProfilePage({
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {archived.length > 0 && (
+              <div className="profile-archive-strip">
+                <div className="profile-archive-head">
+                  <h3>Saved Local Replays</h3>
+                  <small>{archived.length} ready to review</small>
+                </div>
+                <div className="profile-archive-list">
+                  {archived.slice(0, 4).map((g) => {
+                    const won = g.result.winner === g.playerColor;
+                    const draw = g.result.winner === 'draw';
+                    const opp = g.playerColor === 'w' ? g.blackName : g.whiteName;
+                    return (
+                      <div key={g.id} className="profile-archive-row">
+                        <span className={'auth-res ' + (draw ? 'draw' : won ? 'win' : 'loss')}>
+                          {draw ? 'D' : won ? 'W' : 'L'}
+                        </span>
+                        <div className="profile-match-main">
+                          <strong>vs {opp}</strong>
+                          <small>
+                            {g.opening ? `${g.opening} · ` : ''}
+                            {Math.ceil(g.moves.length / 2)} moves · {formatRelativeTime(g.finishedAt)}
+                          </small>
+                        </div>
+                        <button
+                          type="button"
+                          className="profile-review-btn"
+                          onClick={() => setReviewMatch(g)}
+                        >
+                          <BarChart3 /> Review
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
@@ -679,6 +748,13 @@ export function ProfilePage({
           </div>
         </section>
       </div>
+      {reviewMatch && (
+        <ReviewReplayDialog
+          match={reviewMatch}
+          preferences={preferences}
+          onClose={() => setReviewMatch(null)}
+        />
+      )}
     </main>
   );
 }

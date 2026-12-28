@@ -1,0 +1,106 @@
+dialog.royal-forge {
+  width: min(96vw, 760px, 138dvh);
+  padding: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  container-type: inline-size;
+  box-shadow: 0 18px 80px #03050ecc;
+}
+dialog.royal-forge::backdrop {
+  background: #060817d9;
+}
+dialog.royal-forge button,
+dialog.royal-forge button:is(:active, :hover):not(:disabled) {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: min(90dvh, clamp(306px, 64cqw, 480px));
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 50% 49%, #9f3f1e, #351827 40%, #101329 75%, #090e20);
+  box-shadow: inset 0 0 0 1px #f8c9914d;
+  transform: none;
+  cursor: pointer;
+  font-family: var(--font-display);
+}
+.royal-forge button:focus-visible {
+  outline-offset: -4px;
+}
+.royal-forge canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.forge-headline,
+.forge-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  opacity: 0;
+}
+.forge-headline {
+  top: 5%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.48em;
+  font-size: clamp(23px, 5.25cqw, 40px);
+  font-weight: 700;
+  letter-spacing: 0.045em;
+}
+.forge-headline::before,
+.forge-headline::after {
+  content: '';
+  width: 1.5em;
+  height: 0.38em;
+  background: linear-gradient(90deg, transparent, #ffd16c 80%, #fff7cc);
+  clip-path: polygon(0 42%, 73% 39%, 73% 60%, 0 58%, 0 42%, 78% 42%, 89% 0, 100% 50%, 89% 100%, 78% 58%);
+}
+.forge-headline::after {
+  transform: scaleX(-1);
+}
+.forge-headline span {
+  background: linear-gradient(#fffcce 12%, #ffdf6d 52%, #ffae24 82%);
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0.075em 0 #8d4114) drop-shadow(0 0.07em 0 #070e2c);
+  transform: rotate(-3deg);
+}
+.forge-caption {
+  top: 74.4%;
+}
+.forge-caption strong {
+  color: #fff9e8;
+  font-size: clamp(24px, min(8cqw, 9dvh), 48px);
+  line-height: 1.07;
+  text-shadow:
+    0 0.07em #833817,
+    0 0.12em #100b1a;
+}
+.forge-score {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.55em;
+  color: #ecd3bb;
+  font:
+    700 clamp(13px, 2.45cqw, 18px)/1 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  margin-top: 0.8em;
+  text-transform: none;
+}
+.forge-score b {
+  color: #fff3ca;
+}
+.forge-score span {
+  padding: 0.27em 0.52em;
+  border: 1px solid #8df56c70;
+  background: #233f3c;
+  color: #c1ff86;
+  border-radius: 7px;
+  font-size: 0.89em;
+}

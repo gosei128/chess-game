@@ -1,21 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, ShieldCheck, Trophy, Volume2 } from 'lucide-react';
-import { DEFAULT_RATING, type AccountProfile, type LeaderboardEntry } from '@arcade-chess/shared';
+import { DEFAULT_RATING, ratingToTier, type AccountProfile, type LeaderboardEntry } from '@arcade-chess/shared';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import type { ProgressionState } from '../../lib/progression';
 import { fetchLiveLeaderboard } from '../../lib/accountClient';
 import { soundEngine } from '../../lib/sfx';
 import { EmoteBubble } from '../hud/EmoteBubble';
-import { GoldRankCrest, WinStreakFlameIcon } from '../hud/ArcadeIcons';
+import { WinStreakFlameIcon } from '../hud/ArcadeIcons';
+import { RankBadge } from '../hud/RankBadge';
 import type { AuthModalMode } from '../hud/AuthModal';
 
 const FALLBACK_STANDINGS: LeaderboardEntry[] = [
-  { rank: 1, id: 'seed-rooksmasher', nickname: 'RookSmasher99', champion: 3, rating: 1620, tier: 'GOLD I', level: 29, wins: 142, losses: 48, draws: 11, winStreak: 9, isSeed: true },
-  { rank: 2, id: 'seed-queengambit', nickname: 'QueenGambit_X', champion: 5, rating: 1510, tier: 'GOLD I', level: 26, wins: 128, losses: 53, draws: 14, winStreak: 6, isSeed: true },
-  { rank: 3, id: 'seed-gigaknight', nickname: 'Giga_Knight', champion: 1, rating: 1380, tier: 'GOLD II', level: 22, wins: 94, losses: 61, draws: 9, winStreak: 4, isSeed: true },
-  { rank: 4, id: 'seed-forkmaster', nickname: 'ForkMaster_Kai', champion: 4, rating: 1160, tier: 'SILVER I', level: 16, wins: 67, losses: 59, draws: 8, winStreak: 2, isSeed: true },
-  { rank: 5, id: 'seed-castlecrusher', nickname: 'CastleCrusher', champion: 2, rating: 1085, tier: 'SILVER I', level: 14, wins: 52, losses: 57, draws: 6, winStreak: 1, isSeed: true },
-];
+  { rank: 1, id: 'seed-rooksmasher', nickname: 'RookSmasher99', champion: 3, rating: 1620, level: 29, wins: 142, losses: 48, draws: 11, winStreak: 9, isSeed: true },
+  { rank: 2, id: 'seed-queengambit', nickname: 'QueenGambit_X', champion: 5, rating: 1510, level: 26, wins: 128, losses: 53, draws: 14, winStreak: 6, isSeed: true },
+  { rank: 3, id: 'seed-gigaknight', nickname: 'Giga_Knight', champion: 1, rating: 1380, level: 22, wins: 94, losses: 61, draws: 9, winStreak: 4, isSeed: true },
+  { rank: 4, id: 'seed-forkmaster', nickname: 'ForkMaster_Kai', champion: 4, rating: 1160, level: 16, wins: 67, losses: 59, draws: 8, winStreak: 2, isSeed: true },
+  { rank: 5, id: 'seed-castlecrusher', nickname: 'CastleCrusher', champion: 2, rating: 1085, level: 14, wins: 52, losses: 57, draws: 6, winStreak: 1, isSeed: true },
+].map((row) => ({ ...row, tier: ratingToTier(row.rating) }));
 
 export function LeaderboardsPage({
   profile,
@@ -73,7 +74,7 @@ export function LeaderboardsPage({
           <div className="subpage-header-actions">
             {yourRow && (
               <span className="rank-pill">
-                <GoldRankCrest />
+                <RankBadge rating={yourRow.rating} size={30} />
                 {isGuestViewer ? 'Est. ' : ''}Rank #{yourRow.rank} · {yourRow.rating}
                 {yourRow.provisional ? '?' : ''} Elo
               </span>
@@ -126,6 +127,7 @@ export function LeaderboardsPage({
             {rows.map((row) => (
               <div key={row.id} className={'standing' + (row.isYou ? ' mine' : '')}>
                 <strong>#{row.rank}</strong>
+                <RankBadge rating={row.rating} size={42} />
                 <div>
                   <h3>
                     {row.nickname} {row.isYou && <span className="you-tag">YOU</span>}
@@ -149,6 +151,7 @@ export function LeaderboardsPage({
             {viewerRank && !rows.some((r) => r.id === viewerRank.id) && (
               <div className="standing mine">
                 <strong>#{viewerRank.rank}</strong>
+                <RankBadge rating={viewerRank.rating} size={42} />
                 <div>
                   <h3>
                     {viewerRank.nickname}{' '}

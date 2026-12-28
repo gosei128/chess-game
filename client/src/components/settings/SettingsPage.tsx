@@ -11,6 +11,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { getBoardSquares, getPieceAssetPath, isLightSquare } from '@arcade-chess/shared';
+import { RankPill } from '../hud/RankBadge';
 import { VoltBurst } from '../board/VoltBurst';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import { CURSOR_STYLES, PIECE_SETS } from '../../lib/preferences';
@@ -18,7 +19,6 @@ import { soundEngine } from '../../lib/sfx';
 import {
   BlueGemIcon,
   GoldCoinIcon,
-  GoldRankCrest,
   WinStreakFlameIcon,
 } from '../hud/ArcadeIcons';
 import { Dialog, Nickname } from '../hud/NavOverlays';
@@ -87,10 +87,7 @@ export function SettingsPage({
                 <img src="/assets/avatar-sam.png" alt="" className="profile-avatar" />
                 <div className="profile-meta">
                   <h2>{displayName}</h2>
-                  <span className="rank-pill">
-                    <GoldRankCrest />
-                    {profile.rankTitle}
-                  </span>
+                  <RankPill rating={profile.rating} />
                 </div>
               </div>
 
