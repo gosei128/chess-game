@@ -8,6 +8,7 @@ import type {
   PieceType,
   PromotionPiece,
   RankChar,
+  Seat,
   Square,
 } from './types.js';
 
@@ -16,6 +17,19 @@ export function getRoundSeconds(options: MatchOptions, round: number): number {
     return round <= 1 ? 300 : round === 2 ? 180 : 60;
   }
   return options.seconds;
+}
+
+/**
+ * Resolves a player's piece color for a given round & seat, respecting Seat 0's
+ * chosen Round 1 color ('w' or 'b') and alternating colors cleanly across Best-of-3 rounds.
+ */
+export function getSeatColor(
+  round: number,
+  seat: Seat,
+  seat0Round1Color: PieceColor = 'w',
+): PieceColor {
+  const seat0IsWhite = round % 2 === 1 ? seat0Round1Color === 'w' : seat0Round1Color === 'b';
+  return (seat === 0 ? seat0IsWhite : !seat0IsWhite) ? 'w' : 'b';
 }
 
 export const FILES: readonly FileChar[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];

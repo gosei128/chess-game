@@ -970,3 +970,44 @@ test('Security & Anti-Abuse: abort guard, casual friend default, bot Elo isolati
     await env.cleanup();
   }
 });
+
+test('Friend room host choosing Black assigns Seat 0 Black and Seat 1 White (who moves first)', async () => {
+  const env = await startTestServer();
+  try {
+    const sHost = await env.connect();
+    const sGuest = await env.connect();
+
+    const createdP = waitForEvent<RoomState>(sHost, 'state', (s) => s.names.length === 1);
+    sHost.emit(
+      'enter',
+      'BlackHost',
+      { mode: 'friend', seconds: 300, series: false, rated: false, difficulty: 'Medium', playerColor: 'b' },
+      null,
+      4,
+    );
+    const created = await createdP;
+    assert.equal(created.options.playerColor, 'b');
+
+    const readyP = waitForEvent<RoomState>(sHost, 'state', (s) => s.names.length === 2);
+    sGuest.emit(
+      'enter',
+      'WhiteFriend',
+      { mode: 'friend', seconds: 300, series: false, rated: false, difficulty: 'Medium' },
+      created.code,
+      2,
+    );
+    const ready = await readyP;
+
+    // Host (Seat 0 = Black) cannot play White's opening move
+    const hostReject = await emitAction(sHost, 'move', { from: 'e2', to: 'e4', expectedPly: 0 }, ready.matchId);
+    assert.equal(hostReject.ok, false);
+
+    // Joining friend (Seat 1 = White) plays Move 1 cleanly, then Host (Black) answers
+    const whiteOk = await emitAction(sGuest, 'move', { from: 'e2', to: 'e4', expectedPly: 0 }, ready.matchId);
+    assert.equal(whiteOk.ok, true);
+    const blackOk = await emitAction(sHost, 'move', { from: 'e7', to: 'e5', expectedPly: 1 }, ready.matchId);
+    assert.equal(blackOk.ok, true);
+  } finally {
+    await env.cleanup();
+  }
+});

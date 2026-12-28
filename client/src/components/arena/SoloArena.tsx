@@ -3,12 +3,15 @@ import { Chess } from 'chess.js';
 import { InlineRank } from '../hud/RankBadge';
 import {
   findKingSquare,
+  getPieceAssetPath,
   getRoundSeconds,
+  getSeatColor,
   MIN_RATED_PLIES,
   previewElo,
   type FxEvent,
   type PieceColor,
   type PieceType,
+  type PromotionPiece,
   type Square,
   type UserPreferences,
 } from '@arcade-chess/shared';
@@ -24,6 +27,7 @@ import {
   type PositionEval,
 } from '../../lib/pgn';
 import { detectOpening } from '../../lib/openings';
+import { describeMoveNotation, getOpeningById } from '../../lib/openingLessons';
 import { saveArchivedMatch } from '../../lib/matchArchive';
 import type { QuestId } from '../../lib/progression';
 import { fxBus } from '../../lib/fxBus';
@@ -67,6 +71,7 @@ import {
   Wifi,
   WifiOff,
   X,
+  Zap,
 } from 'lucide-react';
 
 interface SoloArenaProps {
@@ -74,6 +79,7 @@ interface SoloArenaProps {
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
   profile: ArcadeProfile;
   account?: AccountProfile | null;
+  equippedOpeningId?: string | null;
   options: MatchOptions;
   friend: FriendRoom;
   round: number;
@@ -96,6 +102,7 @@ export function SoloArena({
   onUpdatePreferences,
   profile,
   account = null,
+  equippedOpeningId = null,
   options,
   friend,
   round,
@@ -114,8 +121,14 @@ export function SoloArena({
   const shared = options.mode === 'solo';
   const botProfile = BOT_PROFILES[options.difficulty];
   const roundSecs = getRoundSeconds(options, round);
-  const player: PieceColor = round % 2 !== (room ? seat : 0) ? 'w' : 'b';
+  // Strict Fair-Play Guard: Equipped opening traps are ONLY active in unrated Normal play!
+  const equippedTrap = !room?.rated ? getOpeningById(equippedOpeningId) : null;
+  const seat0Round1Color: PieceColor =
+    options.playerColor ??
+    (equippedTrap && !room && options.mode === 'bot' && !options.series ? equippedTrap.side : 'w');
+  const player: PieceColor = getSeatColor(round, room ? seat : 0, seat0Round1Color);
   const rival: PieceColor = player === 'w' ? 'b' : 'w';
+  const trapCelebratedRef = useRef(false);
   const other: Seat = seat ? 0 : 1;
   const name = room?.names[seat] || preferences.nickname.trim() || 'Sam';
   const opponent = room?.names[other] || (shared ? 'Player 2' : botProfile.name);
@@ -323,10 +336,107 @@ export function SoloArena({
     } else if (state.moves.length) onPlaying(true);
   }, [result, pendingXp, state.moves.length, onAward, onPlaying, player]);
 
+  // Live Opening / Trap Coach State (Strictly Normal/Casual Play only; null in Rated)
+  const trapState = useMemo(() => {
+    if (!equippedTrap || room?.rated || spectator) return null;
+    if (!shared && player !== equippedTrap.side) return null;
+
+    let matched = 0;
+    for (let i = 0; i < Math.min(state.moves.length, equippedTrap.steps.length); i++) {
+      const m = state.moves[i];
+      if (m.from + m.to === equippedTrap.steps[i].uci.slice(0, 4)) matched++;
+      else break;
+    }
+
+    const onTrack = matched === state.moves.length;
+    const completed = onTrack && state.moves.length >= equippedTrap.steps.length;
+    const nextStep = onTrack && !completed ? equippedTrap.steps[state.moves.length] : null;
+    const isPlayerMove = shared || state.turn === equippedTrap.side;
+
+    const botBookMove =
+      !room && options.mode === 'bot' && nextStep && state.turn === rival
+        ? {
+            from: nextStep.uci.slice(0, 2) as Square,
+            to: nextStep.uci.slice(2, 4) as Square,
+            promotion: nextStep.uci[4] as PromotionPiece | undefined,
+          }
+        : null;
+
+    let nextNotation: {
+      san: string;
+      dictation: string;
+      color: PieceColor;
+      piece: PieceType;
+    } | null = null;
+    if (nextStep && isPlayerMove) {
+      try {
+        const sim = new Chess(state.fen);
+        const applied = sim.move({
+          from: nextStep.uci.slice(0, 2) as Square,
+          to: nextStep.uci.slice(2, 4) as Square,
+          promotion: nextStep.uci[4] as PromotionPiece | undefined,
+        });
+        if (applied) {
+          nextNotation = {
+            san: applied.san,
+            dictation: describeMoveNotation({
+              san: applied.san,
+              piece: applied.piece as PieceType,
+              to: applied.to,
+              captured: applied.captured,
+            }),
+            color: applied.color as PieceColor,
+            piece: applied.piece as PieceType,
+          };
+        }
+      } catch {
+        // Ignore if position already diverged
+      }
+    }
+
+    return {
+      trap: equippedTrap,
+      onTrack,
+      completed,
+      dodged: !onTrack,
+      stepIndex: state.moves.length,
+      totalSteps: equippedTrap.steps.length,
+      nextStep,
+      nextNotation,
+      isPlayerMove,
+      botBookMove,
+    };
+  }, [
+    equippedTrap,
+    options.mode,
+    player,
+    rival,
+    room,
+    shared,
+    spectator,
+    state.fen,
+    state.moves,
+    state.turn,
+  ]);
+
+  useEffect(() => {
+    if (trapState?.completed && !trapCelebratedRef.current) {
+      trapCelebratedRef.current = true;
+      soundEngine.playCoinReward(preferences.soundEnabled);
+    } else if (state.moves.length === 0) {
+      trapCelebratedRef.current = false;
+    }
+  }, [preferences.soundEnabled, state.moves.length, trapState?.completed]);
+
   useEffect(() => {
     if (options.mode !== 'bot' || state.turn !== rival || result || holdPlay) return;
     let cancelled = false;
     const id = setTimeout(() => {
+      if (trapState?.botBookMove) {
+        const b = trapState.botBookMove;
+        if (!cancelled) attemptMove(b.from, b.to, b.promotion);
+        return;
+      }
       void chooseBotMoveAsync(state.fen, options.difficulty).then((m) => {
         if (!cancelled && m) attemptMove(m.from, m.to, m.promotion);
       });
@@ -335,7 +445,7 @@ export function SoloArena({
       cancelled = true;
       clearTimeout(id);
     };
-  }, [options, state.turn, state.fen, result, rival, attemptMove, holdPlay]);
+  }, [options, state.turn, state.fen, result, rival, attemptMove, holdPlay, trapState?.botBookMove]);
 
   useEffect(() => {
     if (!roundSecs || !state.moves.length || holdPlay || waiting || result) return;
@@ -928,6 +1038,62 @@ export function SoloArena({
               <span>{opening.name}</span>
             </div>
           )}
+          {trapState && !reviewMode && (
+            <div
+              className={
+                'arena-trap-coach' +
+                (trapState.completed ? ' sprung' : trapState.dodged ? ' dodged' : '')
+              }
+              role="status"
+            >
+              <div className="arena-trap-head">
+                <span className="arena-trap-title">
+                  <Zap />
+                  <b>{trapState.trap.name}</b>
+                </span>
+                {!trapState.completed && !trapState.dodged && (
+                  <span className="arena-trap-step">
+                    {Math.min(trapState.stepIndex + 1, trapState.totalSteps)}/{trapState.totalSteps}
+                  </span>
+                )}
+              </div>
+              {trapState.completed ? (
+                <div className="arena-trap-body">
+                  <span>⚡ TRAP SPRUNG! Play out your winning attack!</span>
+                </div>
+              ) : trapState.dodged ? (
+                <div className="arena-trap-body">
+                  <span>Off-book — play freely!</span>
+                </div>
+              ) : trapState.isPlayerMove && trapState.nextNotation ? (
+                <>
+                  <div className="arena-trap-notation">
+                    <img
+                      className="arena-trap-piece"
+                      src={getPieceAssetPath(
+                        trapState.nextNotation.color,
+                        trapState.nextNotation.piece,
+                        preferences.pieceSet,
+                      )}
+                      alt=""
+                      draggable={false}
+                    />
+                    <strong className="arena-trap-san">{trapState.nextNotation.san}</strong>
+                    <span className="arena-trap-dictation">{trapState.nextNotation.dictation}</span>
+                  </div>
+                  {trapState.nextStep && (
+                    <div className="arena-trap-body">
+                      <span>{trapState.nextStep.note}</span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="arena-trap-body">
+                  <span>Waiting for opponent’s reply…</span>
+                </div>
+              )}
+            </div>
+          )}
           {moves}
         </section>
       </div>
@@ -1221,6 +1387,7 @@ export function SoloArena({
           player={player}
           moves={state.moves}
           profile={profile}
+          pieceSet={preferences.pieceSet}
           xp={pendingXp}
           name={name}
           rival={rivalName}

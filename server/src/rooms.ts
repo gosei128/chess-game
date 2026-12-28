@@ -5,6 +5,7 @@ import { Server, type Socket } from 'socket.io';
 import {
   DEFAULT_RATING,
   getRoundSeconds,
+  getSeatColor,
   isOpenRatedSeries,
   type ActionAck,
   type GameResult,
@@ -114,7 +115,7 @@ export class Duel {
   onFinished?: (result: GameResult) => void;
 
   color(seat: Seat) {
-    return this.state.round % 2 !== seat ? 'w' : 'b';
+    return getSeatColor(this.state.round, seat, this.state.options.playerColor ?? 'w');
   }
 
   touch() {
@@ -685,6 +686,7 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
               escalating: Boolean(options.series && options.escalating),
               rated: options.rated === true,
               difficulty: 'Medium',
+              playerColor: options.playerColor === 'b' ? 'b' : 'w',
             },
             champion,
             verifiedPid,

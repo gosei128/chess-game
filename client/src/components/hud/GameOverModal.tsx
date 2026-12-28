@@ -1,12 +1,32 @@
 import { useState } from 'react';
-import { DEFAULT_RATING, ratingToTier } from '@arcade-chess/shared';
-import { RankBadge } from './RankBadge';
-import type { GameEndReason, GameResult, MoveRecord, PieceColor } from '@arcade-chess/shared';
-import { RotateCw, ArrowRight, BarChart3, Check, Copy, ShieldCheck } from 'lucide-react';
-import { Dialog } from './NavOverlays';
-import { LevelBar } from './TopNavBar';
+import {
+  DEFAULT_RATING,
+  getPieceAssetPath,
+  ratingToTier,
+  type GameEndReason,
+  type GameResult,
+  type MoveRecord,
+  type PieceColor,
+  type PieceType,
+} from '@arcade-chess/shared';
+import {
+  ArrowRight,
+  BarChart3,
+  Check,
+  Copy,
+  Eye,
+  Home,
+  RotateCw,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import { AnimatedEmote } from './AnimatedEmote';
+import { GoldCoinIcon } from './ArcadeIcons';
+import { Dialog } from './NavOverlays';
+import { RankBadge } from './RankBadge';
+import { LevelBar } from './TopNavBar';
+import './GameOverModal.css';
 
 const REASON_LABELS: Record<GameEndReason, string> = {
   checkmate: 'CHECKMATE',
@@ -25,6 +45,7 @@ interface Props {
   player: PieceColor;
   moves: MoveRecord[];
   profile: ArcadeProfile;
+  pieceSet?: string;
   xp: number;
   name: string;
   rival: string;
@@ -50,6 +71,7 @@ export function GameOverModal({
   player,
   moves,
   profile,
+  pieceSet = 'cburnett',
   xp,
   name,
   rival,
@@ -70,16 +92,24 @@ export function GameOverModal({
   onSaveAccount,
 }: Props) {
   const [copiedPgn, setCopiedPgn] = useState(false);
-  const draw = result.winner === 'draw',
-    won = result.winner === player;
+  const draw = result.winner === 'draw';
+  const won = result.winner === player;
   const forfeited = result.reason === 'forfeit';
-  const rankChanged = rated && complete && ratingAfter != null && eloDelta != null &&
+  const rankChanged =
+    rated &&
+    complete &&
+    ratingAfter != null &&
+    eloDelta != null &&
     ratingToTier(ratingAfter) !== ratingToTier(ratingAfter - eloDelta);
-  const title = draw ? 'Game drawn' : (won ? name : rival) + (forfeited ? ' wins the series!' : ' wins!');
-  const counts = { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0 };
+  const title = draw
+    ? 'Game drawn'
+    : (won ? name : rival) + (forfeited ? ' wins the series!' : ' wins!');
+  const counts: Record<PieceType, number> = { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0 };
   for (const move of moves) if (move.captured && move.color === player) counts[move.piece]++;
-  const [piece, n] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-  const names: Record<string, string> = {
+  const [mvpPiece, mvpCaps] = (Object.entries(counts) as [PieceType, number][]).sort(
+    (a, b) => b[1] - a[1],
+  )[0];
+  const pieceNames: Record<PieceType, string> = {
     p: 'Pawn',
     n: 'Knight',
     b: 'Bishop',
@@ -89,98 +119,159 @@ export function GameOverModal({
   };
   const count = Math.ceil(moves.length / 2);
   const captures = moves.filter((m) => m.captured).length;
+  const coinsEarned = draw ? 45 : won ? 85 : 30;
   const verdictEmote = ARCADE_EMOTES[draw ? 5 : won ? 4 : 1];
+  const hasReview = Boolean(onReview && moves.length > 0);
+  const hasCopy = Boolean(onCopyPgn && moves.length > 0);
+
   return (
-    <Dialog title={title} onClose={onView}>
-      <div className="verdict">
-        <AnimatedEmote emote={verdictEmote} size="verdict" decorative />
-        <p>
-          {REASON_LABELS[result.reason].toLowerCase().replace(/^./, (s) => s.toUpperCase())}
-          {score && ' · ' + score + ' series'}
-          {rated === false && ' · Normal · No Elo change'}
-          {rated && !complete && ' · Elo after the series'}
-          {rated && complete && (eloDelta == null ? ' · No Elo change' : ' · Rated')}
-        </p>
-      </div>
-      <div className="rewards">
-        <h3>
-          {forfeited ? 'Series result' : n ? 'MVP · ' + names[piece] : 'Match rewards'}
-          <span className="reward-badges">
-            {typeof eloDelta === 'number' && (
-              <b className={'elo-delta ' + (eloDelta === 0 ? '' : eloDelta > 0 ? 'up' : 'down')}>
-                {score && 'Series '}{eloDelta > 0 ? `+${eloDelta}` : eloDelta} Elo
-              </b>
-            )}
-            {xp > 0 && <strong>+{xp} XP</strong>}
+    <Dialog title={title} onClose={onView} hideHeader className="dialog-trophy">
+      <div className="trophy-card">
+        {/* Compact Horizontal Hero: Mascot + Headline + Close */}
+        <header className="trophy-hero">
+          <span className={'trophy-mascot' + (won ? ' win' : draw ? ' draw' : ' loss')}>
+            <AnimatedEmote emote={verdictEmote} size="bubble" decorative />
           </span>
-        </h3>
-        {rankChanged && (
-          <div className="rank-reward">
-            <RankBadge rating={ratingAfter} size={54} />
-            <div>
-              <small>{eloDelta > 0 ? 'Rank up!' : 'New rank'}</small>
-              <b>{ratingToTier(ratingAfter)} · {ratingAfter} Elo</b>
-            </div>
+          <div className="trophy-hero-copy">
+            <h2>{title}</h2>
+            <p className="trophy-sub">
+              {REASON_LABELS[result.reason].toLowerCase().replace(/^./, (s) => s.toUpperCase())}
+              {score && ` · ${score} series`}
+              {rated === false && ' · Normal'}
+              {rated && !complete && ' · Elo after series'}
+              {rated && complete && (eloDelta == null ? ' · No Elo change' : ' · Rated')}
+            </p>
           </div>
-        )}
-        <LevelBar profile={profile} />
-        {forfeited && <p>{won ? rival : name} left before the series ended.</p>}
-        {xp > 0 && <p>
-          {count} {count === 1 ? 'move' : 'moves'} · {captures}{' '}
-          {captures === 1 ? 'capture' : 'captures'} · +{draw ? 45 : won ? 85 : 30} coins
-        </p>}
-        {isGuest && onSaveAccount && (
-          <button type="button" className="guest-save-inline" onClick={onSaveAccount}>
-            <ShieldCheck />
-            Save your {ratingAfter ?? DEFAULT_RATING} Elo &amp; rewards — Create free account
+          <button type="button" className="sheet-close" onClick={onView} aria-label="Close">
+            <X />
           </button>
-        )}
-      </div>
-      {reconnectMessage && <p role="status">{reconnectMessage}</p>}
-      {requested && !reconnectMessage && <p>{rival} is ready to play.</p>}
-      {!forfeited && <button className="primary" disabled={ready || !!reconnectMessage} onClick={onContinue}>
-        {ready ? (
-          'Waiting for friend…'
-        ) : complete ? (
-          <>
-            <RotateCw />
-            Rematch
-          </>
-        ) : (
-          <>
-            Next round
-            <ArrowRight />
-          </>
-        )}
-      </button>}
-      {onReview && moves.length > 0 && (
-        <div className="pair">
-          <button className="soft" onClick={onReview}>
-            <BarChart3 />
-            Review Match
-          </button>
-          {onCopyPgn && (
-            <button
-              className="soft"
-              onClick={() => {
-                onCopyPgn();
-                setCopiedPgn(true);
-                window.setTimeout(() => setCopiedPgn(false), 1800);
-              }}
-            >
-              {copiedPgn ? <Check /> : <Copy />}
-              {copiedPgn ? 'PGN Copied' : 'Copy PGN'}
-            </button>
+        </header>
+
+        {/* Unified Rewards & Level Well */}
+        <div className="trophy-rewards">
+          <div className="trophy-rewards-top">
+            <span className="trophy-mvp-pill">
+              {!forfeited && mvpCaps > 0 && (
+                <img
+                  src={getPieceAssetPath(player, mvpPiece, pieceSet)}
+                  alt=""
+                  draggable={false}
+                />
+              )}
+              <b>{forfeited ? 'Series result' : mvpCaps ? `MVP · ${pieceNames[mvpPiece]}` : 'Match rewards'}</b>
+            </span>
+            <span className="trophy-badges">
+              {typeof eloDelta === 'number' && (
+                <b className={'elo-delta ' + (eloDelta === 0 ? '' : eloDelta > 0 ? 'up' : 'down')}>
+                  {score && 'Series '}
+                  {eloDelta > 0 ? `+${eloDelta}` : eloDelta} Elo
+                </b>
+              )}
+              {xp > 0 && <strong className="trophy-xp-pill">+{xp} XP</strong>}
+              {xp > 0 && (
+                <span className="trophy-coin-pill">
+                  <GoldCoinIcon />+{coinsEarned}
+                </span>
+              )}
+            </span>
+          </div>
+
+          {rankChanged && (
+            <div className="rank-reward trophy-rank-row">
+              <RankBadge rating={ratingAfter} size={42} />
+              <div>
+                <small>{eloDelta > 0 ? 'Rank up!' : 'New rank'}</small>
+                <b>
+                  {ratingToTier(ratingAfter)} · {ratingAfter} Elo
+                </b>
+              </div>
+            </div>
           )}
+
+          <LevelBar profile={profile} />
+
+          <div className="trophy-stats-line">
+            {forfeited
+              ? `${won ? rival : name} left before the series ended.`
+              : `${count} ${count === 1 ? 'move' : 'moves'} · ${captures} ${captures === 1 ? 'capture' : 'captures'}`}
+          </div>
         </div>
-      )}
-      <div className="pair">
-        <button className="soft" onClick={onView}>
-          View board
-        </button>
-        <button className={forfeited ? 'primary' : 'soft'} onClick={onHome}>
-          {rated && !complete ? 'Leave series' : 'Play hub'}
-        </button>
+
+        {/* Slim 1-Line Gold Guest Save Banner */}
+        {isGuest && onSaveAccount && (
+          <button type="button" className="trophy-guest-bar" onClick={onSaveAccount}>
+            <span className="trophy-guest-left">
+              <ShieldCheck />
+              <span>Save {ratingAfter ?? DEFAULT_RATING} Elo &amp; rewards</span>
+            </span>
+            <b>Create Free</b>
+          </button>
+        )}
+
+        {(reconnectMessage || requested) && (
+          <p className="trophy-status-note" role="status">
+            {reconnectMessage || `${rival} is ready to play.`}
+          </p>
+        )}
+
+        {/* Compact 2-Row Action Dock */}
+        <div className="trophy-actions">
+          <div className={'trophy-primary-row' + (!forfeited && hasReview ? ' split' : '')}>
+            {!forfeited && (
+              <button
+                type="button"
+                className="primary"
+                disabled={ready || !!reconnectMessage}
+                onClick={onContinue}
+              >
+                {ready ? (
+                  'Waiting for friend…'
+                ) : complete ? (
+                  <>
+                    <RotateCw />
+                    Rematch
+                  </>
+                ) : (
+                  <>
+                    Next round
+                    <ArrowRight />
+                  </>
+                )}
+              </button>
+            )}
+            {hasReview && (
+              <button type="button" className="soft" onClick={onReview}>
+                <BarChart3 />
+                Review Match
+              </button>
+            )}
+          </div>
+
+          <div className={'trophy-util-row' + (hasCopy ? ' three' : ' two')}>
+            {hasCopy && (
+              <button
+                type="button"
+                className="soft"
+                onClick={() => {
+                  onCopyPgn?.();
+                  setCopiedPgn(true);
+                  window.setTimeout(() => setCopiedPgn(false), 1800);
+                }}
+              >
+                {copiedPgn ? <Check /> : <Copy />}
+                {copiedPgn ? 'Copied' : 'PGN'}
+              </button>
+            )}
+            <button type="button" className="soft" onClick={onView}>
+              <Eye />
+              Board
+            </button>
+            <button type="button" className={forfeited ? 'primary' : 'soft'} onClick={onHome}>
+              <Home />
+              {rated && !complete ? 'Leave' : 'Play Hub'}
+            </button>
+          </div>
+        </div>
       </div>
     </Dialog>
   );

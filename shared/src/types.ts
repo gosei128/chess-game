@@ -109,6 +109,8 @@ export interface MatchOptions {
   escalating?: boolean;
   rated?: boolean;
   difficulty: 'Easy' | 'Medium' | 'Hard';
+  /** Concrete Round 1 color for Seat 0 (human player vs Bot, or host of a Friend Room). Defaults to 'w'. */
+  playerColor?: PieceColor;
 }
 
 export type UserKind = 'guest' | 'registered';

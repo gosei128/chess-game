@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
+import { getSeatColor } from '@arcade-chess/shared';
 import { TACTICAL_PUZZLES } from './puzzles';
 import { chooseBotMove, evaluatePosition } from './botEngine';
 import {
@@ -10,7 +11,7 @@ import {
   formatEvalLabel,
 } from './pgn';
 import { detectOpening } from './openings';
-import { OPENING_LESSONS } from './openingLessons';
+import { OPENING_LESSONS, describeMoveNotation } from './openingLessons';
 import { buildBoardArrowGeometry } from './boardArrows';
 import {
   DEFAULT_PROGRESSION,
@@ -184,7 +185,11 @@ describe('Post-Game Review, Evaluation Bar & PGN Export', () => {
   });
 
   it('every Opening Handbook lesson has 100% legal moves in chess.js', () => {
-    expect(OPENING_LESSONS.length).toBeGreaterThanOrEqual(12);
+    expect(OPENING_LESSONS.length).toBeGreaterThanOrEqual(24);
+    const trapIds = OPENING_LESSONS.filter((o) => o.style === 'Trap').map((o) => o.id);
+    expect(trapIds.length).toBeGreaterThanOrEqual(7);
+    const mateTrapIds = new Set(['englund-trap', 'legals-mate', 'blackburne-shilling']);
+
     for (const lesson of OPENING_LESSONS) {
       const game = new Chess();
       expect(lesson.steps.length).toBeGreaterThanOrEqual(6);
@@ -196,6 +201,11 @@ describe('Post-Game Review, Evaluation Bar & PGN Export', () => {
         });
         expect(res, `Illegal move ${step.uci} in opening ${lesson.id}`).not.toBeNull();
         expect(step.note.length).toBeGreaterThan(5);
+      }
+      // The handbook completes each lesson on the player's final move.
+      expect(game.turn()).not.toBe(lesson.side);
+      if (mateTrapIds.has(lesson.id)) {
+        expect(game.isCheckmate(), `${lesson.id} should finish in checkmate`).toBe(true);
       }
     }
   });
@@ -222,5 +232,23 @@ describe('Post-Game Review, Evaluation Bar & PGN Export', () => {
     expect(e2e4.isKnight).toBe(false);
     expect(e2e4.shaftPath).not.toContain(' Q ');
     expect(e2e4.headPath).toContain(' Z');
+
+    expect(describeMoveNotation({ san: 'Nc6', piece: 'n', to: 'c6' })).toBe('Knight to c6');
+    expect(describeMoveNotation({ san: 'Bxf7+', piece: 'b', to: 'f7', captured: 'p' })).toBe(
+      'Bishop takes f7 (check)',
+    );
+    expect(describeMoveNotation({ san: 'Qc1#', piece: 'q', to: 'c1' })).toBe(
+      'Queen to c1 — checkmate!',
+    );
+    expect(describeMoveNotation({ san: 'O-O', piece: 'k', to: 'g1' })).toBe('Castle kingside');
+
+    // Seat color alternation for White vs Black Round 1 choices
+    expect(getSeatColor(1, 0, 'w')).toBe('w');
+    expect(getSeatColor(1, 1, 'w')).toBe('b');
+    expect(getSeatColor(2, 0, 'w')).toBe('b');
+    expect(getSeatColor(1, 0, 'b')).toBe('b');
+    expect(getSeatColor(1, 1, 'b')).toBe('w');
+    expect(getSeatColor(2, 0, 'b')).toBe('w');
+    expect(getSeatColor(3, 0, 'b')).toBe('b');
   });
 });

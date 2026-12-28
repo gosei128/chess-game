@@ -3570,6 +3570,22 @@ dialog::backdrop {
 }
 
 /* Puzzles Page */
+.training-tabs {
+  grid-template-columns: repeat(4, max-content);
+  max-width: none;
+}
+@media (max-width: 580px) {
+  .training-tabs {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.training-tabs .mode-tab[aria-pressed='true'],
+.opening-lesson-card .puzzle-filter-chip[aria-pressed='true'],
+.opening-lesson-card .opening-step-pill.current {
+  color: #241904;
+  text-shadow: none;
+}
 .puzzle-layout {
   display: grid;
   grid-template-columns: minmax(0, 500px) minmax(0, 1fr);
@@ -6311,6 +6327,18 @@ dialog.dialog-wide {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
 }
+.puzzle-filter-row.five {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.puzzle-filter-row.five .puzzle-filter-chip {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 7px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
 .puzzle-filter-chip {
   min-height: 30px;
   padding: 4px 6px;
@@ -6568,6 +6596,268 @@ dialog.dialog-wide {
   background: #0d1638;
   color: var(--gold);
   font: 700 10.5px / 1 var(--font-mono);
+}
+.opening-trap-mini {
+  font-style: normal;
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #ff5b78, #c4183a);
+  color: #ffffff;
+  font: 800 9.5px / 1 var(--font-mono);
+  letter-spacing: 0.03em;
+}
+.opening-equip-bar {
+  display: grid;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 213, 101, 0.45);
+  background: linear-gradient(180deg, #1b2f6c, #111e4a);
+  box-shadow: inset 0 1.5px 0 rgba(255, 213, 101, 0.14);
+}
+.opening-equip-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 11.5px / 1.25 var(--font-mono);
+  color: var(--gold);
+}
+.opening-equip-meta svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.opening-equip-bar .puzzle-actions button {
+  padding: 7px 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.opening-equipped-btn {
+  border-color: var(--lime-hi) !important;
+  background: linear-gradient(180deg, #27733a, #174c26) !important;
+  color: #eaffec !important;
+}
+.puzzle-pack-btn.equipped {
+  border-color: rgba(255, 213, 101, 0.72);
+}
+.opening-equipped-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  border: 1.5px solid var(--ink);
+  background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+  color: #2b1400;
+  font: 800 10.5px / 1 var(--font-mono);
+  flex: none;
+}
+.opening-equipped-tag svg {
+  width: 11px;
+  height: 11px;
+}
+
+/* Play Hub Equipped Trap Strip */
+.side-chip {
+  gap: 5px;
+}
+.side-chip-piece {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 1px rgba(6, 12, 28, 0.7));
+}
+.hub-trap-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 2px solid var(--gold);
+  background: linear-gradient(180deg, #23397c, #142352);
+  box-shadow: inset 0 1.5px 0 rgba(255, 213, 101, 0.2), 0 2.5px 0 var(--ink);
+}
+.hub-trap-strip.muted {
+  border-color: rgba(158, 176, 219, 0.35);
+  background: linear-gradient(180deg, #1a2857, #111c42);
+  opacity: 0.85;
+}
+.hub-trap-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.hub-trap-piece {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  object-fit: contain;
+  filter: drop-shadow(0 1.5px 1.5px rgba(6, 12, 28, 0.7));
+}
+.hub-trap-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.hub-trap-copy strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 800 13px / 1.1 var(--font-display);
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hub-trap-copy strong svg {
+  width: 13px;
+  height: 13px;
+  color: var(--gold);
+  flex: none;
+}
+.hub-trap-copy small {
+  font: 700 10.5px / 1.1 var(--font-mono);
+  color: #9be8a4;
+}
+.hub-trap-strip.muted .hub-trap-copy small {
+  color: #ffd565;
+}
+.hub-trap-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.hub-trap-btns .dash-chip {
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: 11.5px;
+}
+.hub-trap-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 2px dashed rgba(255, 213, 101, 0.45);
+  background: rgba(16, 27, 66, 0.65);
+  color: var(--gold);
+  font: 700 12px / 1 var(--font-display);
+  cursor: pointer;
+}
+.hub-trap-empty:hover {
+  background: rgba(34, 54, 118, 0.7);
+  border-color: var(--gold);
+}
+.hub-trap-empty svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.hub-trap-empty span {
+  flex: 1;
+  text-align: left;
+}
+
+/* Live In-Match Normal-Play Trap Coach Banner */
+.arena-trap-coach {
+  display: grid;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 2px solid var(--gold);
+  background: linear-gradient(180deg, #21377a, #12204f);
+  box-shadow: inset 0 1.5px 0 rgba(255, 213, 101, 0.2), 0 2.5px 0 var(--ink);
+  flex: none;
+}
+.arena-trap-coach.sprung {
+  border-color: var(--lime-hi);
+  background: linear-gradient(180deg, #1d5730, #11381f);
+}
+.arena-trap-coach.dodged {
+  border-color: rgba(158, 176, 219, 0.35);
+  background: #14214d;
+  opacity: 0.85;
+}
+.arena-trap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.arena-trap-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--gold);
+  font: 800 11px / 1 var(--font-mono);
+  text-transform: uppercase;
+}
+.arena-trap-title svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.arena-trap-title b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arena-trap-step {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1.5px solid var(--ink);
+  background: #0e183b;
+  color: var(--muted);
+  font: 700 10px / 1 var(--font-mono);
+}
+.arena-trap-notation {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  border: 1.5px solid var(--ink);
+  background: #0e183b;
+  box-shadow: inset 0 2px 0 rgba(5, 9, 24, 0.55);
+  min-width: 0;
+}
+.arena-trap-san {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+  color: #2b1400;
+  font: 800 12px / 1 var(--font-mono);
+}
+.arena-trap-dictation {
+  font: 700 11.5px / 1.15 var(--font-display);
+  color: #7ef288;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arena-trap-body {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 11px / 1.25 var(--font-sans);
+  color: #dce6ff;
+}
+.arena-trap-piece {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 1px rgba(6, 12, 28, 0.75));
 }
 
 /* Mobile Polish for Clash Split-Slash Match Entrance */

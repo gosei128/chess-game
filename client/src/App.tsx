@@ -37,6 +37,11 @@ import {
   type ShopItem,
 } from './lib/progression';
 import { soundEngine } from './lib/sfx';
+import {
+  getOpeningById,
+  loadEquippedOpeningId,
+  saveEquippedOpeningId,
+} from './lib/openingLessons';
 import { useFriendRoom } from './hooks/useFriendRoom';
 
 const SettingsPage = lazy(() =>
@@ -134,6 +139,8 @@ export default function App() {
   const match = online ? room.options : options;
   const atRisk = !!room && !friend.spectator && isOpenRatedSeries(room);
   const [leaving, setLeaving] = useState(false);
+  const [equippedOpeningId, setEquippedOpeningId] = useState<string | null>(loadEquippedOpeningId);
+  const [puzzleInitialMode, setPuzzleInitialMode] = useState<'practice' | 'openings'>('practice');
   const forfeitWarning = 'Your opponent will win the entire series and you’ll take a rated loss.';
   const confirmSignOut = () => !atRisk || window.confirm(`Sign out and forfeit? ${forfeitWarning}`);
 
@@ -224,7 +231,21 @@ export default function App() {
     if (location.hash === '#settings') {
       history.replaceState(null, '', location.pathname + location.search);
     }
+    if (next === 'Puzzles') setPuzzleInitialMode('practice');
     setSection(next);
+  }, []);
+
+  const handleEquipOpening = useCallback((id: string | null) => {
+    setEquippedOpeningId(id);
+    saveEquippedOpeningId(id);
+  }, []);
+
+  const handleOpenTrapPicker = useCallback(() => {
+    if (location.hash === '#settings') {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+    setPuzzleInitialMode('openings');
+    setSection('Puzzles');
   }, []);
 
   const update = useCallback(
@@ -489,6 +510,7 @@ export default function App() {
                 friend={friend}
                 profile={profile}
                 account={account}
+                equippedOpeningId={equippedOpeningId}
                 round={online ? room.round : round}
                 wins={wins}
                 muted={muted}
@@ -518,6 +540,9 @@ export default function App() {
                 profile={profile}
                 account={account}
                 progression={progression}
+                equippedOpeningId={equippedOpeningId}
+                onEquipOpening={handleEquipOpening}
+                onOpenTrapPicker={handleOpenTrapPicker}
                 onClaimQuest={handleClaimQuest}
                 onOpenSettings={openSettings}
                 onOpenSection={openSection}
@@ -580,9 +605,27 @@ export default function App() {
               )}
               {section === 'Puzzles' && (
                 <PuzzlePage
+                  key={puzzleInitialMode}
                   preferences={preferences}
                   progression={progression}
                   onPuzzleSolved={handlePuzzleSolved}
+                  equippedOpeningId={equippedOpeningId}
+                  onEquipOpening={handleEquipOpening}
+                  initialMode={puzzleInitialMode}
+                  onTryOpeningInNormalPlay={(id) => {
+                    handleEquipOpening(id);
+                    setSection(null);
+                    const trap = getOpeningById(id);
+                    launch({
+                      mode: 'bot',
+                      difficulty: 'Medium',
+                      seconds: 300,
+                      series: false,
+                      escalating: false,
+                      rated: false,
+                      playerColor: trap?.side ?? 'w',
+                    });
+                  }}
                 />
               )}
             </Suspense>

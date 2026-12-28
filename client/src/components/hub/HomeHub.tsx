@@ -12,6 +12,7 @@ import {
   LogIn,
   Palette,
   ShieldCheck,
+  Shuffle,
   Sparkles,
   Swords,
   Trophy,
@@ -19,6 +20,7 @@ import {
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   getPieceAssetPath,
@@ -32,6 +34,7 @@ import type { FriendRoom } from '../../hooks/useFriendRoom';
 import type { ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
 import { BOT_PROFILES } from '../../lib/botEngine';
+import { getOpeningById } from '../../lib/openingLessons';
 import { BlueGemIcon, GoldCoinIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
 import { InlineRank } from '../hud/RankBadge';
 import { QUEST_DEFS, SHOP_CATALOG, type ProgressionState, type QuestId } from '../../lib/progression';
@@ -57,6 +60,9 @@ interface Props extends PreferencesProps {
   profile: ArcadeProfile;
   account: AccountProfile | null;
   progression: ProgressionState;
+  equippedOpeningId?: string | null;
+  onEquipOpening?: (id: string | null) => void;
+  onOpenTrapPicker?: () => void;
   onClaimQuest: (id: QuestId) => void;
   onOpenSettings: () => void;
   onOpenSection: (section: Section) => void;
@@ -118,6 +124,9 @@ export function HomeHub({
   profile,
   account,
   progression,
+  equippedOpeningId = null,
+  onEquipOpening,
+  onOpenTrapPicker,
   onClaimQuest,
   onOpenSettings,
   onOpenSection,
@@ -131,6 +140,7 @@ export function HomeHub({
       : defaults,
   );
   const [quickMatchTab, setQuickMatchTab] = useState(Boolean(initialQueue));
+  const [sideChoice, setSideChoice] = useState<'w' | 'random' | 'b'>('w');
   const [queueElapsed, setQueueElapsed] = useState(0);
   const [code, setCode] = useState(initialCode);
   const [copied, setCopied] = useState('');
@@ -231,8 +241,14 @@ export function HomeHub({
   function handlePrimaryPlay() {
     if (quickMatchTab) {
       void friend.joinQueue(name, { ...options, mode: 'friend' });
-    } else if (options.mode === 'friend') {
-      void friend.enter(name, options, null);
+      return;
+    }
+    const resolvedColor: PieceColor =
+      sideChoice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : sideChoice;
+    if (options.mode === 'friend') {
+      void friend.enter(name, { ...options, playerColor: resolvedColor }, null);
+    } else if (options.mode === 'bot') {
+      onLaunch({ ...options, playerColor: resolvedColor });
     } else {
       onLaunch(options);
     }
@@ -256,12 +272,15 @@ export function HomeHub({
       ? 'Escalating Bo3'
       : 'Best of 3';
   const botProfile = BOT_PROFILES[options.difficulty];
+  const sideSummary =
+    sideChoice === 'w' ? 'White' : sideChoice === 'b' ? 'Black' : 'Random side';
+  const showSideChoice = options.mode === 'bot' || (options.mode === 'friend' && !quickMatchTab);
   const setupSummary = quickMatchTab
     ? `${timeSummary} · ${formatSummary} · ${matchType} match`
     : options.mode === 'bot'
-      ? `${timeSummary} · ${formatSummary} · ${botProfile.name} (${options.difficulty})`
+      ? `${timeSummary} · ${formatSummary} · ${botProfile.name} · ${sideSummary}`
       : options.mode === 'friend'
-        ? `${timeSummary} · ${formatSummary} · ${matchType} room`
+        ? `${timeSummary} · ${formatSummary} · ${matchType} room · ${sideSummary}`
         : `${timeSummary} · ${formatSummary} · Local 2P`;
 
   return (
@@ -394,8 +413,11 @@ export function HomeHub({
                     const row = Math.floor(idx / 8);
                     const col = idx % 8;
                     const dark = (row + col) % 2 === 1;
-                    const highlight = (row === 6 && col === 4) || (row === 4 && col === 4);
-                    const cell = PREVIEW_PIECES[`${row},${col}`];
+                    const flipped = showSideChoice && sideChoice === 'b';
+                    const srcRow = flipped ? 7 - row : row;
+                    const srcCol = flipped ? 7 - col : col;
+                    const highlight = (srcRow === 6 && srcCol === 4) || (srcRow === 4 && srcCol === 4);
+                    const cell = PREVIEW_PIECES[`${srcRow},${srcCol}`];
                     return (
                       <div
                         key={idx}
@@ -481,7 +503,10 @@ export function HomeHub({
               </div>
             ) : room ? (
               <div className="dash-well dash-room-wait">
-                <p className="dash-well-lbl">{matchType} room · Share room code</p>
+                <p className="dash-well-lbl">
+                  {matchType} room · You play{' '}
+                  {room.options.playerColor === 'b' ? 'Black' : 'White'}
+                </p>
                 <button
                   type="button"
                   className="room-code"
@@ -567,6 +592,53 @@ export function HomeHub({
                     </div>
                   )}
 
+                  {showSideChoice && (
+                    <div className="dash-control-group" role="group" aria-label="Play as color">
+                      <span className="dash-well-lbl">
+                        Play As · {sideChoice === 'w' ? 'White' : sideChoice === 'b' ? 'Black' : 'Random'}
+                      </span>
+                      <div className="dash-chips three">
+                        <button
+                          type="button"
+                          className="dash-chip side-chip"
+                          aria-pressed={sideChoice === 'w'}
+                          onClick={() => setSideChoice('w')}
+                        >
+                          <img
+                            className="side-chip-piece"
+                            src={getPieceAssetPath('w', 'k', preferences.pieceSet)}
+                            alt=""
+                            draggable={false}
+                          />
+                          White
+                        </button>
+                        <button
+                          type="button"
+                          className="dash-chip side-chip"
+                          aria-pressed={sideChoice === 'random'}
+                          onClick={() => setSideChoice('random')}
+                        >
+                          <Shuffle />
+                          Random
+                        </button>
+                        <button
+                          type="button"
+                          className="dash-chip side-chip"
+                          aria-pressed={sideChoice === 'b'}
+                          onClick={() => setSideChoice('b')}
+                        >
+                          <img
+                            className="side-chip-piece"
+                            src={getPieceAssetPath('b', 'k', preferences.pieceSet)}
+                            alt=""
+                            draggable={false}
+                          />
+                          Black
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {!(options.series && options.escalating) && (
                     <div className="dash-control-group">
                       <span className="dash-well-lbl">Time per Side</span>
@@ -638,6 +710,70 @@ export function HomeHub({
                       Flip board after each move
                     </label>
                   )}
+
+                  {/* Equipped Opening Trap Strip (Active in Normal Play, Disabled in Rated) */}
+                  {(() => {
+                    const equippedTrap = getOpeningById(equippedOpeningId);
+                    const isRatedSetup = options.mode === 'friend' && Boolean(options.rated);
+                    if (equippedTrap) {
+                      return (
+                        <div className={'hub-trap-strip' + (isRatedSetup ? ' muted' : '')}>
+                          <div className="hub-trap-info">
+                            <img
+                              className="hub-trap-piece"
+                              src={getPieceAssetPath(equippedTrap.side, 'n', preferences.pieceSet)}
+                              alt=""
+                              draggable={false}
+                            />
+                            <div className="hub-trap-copy">
+                              <strong>
+                                <Zap /> {equippedTrap.name}
+                              </strong>
+                              <small>
+                                {isRatedSetup
+                                  ? 'Disabled in Rated games · Normal play only'
+                                  : `${equippedTrap.side === 'w' ? 'White' : 'Black'} · Active in Normal Play`}
+                              </small>
+                            </div>
+                          </div>
+                          <div className="hub-trap-btns">
+                            {onOpenTrapPicker && (
+                              <button
+                                type="button"
+                                className="dash-chip"
+                                onClick={onOpenTrapPicker}
+                              >
+                                Swap
+                              </button>
+                            )}
+                            {onEquipOpening && (
+                              <button
+                                type="button"
+                                className="dash-chip"
+                                onClick={() => onEquipOpening(null)}
+                                aria-label="Unequip trap"
+                                title="Unequip trap"
+                              >
+                                <X />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    }
+                    if (!onOpenTrapPicker) return null;
+                    return (
+                      <button
+                        type="button"
+                        className="hub-trap-empty"
+                        onClick={onOpenTrapPicker}
+                      >
+                        <Zap />
+                        <span>Equip an Opening Trap for Normal Play</span>
+                        <ChevronRight />
+                      </button>
+                    );
+                  })()}
                 </div>
 
                 <button
