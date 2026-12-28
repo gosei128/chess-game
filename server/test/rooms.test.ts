@@ -414,6 +414,103 @@ test('Normal best-of-three records both rounds and rewards without changing eith
   }
 });
 
+for (const source of ['queue', 'friend'] as const) {
+  test(`Rated best-of-three via ${source} applies one Elo result at two wins`, async () => {
+    const env = await startTestServer();
+    try {
+      const a = env.store.createGuest();
+      const b = env.store.createGuest();
+      // Start Bob above the rating floor so the loss is observable.
+      env.store.recordOnlineMatch({
+        idempotencyKey: 'prior-win', pool: 'blitz', rated: true,
+        whiteId: b.account.id, blackId: env.store.createGuest().account.id,
+        whiteName: 'Bob', blackName: 'Carol', winner: 'w', reason: 'resignation', plyCount: 4,
+      });
+      const alice = await env.connect(`${SESSION_COOKIE_NAME}=${a.sessionToken}`);
+      const bob = await env.connect(`${SESSION_COOKIE_NAME}=${b.sessionToken}`);
+      const opts = { ...RATED_OPTS, series: true, escalating: source === 'friend' };
+      if (source === 'queue') {
+        const waiting = waitForEvent<QueueStatus>(alice, 'queue:status');
+        alice.emit('queue:join', 'Alice', opts, 1);
+        await waiting;
+        bob.emit('queue:join', 'Bob', opts, 2);
+      } else {
+        const created = waitForEvent<RoomState>(alice, 'state');
+        alice.emit('enter', 'Alice', opts, null, 1);
+        bob.emit('enter', 'Bob', opts, (await created).code, 2);
+      }
+      let state = await waitForEvent<RoomState>(alice, 'state', (s) => s.names.length === 2);
+      assert.deepEqual(state.ratings, [400, 420]);
+      const next = async () => {
+        const id = state.matchId;
+        const advanced = waitForEvent<RoomState>(alice, 'state', (s) => s.matchId > id);
+        await emitAction(alice, 'next', undefined, id);
+        await emitAction(bob, 'next', undefined, id);
+        state = await advanced;
+        assert.equal(state.ratingDeltas, null);
+      };
+      const play = async (loser: Socket | null, short = false) => {
+        const id = state.matchId;
+        const sides = state.round % 2 ? [alice, bob] : [bob, alice];
+        if (!short) {
+          for (const [ply, move] of ['e2e4', 'e7e5', 'g1f3', 'b8c6'].entries()) {
+            const ack = await emitAction(sides[ply % 2], 'move', {
+              from: move.slice(0, 2), to: move.slice(2), expectedPly: ply,
+            }, id);
+            assert.equal(ack.ok, true);
+          }
+        }
+        const ended = waitForEvent<RoomState>(alice, 'state', (s) => !!s.result);
+        if (loser) await emitAction(loser, 'resign', undefined, id);
+        else {
+          await emitAction(alice, 'draw', undefined, id);
+          await emitAction(bob, 'draw', undefined, id);
+        }
+        state = await ended;
+      };
+
+      // Queue ends 2–0. The escalating friend series includes a draw and a 1–1 tie.
+      for (const loser of source === 'queue' ? [bob] : [bob, null, alice]) {
+        await play(loser);
+        assert.equal(state.ratingDeltas, null);
+        assert.deepEqual(state.ratings, [400, 420]);
+        const profile = env.store.getAccountProfile(a.account.id)!;
+        assert.equal(profile.gamesPlayed, 0);
+        assert.equal(profile.poolRatings?.series, undefined);
+        assert.ok(profile.coins > a.account.coins);
+        assert.equal(env.store.getRating(b.account.id), 420);
+        await next();
+      }
+      await play(bob, source === 'friend');
+      assert.deepEqual(state.wins, [2, source === 'queue' ? 0 : 1]);
+      assert.deepEqual(state.ratingDeltas, [21, -20]);
+      assert.deepEqual(state.ratings, [421, 400]);
+      const winner = env.store.getAccountProfile(a.account.id)!;
+      assert.equal(winner.gamesPlayed, 1);
+      assert.equal(winner.wins, 1);
+      assert.equal(env.store.getAccountProfile(b.account.id)!.losses, 1);
+      if (source === 'queue') assert.equal(winner.poolRatings?.series?.gamesPlayed, 1);
+      const history = env.store.getRecentMatches(a.account.id);
+      assert.equal(history.length, state.round);
+      assert.equal(history.filter((m) => m.rated).length, 1);
+      assert.equal(history.find((m) => m.rated)?.ratedSeriesRound, state.round);
+      assert.ok(history.every((m) => m.ratedSeriesRound != null));
+
+      // A rematch must earn eligibility again, even after a long previous series.
+      await next();
+      assert.equal(state.round, 1);
+      await play(alice, true);
+      await next();
+      await play(alice, true);
+      assert.deepEqual(state.wins, [0, 2]);
+      assert.equal(state.ratingDeltas, null);
+      assert.equal(env.store.getRating(a.account.id), 421);
+    } finally {
+      await env.cleanup();
+    }
+  });
+}
+
 test('joining a rated friend room requires an explicit opt-in before taking the second seat', async () => {
   const env = await startTestServer();
   try {

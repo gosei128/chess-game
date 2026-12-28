@@ -1988,6 +1988,72 @@ button.king-stomp::before {
 .dash-quest-item.done {
   border-color: var(--gold);
 }
+.dash-quest-item.claimed {
+  opacity: 0.78;
+}
+.dash-quest-info {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 5px;
+}
+.dash-quest-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dash-quest-count {
+  font: 700 11.5px / 1 var(--font-mono);
+  color: var(--gold);
+  white-space: nowrap;
+}
+.dash-quest-info progress {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1.5px solid var(--ink);
+  background: #0d1738;
+}
+.dash-quest-info progress::-webkit-progress-bar {
+  background: #0d1738;
+}
+.dash-quest-info progress::-webkit-progress-value {
+  background: linear-gradient(90deg, var(--lime-hi), var(--lime-mid));
+}
+.dash-quest-rewards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font: 700 11px / 1 var(--font-mono);
+  color: #cfe0ff;
+}
+.dash-quest-rewards span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.dash-quest-rewards svg {
+  width: 13px;
+  height: 13px;
+}
+.dash-quest-claim {
+  min-height: 34px;
+  padding: 6px 11px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.dash-quest-item strong.claimed {
+  background: linear-gradient(180deg, var(--lime-hi), var(--lime-mid));
+  box-shadow: 0 2.5px 0 var(--lime-edge);
+}
+.profile-emote-sfx {
+  min-height: 32px;
+  padding: 5px 11px;
+  font-size: 12px;
+}
 .dash-quest-item h3 {
   font: 700 14.5px / 1.15 var(--font-display);
   text-shadow: 0 1.5px 0 var(--ink);

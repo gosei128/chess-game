@@ -1,16 +1,15 @@
-import { Puzzle, Trophy, Target, Smile, ShoppingBag, User } from 'lucide-react';
+import { Puzzle, Trophy, ShoppingBag } from 'lucide-react';
 import type { UserPreferences } from '@arcade-chess/shared';
 import type { ArcadeProfile } from '../../lib/arcadeState';
 
 export const sections = [
-  ['Profile', User],
   ['Puzzles', Puzzle],
-  ['Quests', Target],
   ['Leaderboards', Trophy],
-  ['Emotes', Smile],
   ['Shop', ShoppingBag],
 ] as const;
-export type Section = (typeof sections)[number][0];
+
+export type SidebarSection = (typeof sections)[number][0];
+export type Section = SidebarSection | 'Profile';
 
 export interface PreferencesProps {
   preferences: UserPreferences;

@@ -234,7 +234,10 @@ export interface LeaderboardEntry {
 export interface MatchSummary {
   id: string;
   pool: string;
+  /** True only for a game that applied a rating result. */
   rated: boolean;
+  /** Present for every game in a rated series, including draws and earlier rounds. */
+  ratedSeriesRound?: number;
   whiteId: string | null;
   blackId: string | null;
   whiteName: string;

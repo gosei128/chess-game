@@ -91,7 +91,8 @@ export function GameOverModal({
           {REASON_LABELS[result.reason].toLowerCase().replace(/^./, (s) => s.toUpperCase())}
           {score && ' · ' + score + ' series'}
           {rated === false && ' · Normal · No Elo change'}
-          {rated && (eloDelta == null ? ' · No Elo change' : ' · Rated')}
+          {rated && !complete && ' · Elo after the series'}
+          {rated && complete && (eloDelta == null ? ' · No Elo change' : ' · Rated')}
         </p>
       </div>
       <div className="rewards">
@@ -100,7 +101,7 @@ export function GameOverModal({
           <span className="reward-badges">
             {typeof eloDelta === 'number' && (
               <b className={'elo-delta ' + (eloDelta === 0 ? '' : eloDelta > 0 ? 'up' : 'down')}>
-                {eloDelta > 0 ? `+${eloDelta}` : eloDelta} Elo
+                {score && 'Series '}{eloDelta > 0 ? `+${eloDelta}` : eloDelta} Elo
               </b>
             )}
             <strong>+{xp} XP</strong>

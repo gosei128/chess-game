@@ -681,7 +681,7 @@ export function SoloArena({
   const entranceStakesLabel = (() => {
     if (shared) return 'Local pass & play';
     if (room && !room.rated) return 'Normal · No Elo change';
-    const label = room ? 'Rated' : 'Bot Elo only';
+    const label = room ? (options.series ? 'Rated series' : 'Rated') : 'Bot Elo only';
     if (playerElo == null || rivalElo == null || !account) return label;
     const games = room ? account.gamesPlayed : account.poolRatings?.bot?.gamesPlayed ?? 0;
     const { win, loss } = previewElo(playerElo, rivalElo, games);

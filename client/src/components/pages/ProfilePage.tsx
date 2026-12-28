@@ -13,10 +13,12 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
+  Smile,
   Sparkles,
   Swords,
   Timer,
   Trophy,
+  Volume2,
   Zap,
 } from 'lucide-react';
 import { DEFAULT_RATING } from '@arcade-chess/shared';
@@ -30,6 +32,8 @@ import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
 import { SHOP_CATALOG, type ProgressionState } from '../../lib/progression';
 import { fetchMatchHistory, logoutAccount } from '../../lib/accountClient';
+import { soundEngine } from '../../lib/sfx';
+import { EmoteBubble } from '../hud/EmoteBubble';
 import {
   BlueGemIcon,
   GoldCoinIcon,
@@ -91,6 +95,8 @@ export function ProfilePage({
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(preferences.nickname);
   const [signingOut, setSigningOut] = useState(false);
+  const [selectedEmote, setSelectedEmote] = useState(0);
+  const activeEmote = ARCADE_EMOTES[selectedEmote];
 
   const isRegistered = account?.kind === 'registered';
   const isGuest = !isRegistered;
@@ -142,8 +148,9 @@ export function ProfilePage({
   }
 
   const filteredMatches = matches.filter((m) => {
-    if (filter === 'rated') return m.rated;
-    if (filter === 'normal') return !m.rated;
+    const rated = m.rated || m.ratedSeriesRound != null;
+    if (filter === 'rated') return rated;
+    if (filter === 'normal') return !rated;
     return true;
   });
 
@@ -382,7 +389,7 @@ export function ProfilePage({
             <div className="profile-elo-big">
               <strong>
                 {pvpRating}
-                {provisional && <span className="provisional-mark" title="Provisional rating (<15 rated games)">?</span>}
+                {provisional && <span className="provisional-mark" title="Provisional rating (fewer than 15 rated matches)">?</span>}
               </strong>
               <span className="profile-elo-peak">Peak {peakRating}</span>
             </div>
@@ -391,7 +398,7 @@ export function ProfilePage({
               <div className="profile-calibration">
                 <div className="profile-cal-head">
                   <span>Rating calibration</span>
-                  <span>{Math.min(15, gamesPlayed)} / 15 rated games</span>
+                  <span>{Math.min(15, gamesPlayed)} / 15 rated matches</span>
                 </div>
                 <progress value={Math.min(15, gamesPlayed)} max={15} aria-label="Calibration progress" />
               </div>
@@ -517,15 +524,16 @@ export function ProfilePage({
                         <small>
                           {m.pool.toUpperCase()} · {m.reason} · {moveCount}{' '}
                           {moveCount === 1 ? 'move' : 'moves'}
+                          {m.ratedSeriesRound != null && ` · Round ${m.ratedSeriesRound}`}
                         </small>
                       </div>
                       <div className="profile-match-right">
                         {delta !== null ? (
                           <b className={'elo-delta ' + (delta >= 0 ? 'up' : 'down')}>
-                            {delta > 0 ? `+${delta}` : delta} Elo
+                            {m.ratedSeriesRound != null && 'Series '}{delta > 0 ? `+${delta}` : delta} Elo
                           </b>
                         ) : (
-                          <span className="profile-casual-tag">Normal</span>
+                          <span className="profile-casual-tag">{m.ratedSeriesRound != null ? 'Rated series' : 'Normal'}</span>
                         )}
                         <small>{formatRelativeTime(m.finishedAt)}</small>
                       </div>
@@ -616,6 +624,57 @@ export function ProfilePage({
                 <Settings />
                 Settings
               </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Emotes & Reactions Deck (moved inside Profile) */}
+        <section className="profile-emotes-section" aria-label="Emotes and reactions">
+          <div className="emotes-page-grid">
+            <div className="dash-card emote-showcase-card">
+              <div className="dash-card-head">
+                <h2>
+                  <Smile /> Emotes &amp; Reactions
+                </h2>
+                <button
+                  type="button"
+                  className="soft profile-emote-sfx"
+                  onClick={() => soundEngine.playEmote(preferences.soundEnabled, selectedEmote)}
+                >
+                  <Volume2 />
+                  Replay SFX
+                </button>
+              </div>
+              <div className="emote-stage-well">
+                <EmoteBubble key={selectedEmote} emote={activeEmote} />
+              </div>
+              <p className="emote-caption">
+                <b>{activeEmote.label}</b> — sends “{activeEmote.callout}” over your player pennant
+                with hotkey <b>[{activeEmote.hotkey}]</b> during a match.
+              </p>
+            </div>
+
+            <div className="dash-card">
+              <div className="dash-card-head">
+                <h2>Royal Reactions Deck</h2>
+                <small>6 / 6 Unlocked · Keys 1–6</small>
+              </div>
+              <div className="stickers emotes-gallery">
+                {ARCADE_EMOTES.map((e, i) => (
+                  <button
+                    key={e.id}
+                    type="button"
+                    aria-pressed={selectedEmote === i}
+                    onClick={() => {
+                      setSelectedEmote(i);
+                      soundEngine.playEmote(preferences.soundEnabled, i);
+                    }}
+                  >
+                    <img src={e.image} alt={e.label} />
+                    <kbd>{e.hotkey}</kbd>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         </section>

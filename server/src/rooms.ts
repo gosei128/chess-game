@@ -59,6 +59,7 @@ class SlidingWindowLimiter {
 export class Duel {
   game = new Chess();
   state: RoomState;
+  seriesPlies = 0;
   pool: 'bullet' | 'blitz' | 'series' | 'friend';
   lastTick = Date.now();
   lastActivity = Date.now();
@@ -121,6 +122,7 @@ export class Duel {
     const s = this.state;
     if (s.result) return;
     s.result = result;
+    if (s.options.series) this.seriesPlies += s.moves.length;
     s.drawOffer = null;
     this.touch();
     if (result.winner !== 'draw') s.wins[result.winner === this.color(0) ? 0 : 1]++;
@@ -199,6 +201,7 @@ export class Duel {
     if (!s.options.series || s.wins.includes(2)) {
       s.wins = [0, 0];
       s.round = 1;
+      this.seriesPlies = 0;
     } else s.round++;
     s.matchId++;
     this.game.reset();
@@ -293,6 +296,13 @@ export function attachRooms(server: HttpServer, store?: AccountStore): AttachedR
         idempotencyKey: `${duel.state.code}:${duel.state.matchId}:${duel.state.round}`,
         pool: duel.pool,
         rated: Boolean(duel.state.rated),
+        // finish() has already counted the point. The winner of the deciding
+        // game is the series winner, even when the players have swapped colors.
+        series: duel.state.options.series ? {
+          round: duel.state.round,
+          complete: duel.state.wins.includes(2),
+          plies: duel.seriesPlies,
+        } : undefined,
         whiteId: ids[whiteSeat] || null,
         blackId: ids[blackSeat] || null,
         whiteName: duel.state.names[whiteSeat] ?? 'White',

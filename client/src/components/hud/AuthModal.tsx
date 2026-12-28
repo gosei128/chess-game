@@ -176,7 +176,9 @@ export function AuthModal({
                       {draw ? 'D' : won ? 'W' : 'L'}
                     </span>
                     <span className="auth-opp">vs {opp}</span>
-                    <span className="auth-pool">{m.rated ? m.pool : 'normal'}</span>
+                    <span className="auth-pool">
+                      {m.ratedSeriesRound != null ? `Series R${m.ratedSeriesRound}` : m.rated ? m.pool : 'normal'}
+                    </span>
                     {delta !== null ? (
                       <b className={'elo-delta ' + (delta >= 0 ? 'up' : 'down')}>
                         {delta > 0 ? `+${delta}` : delta}

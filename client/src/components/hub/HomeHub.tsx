@@ -4,6 +4,7 @@ import {
   Box,
   Check,
   Copy,
+  Gift,
   Globe,
   Link,
   LogIn,
@@ -30,7 +31,7 @@ import type { ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
 import { BOT_PROFILES } from '../../lib/botEngine';
 import { BlueGemIcon, GoldCoinIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
-import { SHOP_CATALOG, type ProgressionState } from '../../lib/progression';
+import { QUEST_DEFS, SHOP_CATALOG, type ProgressionState, type QuestId } from '../../lib/progression';
 import type { BoardThemeId } from '@arcade-chess/shared';
 import type { PreferencesProps, Section } from '../hud/TopNavBar';
 import type { AuthModalMode } from '../hud/AuthModal';
@@ -53,6 +54,7 @@ interface Props extends PreferencesProps {
   profile: ArcadeProfile;
   account: AccountProfile | null;
   progression: ProgressionState;
+  onClaimQuest: (id: QuestId) => void;
   onOpenSettings: () => void;
   onOpenSection: (section: Section) => void;
   onOpenAuth: (mode: AuthModalMode) => void;
@@ -113,6 +115,7 @@ export function HomeHub({
   profile,
   account,
   progression,
+  onClaimQuest,
   onOpenSettings,
   onOpenSection,
   onOpenAuth,
@@ -498,7 +501,7 @@ export function HomeHub({
                       <div className="dash-rating-label">
                         <span className="dash-well-lbl">Match type</span>
                         <span aria-live="polite">
-                          {rated ? (options.series ? 'Elo per game' : 'Affects your rank') : 'No Elo change'}
+                          {rated ? (options.series ? 'Elo after the series' : 'Affects your rank') : 'No Elo change'}
                         </span>
                       </div>
                       <div className="dash-chips two">
@@ -515,7 +518,7 @@ export function HomeHub({
                           className="dash-chip"
                           aria-pressed={Boolean(options.rated)}
                           onClick={() => setOptions({ ...options, rated: true })}
-                          title={quickMatchTab ? 'Counts toward your PvP rank' : 'At least 4 half-moves, up to 3 rated games per friend in 24 hours'}
+                          title={quickMatchTab ? 'Counts toward your PvP rank' : 'At least 4 half-moves, up to 3 rated matches per friend in 24 hours'}
                         >
                           <Trophy /> Rated
                         </button>
@@ -653,45 +656,74 @@ export function HomeHub({
           <div className="dash-card dash-quests-card">
             <div className="dash-card-head">
               <h2>Daily Quests</h2>
-              <button
-                type="button"
-                className="dash-link-btn"
-                onClick={() => onOpenSection('Quests')}
-              >
-                View all
-              </button>
+              <small>
+                {(() => {
+                  const claimable = QUEST_DEFS.filter(
+                    (q) =>
+                      (progression.questProgress[q.id] ?? 0) >= q.target &&
+                      !progression.claimedQuests.includes(q.id),
+                  ).length;
+                  if (claimable > 0) return `${claimable} Ready to Claim`;
+                  return `${progression.claimedQuests.length} / ${QUEST_DEFS.length} Claimed`;
+                })()}
+              </small>
             </div>
             <div className="dash-quest-grid">
-              <div
-                className={
-                  'dash-quest-item' +
-                  ((progression.questProgress['castle-early'] ?? 0) >= 1 ? ' done' : '')
-                }
-              >
-                <div>
-                  <h3>Castle early</h3>
-                  <p>Within first 10 moves</p>
-                </div>
-                <strong>
-                  {(progression.questProgress['castle-early'] ?? 0) >= 1 ? <Check /> : '+75 XP'}
-                </strong>
-              </div>
-              <div
-                className={
-                  'dash-quest-item' +
-                  ((progression.questProgress['piece-hunter'] ?? 0) >= 10 ? ' done' : '')
-                }
-              >
-                <div>
-                  <h3>Piece hunter</h3>
-                  <p>
-                    {Math.min(10, progression.questProgress['piece-hunter'] ?? 0)} / 10 captures
-                  </p>
-                </div>
-                <strong>
-                  {(progression.questProgress['piece-hunter'] ?? 0) >= 10 ? <Check /> : '+120 XP'}
-                </strong>
-              </div>
+              {QUEST_DEFS.map((q) => {
+                const current = Math.min(q.target, progression.questProgress[q.id] ?? 0);
+                const completed = current >= q.target;
+                const claimed = progression.claimedQuests.includes(q.id);
+                const pct = Math.round((current / q.target) * 100);
+
+                return (
+                  <div
+                    key={q.id}
+                    className={
+                      'dash-quest-item' +
+                      (claimed ? ' claimed' : completed ? ' done' : '')
+                    }
+                  >
+                    <div className="dash-quest-info">
+                      <div className="dash-quest-top">
+                        <h3>{q.title}</h3>
+                        <span className="dash-quest-count">
+                          {current}/{q.target}
+                        </span>
+                      </div>
+                      <p>{q.desc}</p>
+                      <progress value={pct} max={100} aria-label={`${q.title} progress`} />
+                      <div className="dash-quest-rewards">
+                        <span>+{q.xp} XP</span>
+                        <span>
+                          <GoldCoinIcon />+{q.coins}
+                        </span>
+                        {q.gems && (
+                          <span>
+                            <BlueGemIcon />+{q.gems}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {claimed ? (
+                      <strong className="claimed" aria-label="Claimed">
+                        <Check />
+                      </strong>
+                    ) : completed ? (
+                      <button
+                        type="button"
+                        className="primary dash-quest-claim"
+                        onClick={() => onClaimQuest(q.id)}
+                      >
+                        <Gift />
+                        Claim
+                      </button>
+                    ) : (
+                      <strong>+{q.xp} XP</strong>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -725,7 +757,7 @@ export function HomeHub({
       </div>
       {friend.ratedInvite && (
         <Dialog title="Join a rated room?" onClose={friend.leave}>
-          <p>Each game in room {friend.ratedInvite} can change your PvP Elo and rank.</p>
+          <p>Room {friend.ratedInvite} affects your PvP rank. In best of three, Elo changes once when a player wins twice.</p>
           <button className="primary" onClick={() =>
             friend.enter(name, { ...options, mode: 'friend', rated: true }, friend.ratedInvite)
           }>

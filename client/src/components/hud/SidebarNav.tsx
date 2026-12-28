@@ -3,10 +3,10 @@ import {
   Puzzle,
   Settings,
   Swords,
+  Trophy,
   User,
   Volume2,
   VolumeX,
-  Target,
   ShoppingBag,
 } from 'lucide-react';
 import type { AccountProfile, UserPreferences } from '@arcade-chess/shared';
@@ -36,7 +36,7 @@ const MOBILE_TABS: ReadonlyArray<{
 }> = [
   { id: 'play', label: 'Play', Icon: Swords },
   { id: 'Puzzles', label: 'Puzzles', Icon: Puzzle },
-  { id: 'Quests', label: 'Quests', Icon: Target },
+  { id: 'Leaderboards', label: 'Ranks', Icon: Trophy },
   { id: 'Shop', label: 'Shop', Icon: ShoppingBag },
   { id: 'Profile', label: 'Profile', Icon: User },
 ];
@@ -95,6 +95,11 @@ export function SidebarNav({
           >
             <Swords />
             <span className="sb-label">Play Hub</span>
+            {claimableQuests > 0 && (
+              <span className="sb-badge" aria-label={`${claimableQuests} quests ready to claim`}>
+                {claimableQuests}
+              </span>
+            )}
           </button>
 
           {sections.map(([name, Icon]) => (
@@ -109,11 +114,6 @@ export function SidebarNav({
             >
               <Icon />
               <span className="sb-label">{name}</span>
-              {name === 'Quests' && claimableQuests > 0 && (
-                <span className="sb-badge" aria-label={`${claimableQuests} claimable`}>
-                  {claimableQuests}
-                </span>
-              )}
             </button>
           ))}
 

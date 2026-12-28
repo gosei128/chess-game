@@ -207,6 +207,7 @@ export interface OnlineMatchInput {
   idempotencyKey: string;
   pool: 'bullet' | 'blitz' | 'series' | 'friend';
   rated: boolean;
+  series?: { round: number; complete: boolean; plies: number };
   whiteId: string | null;
   blackId: string | null;
   whiteName: string;
@@ -394,6 +395,13 @@ export class AccountStore {
     this.db
       .prepare('INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)')
       .run(1, Date.now());
+
+    // Keep round history separate from the single row that actually changes Elo.
+    this.db.transaction(() => {
+      if (this.db.prepare('SELECT 1 FROM schema_migrations WHERE version = 2').get()) return;
+      this.db.exec('ALTER TABLE matches ADD COLUMN rated_series_round INTEGER');
+      this.db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (2, ?)').run(Date.now());
+    }).immediate();
   }
 
   private ensureSeeds() {
@@ -994,7 +1002,7 @@ export class AccountStore {
   /**
    * Server-authoritative PvP match completion:
    * - Idempotent via `idempotencyKey` (immune to double-scoring)
-   * - Enforces abort guard (< 4 plies => unrated)
+   * - Enforces the four-ply minimum across the rated game or series
    * - Enforces Friend-room anti-boost cap (max 3 rated matches per pair per 24h)
    * - Atomically updates both players' Elo, peak rating, streaks, XP, coins & match history
    */
@@ -1050,8 +1058,10 @@ export class AccountStore {
       const validWhite = whiteUser && !whiteUser.is_seed ? whiteUser : null;
       const validBlack = blackUser && !blackUser.is_seed ? blackUser : null;
 
-      // Determine whether rating should actually apply
-      let ratedApplied = Boolean(input.rated && input.plyCount >= MIN_RATED_PLIES);
+      // Apply Elo once per completed contest. A short resignation in the last
+      // round must not erase eligibility earned in earlier rounds.
+      const ratingPlies = input.series?.plies ?? input.plyCount;
+      let ratedApplied = input.rated && (input.series?.complete ?? true) && ratingPlies >= MIN_RATED_PLIES;
       if (ratedApplied && validWhite && validBlack && validWhite.id === validBlack.id) {
         ratedApplied = false; // Never let a player farm Elo against themselves
       }
@@ -1159,8 +1169,9 @@ export class AccountStore {
         .prepare(`
           INSERT INTO matches
             (id, idempotency_key, pool, rated, white_user_id, black_user_id, white_name, black_name,
-             winner, reason, ply_count, white_elo_before, white_elo_after, black_elo_before, black_elo_after, pgn, finished_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             winner, reason, ply_count, white_elo_before, white_elo_after, black_elo_before, black_elo_after, pgn, finished_at,
+             rated_series_round)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           matchId,
@@ -1180,6 +1191,7 @@ export class AccountStore {
           blackAfter,
           (input.pgn ?? '').slice(0, 4096),
           now,
+          input.rated && input.series ? input.series.round : null,
         );
 
       return {
@@ -1480,7 +1492,7 @@ export class AccountStore {
   getRecentMatches(userId: string, limit = 20): MatchSummary[] {
     const rows = this.db
       .prepare(`
-        SELECT id, pool, rated, white_user_id, black_user_id, white_name, black_name,
+        SELECT id, pool, rated, rated_series_round, white_user_id, black_user_id, white_name, black_name,
                winner, reason, ply_count, white_elo_before, white_elo_after,
                black_elo_before, black_elo_after, finished_at
         FROM matches
@@ -1492,6 +1504,7 @@ export class AccountStore {
         id: string;
         pool: string;
         rated: number;
+        rated_series_round: number | null;
         white_user_id: string | null;
         black_user_id: string | null;
         white_name: string;
@@ -1510,6 +1523,7 @@ export class AccountStore {
       id: r.id,
       pool: r.pool,
       rated: r.rated === 1,
+      ratedSeriesRound: r.rated_series_round ?? undefined,
       whiteId: r.white_user_id,
       blackId: r.black_user_id,
       whiteName: r.white_name,

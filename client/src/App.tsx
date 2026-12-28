@@ -44,14 +44,8 @@ const SettingsPage = lazy(() =>
 const ShopPage = lazy(() =>
   import('./components/pages/ShopPage').then((m) => ({ default: m.ShopPage })),
 );
-const QuestsPage = lazy(() =>
-  import('./components/pages/QuestsPage').then((m) => ({ default: m.QuestsPage })),
-);
 const LeaderboardsPage = lazy(() =>
   import('./components/pages/CollectionPages').then((m) => ({ default: m.LeaderboardsPage })),
-);
-const EmotesPage = lazy(() =>
-  import('./components/pages/CollectionPages').then((m) => ({ default: m.EmotesPage })),
 );
 const PuzzlePage = lazy(() =>
   import('./components/pages/PuzzlePage').then((m) => ({ default: m.PuzzlePage })),
@@ -505,6 +499,7 @@ export default function App() {
                 profile={profile}
                 account={account}
                 progression={progression}
+                onClaimQuest={handleClaimQuest}
                 onOpenSettings={openSettings}
                 onOpenSection={openSection}
                 onOpenAuth={(mode) => setAuthModal(mode)}
@@ -554,13 +549,6 @@ export default function App() {
                   onEquip={equipShopItem}
                 />
               )}
-              {section === 'Quests' && (
-                <QuestsPage
-                  progression={progression}
-                  onClaimQuest={handleClaimQuest}
-                  onPlay={() => setSection(null)}
-                />
-              )}
               {section === 'Leaderboards' && (
                 <LeaderboardsPage
                   profile={profile}
@@ -570,7 +558,6 @@ export default function App() {
                   onOpenAuth={(mode) => setAuthModal(mode)}
                 />
               )}
-              {section === 'Emotes' && <EmotesPage soundEnabled={preferences.soundEnabled} />}
               {section === 'Puzzles' && (
                 <PuzzlePage
                   preferences={preferences}
