@@ -3,6 +3,7 @@ import { Chess } from 'chess.js';
 import {
   PIECE_VALUES,
   computeCapturedSummary,
+  findCheckmateAttacker,
   findKingSquare,
   isPromotionMove,
   toMoveRecord,
@@ -270,10 +271,18 @@ export function useChessGame(submit?: (move: RoomMove) => void) {
         if (record.isCheckmate) {
           const loserKing = findKingSquare(chessRef.current, chessRef.current.turn() as PieceColor);
           if (loserKing) {
+            const attacker = findCheckmateAttacker(chessRef.current, record.color, loserKing, {
+              to: record.to,
+              piece: record.piece,
+              promotion: record.promotion,
+              isCastle: record.isCastle,
+            });
             fxBus.emit({
               type: 'checkmate',
               winner: record.color,
               loserKingSquare: loserKing,
+              attackerSquare: attacker.square,
+              attackerPiece: attacker.piece,
             });
           }
         } else if (record.isCheck) {

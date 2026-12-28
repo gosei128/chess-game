@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff099"/>
+      <stop offset="50%" stop-color="#ffc93c"/>
+      <stop offset="100%" stop-color="#d98212"/>
+    </linearGradient>
+  </defs>
+  <!-- Open Royal Gauntlet Grab (hotspot 16 16) -->
+  <path d="M10.4 15.8 L6.2 14.5 C4.2 13.9 3.0 16.2 4.6 17.7 L10.2 21.6 L11.4 26.8 C12.0 29.0 21.4 29.0 22.2 26.6 L23.5 21.2 L27.8 14.0 C29.0 12.1 26.4 10.4 25.0 12.1 L21.8 16.2 L23.4 7.6 C23.8 5.4 20.6 4.8 20.1 7.0 L18.3 14.3 L18.3 5.2 C18.3 3.0 15.0 3.0 15.0 5.2 L15.0 14.1 L12.4 6.8 C11.7 4.7 8.6 5.7 9.4 7.9 L11.8 15.4 Z"
+        fill="url(#gold)" stroke="#090f24" stroke-width="2.0" stroke-linejoin="round"/>
+  <!-- Royal sapphire diamond gem in palm -->
+  <polygon points="16.6,17.2 20.4,21.4 16.6,25.6 12.8,21.4" fill="#4cb5ff" stroke="#090f24" stroke-width="1.6" stroke-linejoin="round"/>
+</svg>

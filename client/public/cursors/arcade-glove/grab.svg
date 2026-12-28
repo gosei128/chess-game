@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#e3e7f0"/>
+    </linearGradient>
+  </defs>
+  <!-- Open 5-Finger Cartoon Grab Glove with 4-way move emblem (hotspot 16 16) -->
+  <path d="M10.4 15.8 L6.2 14.5 C4.2 13.9 3.0 16.2 4.6 17.7 L10.2 21.6 L11.4 26.8 C12.0 29.0 21.4 29.0 22.2 26.6 L23.5 21.2 L27.8 14.0 C29.0 12.1 26.4 10.4 25.0 12.1 L21.8 16.2 L23.4 7.6 C23.8 5.4 20.6 4.8 20.1 7.0 L18.3 14.3 L18.3 5.2 C18.3 3.0 15.0 3.0 15.0 5.2 L15.0 14.1 L12.4 6.8 C11.7 4.7 8.6 5.7 9.4 7.9 L11.8 15.4 Z"
+        fill="url(#g)" stroke="#090f24" stroke-width="2.0" stroke-linejoin="round" stroke-linecap="round"/>
+  <!-- Classic 4-way move arrows on palm (inspired by user reference!) -->
+  <path d="M16.5 17.5 L16.5 25.2 M12.6 21.3 L20.4 21.3"
+        stroke="#090f24" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M14.7 19.2 L16.5 17.2 L18.3 19.2 M14.7 23.5 L16.5 25.5 L18.3 23.5 M14.3 19.5 L12.3 21.3 L14.3 23.1 M18.7 19.5 L20.7 21.3 L18.7 23.1"
+        fill="none" stroke="#090f24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

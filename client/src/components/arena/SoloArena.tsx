@@ -21,6 +21,8 @@ import { ChessBoard, type BoardPopupFx, type CheckmateFxState } from '../board/C
 import { EvalBar } from './EvalBar';
 import { ArcadeRightRail } from '../hud/ArcadeRightRail';
 import { BestOfThreeBanner } from '../hud/BestOfThreeBanner';
+import { KingStomp } from '../hud/KingStomp';
+import { seriesReward } from './seriesReward';
 
 import { GameOverModal } from '../hud/GameOverModal';
 import { Dialog } from '../hud/NavOverlays';
@@ -99,6 +101,8 @@ export function SoloArena({
   const [analyzingReview, setAnalyzingReview] = useState(false);
   const [copiedTag, setCopiedTag] = useState<'pgn' | 'fen' | ''>('');
   const [checkmateFx, setCheckmateFx] = useState<CheckmateFxState | null>(null);
+  const arenaRef = useRef<HTMLElement>(null);
+  const [rewardPhase, setRewardPhase] = useState<'pending' | 'flying' | 'landed' | 'done'>('pending');
   const orientation = shared && preferences.autoFlipSolo ? state.turn : manual;
   const [pendingXp, setPendingXp] = useState(0);
   const [clock, setClock] = useState([roundSecs * 1000, roundSecs * 1000]);
@@ -117,6 +121,44 @@ export function SoloArena({
     ? [room.wins[seat], room.wins[other]]
     : [wins[0] + Number(result?.winner === player), wins[1] + Number(result?.winner === rival)];
   const complete = !options.series || score.includes(2);
+  const reward = seriesReward(options.series, room?.result?.winner ?? result?.winner, player, score);
+  const displayedScore = reward && !preferences.reducedFx &&
+    (rewardPhase === 'pending' || rewardPhase === 'flying') ? reward.before : score;
+  const collecting = rewardPhase === 'flying' || rewardPhase === 'landed';
+  const presenting = Boolean(result && rewardPhase !== 'done');
+  const losingKing = collecting
+    ? Array.from(state.boardPieces).find(([, piece]) =>
+        piece.type === 'k' && piece.color !== result?.winner)?.[0]
+    : null;
+
+  useEffect(() => {
+    if (!options.series || preferences.reducedFx || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    void import('../hud/kingStompRuntime')
+      .then(({ kingStomp }) => kingStomp.preload())
+      .catch(() => { /* Retry on win. The score also works without Rive. */ });
+  }, [options.series, preferences.reducedFx]);
+
+  const revealResult = useCallback(() => {
+    if (checkmateTimerRef.current) window.clearTimeout(checkmateTimerRef.current);
+    checkmateTimerRef.current = null;
+    setRewardPhase('done');
+    setPanel('Result');
+  }, []);
+
+  function finishBoardEffect(skipped = false) {
+    if (checkmateTimerRef.current) window.clearTimeout(checkmateTimerRef.current);
+    checkmateTimerRef.current = null;
+    if (reward) setCheckmateFx(null);
+    else setCheckmateFx((prev) => prev ? { ...prev, finisherActive: false } : null);
+    if (reward && !skipped && !reducedFxRef.current &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setPanel(null);
+      setReviewPly(null);
+      setRewardPhase('flying');
+    } else {
+      revealResult();
+    }
+  }
   const volt = useMoveGrades(
     state.moves,
     !preferences.reducedFx && !paused && !waiting && !result && reviewPly === null && !panel,
@@ -169,13 +211,11 @@ export function SoloArena({
         if (win) onQuestEvent('arena-victor', 1);
       }
 
-      if (result.reason === 'checkmate' && !reducedFxRef.current) {
-        if (checkmateTimerRef.current) window.clearTimeout(checkmateTimerRef.current);
-        checkmateTimerRef.current = window.setTimeout(() => {
-          setPanel('Result');
-        }, 1150);
+      if (result.reason === 'checkmate' && checkmateFx?.finisherActive && !reducedFxRef.current) {
+        // Also advance if the board animation cannot start (e.g. missing piece art).
+        checkmateTimerRef.current = window.setTimeout(finishBoardEffect, 3000);
       } else {
-        setPanel('Result');
+        finishBoardEffect();
       }
     } else if (state.moves.length) onPlaying(true);
   }, [result, pendingXp, state.moves.length, onAward, onPlaying, player]);
@@ -368,12 +408,24 @@ export function SoloArena({
           });
           break;
         case 'checkmate':
-          soundEngine.playCheckmate(soundEnabledRef.current);
-          setShakeKey((k) => k + 1);
-          setCheckmateFx({
-            loserKingSquare: event.loserKingSquare,
-            winner: event.winner,
-          });
+          if (reducedFxRef.current) {
+            soundEngine.playCheckmate(soundEnabledRef.current);
+            setCheckmateFx({
+              loserKingSquare: event.loserKingSquare,
+              winner: event.winner,
+              attackerSquare: event.attackerSquare,
+              attackerPiece: event.attackerPiece,
+              finisherActive: false,
+            });
+          } else {
+            setCheckmateFx({
+              loserKingSquare: event.loserKingSquare,
+              winner: event.winner,
+              attackerSquare: event.attackerSquare,
+              attackerPiece: event.attackerPiece,
+              finisherActive: true,
+            });
+          }
           break;
         default:
           break;
@@ -417,7 +469,7 @@ export function SoloArena({
     }
   }, [friend.reaction, triggerEmoteBubble]);
   useEffect(() => {
-    if (paused || panel || state.pendingPromotion) return;
+    if (paused || panel || state.pendingPromotion || presenting) return;
     const key = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
       if (e.key === 'ArrowLeft' && state.moves.length > 0) {
@@ -438,7 +490,7 @@ export function SoloArena({
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [send, paused, panel, state.pendingPromotion, state.moves.length, reviewPly]);
+  }, [send, paused, panel, state.pendingPromotion, state.moves.length, reviewPly, presenting]);
 
   // Cleanup timers on unmount
   useEffect(() => {
@@ -568,7 +620,7 @@ export function SoloArena({
         captured={white ? capturedByWhite : capturedByBlack}
         advantage={white ? materialDiff : -materialDiff}
         pieceSet={preferences.pieceSet}
-        wins={options.series ? score[isRival ? 1 : 0] : 0}
+        wins={options.series ? displayedScore[isRival ? 1 : 0] : undefined}
         championFrame={!isRival && !spectator && preferences.pennantFrame === 'champion'}
         clock={roundSecs ? Math.ceil(clock[white ? 0 : 1] / 1000) : null}
         reaction={
@@ -637,13 +689,14 @@ export function SoloArena({
   }
   return (
     <main
+      ref={arenaRef}
       className="arena"
       data-review={reviewMode || reviewPly !== null ? 'true' : undefined}
       data-online={room ? 'true' : undefined}
     >
       <div className="flank left">
         {person(rival)}
-        <section className="rail">
+        <section className="rail" inert={presenting}>
           <button className="rail-title" onClick={() => setPanel('Moves')}>
             Moves
             <BookOpen />
@@ -654,8 +707,8 @@ export function SoloArena({
       <div className="stage">
         <BestOfThreeBanner
           series={options.series}
-          rival={score[1]}
-          player={score[0]}
+          rival={displayedScore[1]}
+          player={displayedScore[0]}
           round={round}
           callout={
             waiting
@@ -710,6 +763,9 @@ export function SoloArena({
             onFinishVolt={volt.active ? volt.finish : undefined}
             checkedKingSquare={reviewBoard ? reviewBoard.checkedKing : state.checkedKingSquare}
             checkmateFx={reviewBoard ? null : checkmateFx}
+            soundEnabled={preferences.soundEnabled}
+            onCheckmateImpact={() => setShakeKey((k) => k + 1)}
+            onFinishCheckmate={finishBoardEffect}
             pendingPromotion={result || reviewBoard ? null : state.pendingPromotion}
             activePopup={reviewBoard || volt.active ? null : activePopup}
             shakeKey={shakeKey}
@@ -776,7 +832,7 @@ export function SoloArena({
           )
         )}
         <div className="compact">{person(orientation)}</div>
-        <div className="match-controls">
+        <div className="match-controls" inert={presenting}>
           <button className="compact" onClick={() => setPanel('Emotes')}>
             <Smile />
             Emotes
@@ -805,8 +861,20 @@ export function SoloArena({
       </div>
       <div className="flank right">
         {person(player)}
-        <section className="rail">{tray}</section>
+        <section className="rail" inert={presenting}>{tray}</section>
       </div>
+      {collecting && reward && (
+        <KingStomp
+          arenaRef={arenaRef}
+          side={reward.side}
+          slot={reward.slot}
+          kingSquare={losingKing ?? null}
+          reducedFx={preferences.reducedFx}
+          soundEnabled={preferences.soundEnabled}
+          onLand={() => setRewardPhase('landed')}
+          onFinish={revealResult}
+        />
+      )}
       {panel === 'Result' && result && (
         <GameOverModal
           result={result}

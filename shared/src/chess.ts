@@ -105,6 +105,109 @@ export function findKingSquare(chess: Chess, color: PieceColor): Square | null {
   return null;
 }
 
+function squareToIndices(sq: Square): [number, number] {
+  return [sq.charCodeAt(0) - 97, Number(sq[1]) - 1];
+}
+
+function indicesToSquare(file: number, rank: number): Square | null {
+  if (file < 0 || file > 7 || rank < 0 || rank > 7) return null;
+  return `${FILES[file]}${rank + 1}` as Square;
+}
+
+function pieceAttacksSquare(
+  chess: Chess,
+  from: Square,
+  type: PieceType,
+  color: PieceColor,
+  target: Square,
+): boolean {
+  const [f1, r1] = squareToIndices(from);
+  const [f2, r2] = squareToIndices(target);
+  const df = f2 - f1;
+  const dr = r2 - r1;
+  if (df === 0 && dr === 0) return false;
+
+  if (type === 'p') {
+    const dir = color === 'w' ? 1 : -1;
+    return dr === dir && Math.abs(df) === 1;
+  }
+  if (type === 'n') {
+    return (Math.abs(df) === 1 && Math.abs(dr) === 2) || (Math.abs(df) === 2 && Math.abs(dr) === 1);
+  }
+  if (type === 'k') {
+    return Math.abs(df) <= 1 && Math.abs(dr) <= 1;
+  }
+
+  const isOrtho = df === 0 || dr === 0;
+  const isDiag = Math.abs(df) === Math.abs(dr);
+  if (type === 'r' && !isOrtho) return false;
+  if (type === 'b' && !isDiag) return false;
+  if (type === 'q' && !isOrtho && !isDiag) return false;
+
+  const stepF = Math.sign(df);
+  const stepR = Math.sign(dr);
+  let f = f1 + stepF;
+  let r = r1 + stepR;
+  while (f !== f2 || r !== r2) {
+    const mid = indicesToSquare(f, r);
+    if (!mid || chess.get(mid)) return false;
+    f += stepF;
+    r += stepR;
+  }
+  return true;
+}
+
+/**
+ * Resolves the piece and square delivering checkmate (preferring the moved piece or castling rook
+ * when it directly checks the king, and falling back to a discovered attacker otherwise).
+ */
+export function findCheckmateAttacker(
+  chess: Chess,
+  winner: PieceColor,
+  loserKingSquare: Square,
+  lastMove?: {
+    to: Square;
+    piece: PieceType;
+    promotion?: PromotionPiece;
+    isCastle?: 'kingside' | 'queenside' | null;
+  },
+): { square: Square; piece: PieceType } {
+  if (lastMove) {
+    const movedPiece: PieceType = lastMove.promotion ?? lastMove.piece;
+    if (pieceAttacksSquare(chess, lastMove.to, movedPiece, winner, loserKingSquare)) {
+      return { square: lastMove.to, piece: movedPiece };
+    }
+    if (lastMove.isCastle) {
+      const rank = winner === 'w' ? '1' : '8';
+      const rookSq = `${lastMove.isCastle === 'kingside' ? 'f' : 'd'}${rank}` as Square;
+      if (pieceAttacksSquare(chess, rookSq, 'r', winner, loserKingSquare)) {
+        return { square: rookSq, piece: 'r' };
+      }
+    }
+  }
+
+  // Discovered checkmate: find the winning piece actually giving check
+  let best: { square: Square; piece: PieceType } | null = null;
+  for (const row of chess.board()) {
+    for (const cell of row) {
+      if (!cell || cell.color !== winner) continue;
+      const sq = cell.square as Square;
+      const type = cell.type as PieceType;
+      if (pieceAttacksSquare(chess, sq, type, winner, loserKingSquare)) {
+        if (!best || PIECE_VALUES[type] > PIECE_VALUES[best.piece]) {
+          best = { square: sq, piece: type };
+        }
+      }
+    }
+  }
+
+  if (best) return best;
+  return {
+    square: lastMove?.to ?? loserKingSquare,
+    piece: lastMove?.promotion ?? lastMove?.piece ?? 'q',
+  };
+}
+
 export function isPromotionMove(chess: Chess, from: Square, to: Square): boolean {
   const moves = chess.moves({ square: from, verbose: true });
   return moves.some((m) => m.to === to && Boolean(m.promotion));

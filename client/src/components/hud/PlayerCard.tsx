@@ -1,4 +1,5 @@
-import { Crown, Timer, Infinity as Unlimited } from 'lucide-react';
+import { Timer, Infinity as Unlimited } from 'lucide-react';
+import kingIcon from '../../assets/king-score.webp';
 import { getPieceAssetPath, type PieceColor, type PieceType } from '@arcade-chess/shared';
 import type { EmoteDef } from '../../lib/arcadeState';
 import { EmoteBubble } from './EmoteBubble';
@@ -15,7 +16,7 @@ interface Props {
   captured: PieceType[];
   advantage: number;
   pieceSet: string;
-  wins: number;
+  wins?: number;
   championFrame?: boolean;
   reaction?: EmoteDef;
   reactionKey?: number;
@@ -57,13 +58,6 @@ export function PlayerCard({
         <div className="cloth" />
         <i />
         <img className="champion" src={'/assets/emote-' + champion + '.png'} alt="" />
-        {wins > 0 && (
-          <div className="pins">
-            {Array.from({ length: wins }, (_, i) => (
-              <Crown key={i} />
-            ))}
-          </div>
-        )}
       </div>
       <div className="identity">
         <h2 title={name}>{name}</h2>
@@ -84,6 +78,19 @@ export function PlayerCard({
           )}
         </div>
       </div>
+      {wins !== undefined && (
+        <div className="king-slots" role="img" aria-label={`${name} has ${wins} of 2 kings`}>
+          {[1, 2].map((n) => (
+            <span
+              key={n}
+              className={wins >= n ? 'king-slot earned' : 'king-slot'}
+              data-king-slot={`${rival ? 'rival' : 'player'}-${n}`}
+            >
+              <img src={kingIcon} alt="" />
+            </span>
+          ))}
+        </div>
+      )}
       <div className={'time' + (clock !== null && clock <= 20 ? ' danger' : '')}>
         <Timer />
         {clock === null ? <Unlimited aria-label="Untimed" /> : format(clock)}

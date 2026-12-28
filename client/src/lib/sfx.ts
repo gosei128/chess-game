@@ -172,6 +172,98 @@ class SoundEngine {
     });
   }
 
+  playFinisherWhoosh(
+    enabled: boolean,
+    kind: 'stomp' | 'strike' | 'leap' | 'beam' | 'uppercut',
+  ): void {
+    if (!enabled) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = kind === 'beam' ? 'sine' : 'triangle';
+    const startFreq = kind === 'beam' ? 420 : kind === 'stomp' ? 210 : 260;
+    const endFreq = kind === 'stomp' ? 920 : kind === 'beam' ? 1080 : 780;
+    osc.frequency.setValueAtTime(startFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.22);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.04);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  }
+
+  playFinisherImpact(
+    enabled: boolean,
+    kind: 'stomp' | 'strike' | 'leap' | 'beam' | 'uppercut',
+  ): void {
+    if (!enabled) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    // Sub punch tailored to piece finisher
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = kind === 'beam' ? 'sawtooth' : kind === 'strike' ? 'triangle' : 'sine';
+    const startHz =
+      kind === 'stomp' ? 145 : kind === 'beam' ? 320 : kind === 'uppercut' ? 235 : 195;
+    sub.frequency.setValueAtTime(startHz, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 0.3);
+    subGain.gain.setValueAtTime(0.24, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    sub.connect(subGain);
+    subGain.connect(ctx.destination);
+    sub.start(now);
+    sub.stop(now + 0.34);
+
+    // Filtered noise crack / slash transient
+    const bufSize = Math.floor(ctx.sampleRate * 0.22);
+    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.24));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = kind === 'strike' ? 'highpass' : 'bandpass';
+    filter.frequency.value = kind === 'strike' ? 1400 : kind === 'beam' ? 980 : 520;
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.18, now);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(now);
+  }
+
+  playFinisherBanner(enabled: boolean): void {
+    if (!enabled) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const fanfare = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    fanfare.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = i >= 3 ? 'sine' : 'triangle';
+      const t = now + i * 0.06;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.44);
+    });
+  }
+
   playLowTimeTick(enabled: boolean, urgent = false): void {
     if (!enabled) return;
     const ctx = this.getContext();

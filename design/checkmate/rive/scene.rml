@@ -1,0 +1,4283 @@
+<Rive version="1" kind="fragment">
+  <Artboard isComponent="true" name="Royal Ribbon" x="0" width="960" height="540" defaultStateMachineId="0:36">
+    <Node name="Royal Ribbon" id="0:39" x="480" y="270">
+      <Node name="Sparkles" id="0:35" x="0" y="0" scaleX="-1">
+        <Node name="Glint" id="0:27" x="81" y="161">
+          <Shape x="0" y="0">
+            <Star width="23" height="23" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Node name="Glint" id="0:28" x="266" y="103">
+          <Shape x="0" y="0">
+            <Star width="17" height="17" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFF9DD" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Node name="Glint" id="0:29" x="330" y="122">
+          <Shape x="0" y="0">
+            <Star width="30" height="30" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Node name="Glint" id="0:30" x="368" y="-94">
+          <Shape x="0" y="0">
+            <Star width="22" height="22" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFF9DD" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Node name="Glint" id="0:31" x="286" y="-142">
+          <Shape x="0" y="0">
+            <Star width="33" height="33" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Node name="Glint" id="0:32" x="205" y="-100">
+          <Shape x="0" y="0">
+            <Star width="22" height="22" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFF9DD" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Node name="Glint" id="0:33" x="143" y="-124">
+          <Shape x="0" y="0">
+            <Star width="48" height="48" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+      </Node>
+      <Node name="Sparkles" id="0:34" x="0" y="0">
+        <Node name="Glint" id="0:26" x="81" y="161">
+          <Shape x="0" y="0">
+            <Star width="23" height="23" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Node name="Glint" id="0:25" x="266" y="103">
+          <Shape x="0" y="0">
+            <Star width="17" height="17" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFF9DD" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Node name="Glint" id="0:24" x="330" y="122">
+          <Shape x="0" y="0">
+            <Star width="30" height="30" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Node name="Glint" id="0:23" x="368" y="-94">
+          <Shape x="0" y="0">
+            <Star width="22" height="22" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFF9DD" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Node name="Glint" id="0:22" x="286" y="-142">
+          <Shape x="0" y="0">
+            <Star width="33" height="33" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Node name="Glint" id="0:21" x="205" y="-100">
+          <Shape x="0" y="0">
+            <Star width="22" height="22" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFF9DD" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Node name="Glint" id="0:20" x="143" y="-124">
+          <Shape x="0" y="0">
+            <Star width="48" height="48" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+      </Node>
+      <Node name="Crown" id="0:19" x="0" y="-103">
+        <Shape x="75" y="-51">
+          <Ellipse width="7" height="7" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="78" y="-48">
+          <Ellipse width="23" height="23" />
+          <Fill>
+            <SolidColor colorValue="FFFFCD39" />
+          </Fill>
+          <Stroke thickness="6" join="round">
+            <SolidColor colorValue="FF101439" />
+          </Stroke>
+        </Shape>
+        <Shape x="-3" y="-78">
+          <Ellipse width="7" height="7" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="-75">
+          <Ellipse width="23" height="23" />
+          <Fill>
+            <SolidColor colorValue="FFFFCD39" />
+          </Fill>
+          <Stroke thickness="6" join="round">
+            <SolidColor colorValue="FF101439" />
+          </Stroke>
+        </Shape>
+        <Shape x="-81" y="-51">
+          <Ellipse width="7" height="7" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-78" y="-48">
+          <Ellipse width="23" height="23" />
+          <Fill>
+            <SolidColor colorValue="FFFFCD39" />
+          </Fill>
+          <Stroke thickness="6" join="round">
+            <SolidColor colorValue="FF101439" />
+          </Stroke>
+        </Shape>
+        <Shape x="0" y="0">
+          <PointsPath isClosed="true">
+            <StraightVertex x="0" y="-25" radius="0" />
+            <StraightVertex x="0" y="-4" radius="0" />
+            <StraightVertex x="-12" y="-6" radius="0" />
+          </PointsPath>
+          <Fill>
+            <SolidColor colorValue="FFFFA2BC" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="0">
+          <PointsPath isClosed="true">
+            <StraightVertex x="0" y="-31" radius="4" />
+            <StraightVertex x="19" y="-7" radius="4" />
+            <StraightVertex x="0" y="15" radius="4" />
+            <StraightVertex x="-19" y="-7" radius="4" />
+          </PointsPath>
+          <Fill>
+            <SolidColor colorValue="FFFF3771" />
+          </Fill>
+          <Stroke thickness="6" join="round">
+            <SolidColor colorValue="FF101439" />
+          </Stroke>
+        </Shape>
+        <Shape x="0" y="24">
+          <Rectangle width="137" height="26" cornerRadiusTL="12" />
+          <Fill>
+            <LinearGradient startX="0" endX="0" startY="-13" endY="13">
+              <GradientStop colorValue="FFFFF196" position="0.000" />
+              <GradientStop colorValue="FFFFAB13" position="1.000" />
+            </LinearGradient>
+          </Fill>
+          <Stroke thickness="8" join="round">
+            <SolidColor colorValue="FF101439" />
+          </Stroke>
+        </Shape>
+        <Shape x="0" y="0">
+          <PointsPath isClosed="true">
+            <StraightVertex x="0" y="-61" radius="0" />
+            <StraightVertex x="32" y="-8" radius="0" />
+            <StraightVertex x="67" y="-35" radius="0" />
+            <StraightVertex x="16" y="18" radius="0" />
+            <StraightVertex x="0" y="18" radius="0" />
+          </PointsPath>
+          <Fill>
+            <SolidColor colorValue="FFFFA21A" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="0">
+          <PointsPath isClosed="true">
+            <StraightVertex x="-70" y="-37" radius="0" />
+            <StraightVertex x="-30" y="-8" radius="0" />
+            <StraightVertex x="0" y="-61" radius="0" />
+            <StraightVertex x="0" y="19" radius="0" />
+            <StraightVertex x="-20" y="19" radius="0" />
+          </PointsPath>
+          <Fill>
+            <SolidColor colorValue="FFFFF57C" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="0">
+          <PointsPath isClosed="true">
+            <StraightVertex x="-78" y="-48" radius="7" />
+            <StraightVertex x="-34" y="-19" radius="7" />
+            <StraightVertex x="0" y="-75" radius="7" />
+            <StraightVertex x="34" y="-19" radius="7" />
+            <StraightVertex x="78" y="-48" radius="7" />
+            <StraightVertex x="60" y="26" radius="7" />
+            <StraightVertex x="-60" y="26" radius="7" />
+          </PointsPath>
+          <Fill>
+            <LinearGradient startX="0" endX="0" startY="-70" endY="25">
+              <GradientStop colorValue="FFFFF8A7" position="0.000" />
+              <GradientStop colorValue="FFFFCB2D" position="0.500" />
+              <GradientStop colorValue="FFF38117" position="1.000" />
+            </LinearGradient>
+          </Fill>
+          <Stroke thickness="10" join="round">
+            <SolidColor colorValue="FF101439" />
+          </Stroke>
+        </Shape>
+      </Node>
+      <Node name="Winner" id="0:18" x="0" y="86">
+        <Text x="0" y="-1" name="Result" sizingValue="autoWidth" originX="0.5" originY="0.5">
+          <TextStylePaint fontSize="26" fontAssetId="0:2" id="0:17">
+            <Fill>
+              <SolidColor colorValue="FF101439" />
+            </Fill>
+          </TextStylePaint>
+          <TextValueRun styleId="0:17" name="Result" text="WHITE WINS  ·  ROYAL STRIKE" />
+        </Text>
+        <Shape x="0" y="0">
+          <Rectangle width="468" height="64" cornerRadiusTL="20" />
+          <Fill>
+            <LinearGradient startX="0" endX="0" startY="-31" endY="32">
+              <GradientStop colorValue="FFFFF09C" position="0.000" />
+              <GradientStop colorValue="FFFFBC28" position="1.000" />
+            </LinearGradient>
+          </Fill>
+          <Stroke thickness="7" join="round">
+            <SolidColor colorValue="FF101439" />
+          </Stroke>
+        </Shape>
+        <Shape x="0" y="6">
+          <Rectangle width="468" height="64" cornerRadiusTL="20" />
+          <Fill>
+            <SolidColor colorValue="FF101439" />
+          </Fill>
+          <Stroke thickness="7" join="round">
+            <SolidColor colorValue="FF101439" />
+          </Stroke>
+        </Shape>
+      </Node>
+      <Node name="Ribbon" id="0:16" x="0" y="3">
+        <Node name="Stud" id="0:15" x="0" y="0" scaleX="-1">
+          <Shape x="323" y="0">
+            <Star width="37" height="37" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Node name="Stud" id="0:14" x="0" y="0">
+          <Shape x="323" y="0">
+            <Star width="37" height="37" points="4" innerRadius="0.33" cornerRadius="1.5" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+            <Stroke thickness="3" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Text x="0" y="-2" name="Title" sizingValue="autoWidth" originX="0.5" originY="0.5">
+          <TextStylePaint fontSize="97" fontAssetId="0:1" id="0:13">
+            <Fill>
+              <SolidColor colorValue="FFFFFDF7" />
+            </Fill>
+          </TextStylePaint>
+          <TextValueRun styleId="0:13" name="Title" text="CHECKMATE!" />
+        </Text>
+        <Text x="0" y="6" name="Title" sizingValue="autoWidth" originX="0.5" originY="0.5">
+          <TextStylePaint fontSize="97" fontAssetId="0:1" id="0:12">
+            <Fill>
+              <SolidColor colorValue="FF101439" />
+            </Fill>
+            <Stroke thickness="10" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </TextStylePaint>
+          <TextValueRun styleId="0:12" name="Title" text="CHECKMATE!" />
+        </Text>
+        <Shape x="0" y="1">
+          <Rectangle width="698" height="112" cornerRadiusTL="14" />
+          <Stroke thickness="2" join="round">
+            <SolidColor colorValue="FF80B8FF" />
+          </Stroke>
+        </Shape>
+        <Shape x="0" y="1">
+          <Rectangle width="716" height="129" cornerRadiusTL="21" />
+          <Fill>
+            <LinearGradient startX="0" endX="0" startY="-63" endY="64">
+              <GradientStop colorValue="FF578AFF" position="0.000" />
+              <GradientStop colorValue="FF354BDA" position="0.500" />
+              <GradientStop colorValue="FF27239B" position="1.000" />
+            </LinearGradient>
+          </Fill>
+          <Stroke thickness="3" join="round">
+            <SolidColor colorValue="FF992F1B" />
+          </Stroke>
+        </Shape>
+        <Shape x="0" y="1">
+          <Rectangle width="740" height="151" cornerRadiusTL="30" />
+          <Fill>
+            <LinearGradient startX="0" endX="0" startY="-76" endY="76">
+              <GradientStop colorValue="FFFFF5A3" position="0.000" />
+              <GradientStop colorValue="FFFFB82C" position="0.500" />
+              <GradientStop colorValue="FFD96513" position="1.000" />
+            </LinearGradient>
+          </Fill>
+          <Stroke thickness="9" join="round">
+            <SolidColor colorValue="FF101439" />
+          </Stroke>
+        </Shape>
+        <Shape x="0" y="11">
+          <Rectangle width="740" height="150" cornerRadiusTL="30" />
+          <Fill>
+            <SolidColor colorValue="FF101439" />
+          </Fill>
+          <Stroke thickness="10" join="round">
+            <SolidColor colorValue="FF101439" />
+          </Stroke>
+        </Shape>
+        <Node name="Swallowtail" id="0:11" x="0" y="0" scaleX="-1">
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="376" y="34" radius="0" />
+              <StraightVertex x="386" y="20" radius="0" />
+              <StraightVertex x="396" y="34" radius="0" />
+              <StraightVertex x="386" y="48" radius="0" />
+            </PointsPath>
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="295" y="80" radius="0" />
+              <StraightVertex x="366" y="62" radius="0" />
+              <StraightVertex x="303" y="30" radius="0" />
+            </PointsPath>
+            <Fill>
+              <SolidColor colorValue="FF171363" />
+            </Fill>
+            <Stroke thickness="6" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="401" y="45" radius="0" />
+              <StraightVertex x="442" y="-15" radius="0" />
+              <StraightVertex x="399" y="-20" radius="0" />
+            </PointsPath>
+            <Fill>
+              <SolidColor colorValue="FF74C8FF" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="258" y="-46" radius="6" />
+              <StraightVertex x="458" y="-23" radius="6" />
+              <StraightVertex x="416" y="34" radius="6" />
+              <StraightVertex x="448" y="101" radius="6" />
+              <StraightVertex x="294" y="79" radius="6" />
+            </PointsPath>
+            <Fill>
+              <LinearGradient startX="0" endX="0" startY="-45" endY="95">
+                <GradientStop colorValue="FF489FFF" position="0.000" />
+                <GradientStop colorValue="FF2949D8" position="0.500" />
+                <GradientStop colorValue="FF24177D" position="1.000" />
+              </LinearGradient>
+            </Fill>
+            <Stroke thickness="10" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+        <Node name="Swallowtail" id="0:10" x="0" y="0">
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="376" y="34" radius="0" />
+              <StraightVertex x="386" y="20" radius="0" />
+              <StraightVertex x="396" y="34" radius="0" />
+              <StraightVertex x="386" y="48" radius="0" />
+            </PointsPath>
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="295" y="80" radius="0" />
+              <StraightVertex x="366" y="62" radius="0" />
+              <StraightVertex x="303" y="30" radius="0" />
+            </PointsPath>
+            <Fill>
+              <SolidColor colorValue="FF171363" />
+            </Fill>
+            <Stroke thickness="6" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="401" y="45" radius="0" />
+              <StraightVertex x="442" y="-15" radius="0" />
+              <StraightVertex x="399" y="-20" radius="0" />
+            </PointsPath>
+            <Fill>
+              <SolidColor colorValue="FF74C8FF" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="258" y="-46" radius="6" />
+              <StraightVertex x="458" y="-23" radius="6" />
+              <StraightVertex x="416" y="34" radius="6" />
+              <StraightVertex x="448" y="101" radius="6" />
+              <StraightVertex x="294" y="79" radius="6" />
+            </PointsPath>
+            <Fill>
+              <LinearGradient startX="0" endX="0" startY="-45" endY="95">
+                <GradientStop colorValue="FF489FFF" position="0.000" />
+                <GradientStop colorValue="FF2949D8" position="0.500" />
+                <GradientStop colorValue="FF24177D" position="1.000" />
+              </LinearGradient>
+            </Fill>
+            <Stroke thickness="10" join="round">
+              <SolidColor colorValue="FF101439" />
+            </Stroke>
+          </Shape>
+        </Node>
+      </Node>
+    </Node>
+    <LinearAnimation duration="54" name="Checkmate" id="0:37">
+      <KeyedObject objectId="0:16">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="0" value="0.01" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="12" value="1.03" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="20" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="0" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="7" value="1.12" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="16" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="0" value="-0.12" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="13" value="0.016" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="24" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:18">
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="9" value="20" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="21" value="94" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="30" value="86" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="9" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="14" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:19">
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="3" value="-233" interpolationType="linear" />
+          <KeyFrameDouble frame="14" value="-90" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="21" value="-115" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="31" value="-103" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="3" value="-0.29" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="14" value="0.09" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="29" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="3" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="13" value="1.04" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="18" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="3" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="13" value="1.04" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="18" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:20">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="11" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="18" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="28" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="11" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="18" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="28" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="11" value="-0.9" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="29" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:21">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="13" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="20" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="30" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="13" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="20" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="30" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="13" value="-0.9" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="31" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:22">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="15" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="22" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="32" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="15" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="22" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="32" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="15" value="-0.9" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="33" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:23">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="17" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="24" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="34" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="17" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="24" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="34" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="17" value="-0.9" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="35" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:24">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="19" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="26" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="36" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="19" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="26" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="36" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="19" value="-0.9" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="37" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:25">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="21" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="28" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="38" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="21" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="28" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="38" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="21" value="-0.9" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="39" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:26">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="23" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="30" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="40" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="23" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="30" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="40" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="23" value="-0.9" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="41" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:27">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="23" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="30" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="40" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="23" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="30" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="40" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="23" value="-0.9" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="41" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:28">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="21" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="28" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="38" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="21" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="28" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="38" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="21" value="-0.9" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="39" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:29">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="19" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="26" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="36" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="19" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="26" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="36" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="19" value="-0.9" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="37" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:30">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="17" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="24" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="34" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="17" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="24" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="34" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="17" value="-0.9" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="35" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:31">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="15" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="22" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="32" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="15" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="22" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="32" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="15" value="-0.9" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="33" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:32">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="13" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="20" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="30" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="13" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="20" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="30" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="13" value="-0.9" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="31" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:33">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="11" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="18" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="28" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="11" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="18" value="1.5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="28" value="0.92" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="11" value="-0.9" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="29" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+    </LinearAnimation>
+    <StateMachine name="Reveal" id="0:36">
+      <StateMachineLayer name="Entrance">
+        <AnyState x="200" y="-120" />
+        <ExitState x="400" y="-120" />
+        <EntryState>
+          <StateTransition stateToId="0:38" />
+        </EntryState>
+        <AnimationState x="200" animationId="0:37" id="0:38" />
+      </StateMachineLayer>
+    </StateMachine>
+  </Artboard>
+  <Artboard isComponent="true" name="Knockout" x="1000" width="960" height="540" defaultStateMachineId="0:52">
+    <Node name="Knockout" id="0:55" x="480" y="270">
+      <Node name="Tilt" id="0:51" x="0" y="0" rotation="-0.097">
+        <Node name="Voltage" id="0:50" x="0" y="0">
+          <Node name="Bolt" id="0:49" x="0" y="0" scaleX="-1">
+            <Shape x="377" y="101">
+              <Star width="40" height="40" points="4" innerRadius="0.33" cornerRadius="1.5" />
+              <Fill>
+                <SolidColor colorValue="FFFFFDF7" />
+              </Fill>
+              <Stroke thickness="5" join="round">
+                <SolidColor colorValue="FF1C102C" />
+              </Stroke>
+            </Shape>
+            <Shape x="212" y="-131">
+              <Star width="41" height="41" points="4" innerRadius="0.33" cornerRadius="1.5" />
+              <Fill>
+                <SolidColor colorValue="FFFFFDF7" />
+              </Fill>
+              <Stroke thickness="5" join="round">
+                <SolidColor colorValue="FF1C102C" />
+              </Stroke>
+            </Shape>
+            <Shape x="0" y="0">
+              <PointsPath isClosed="true">
+                <StraightVertex x="246" y="-90" radius="0" />
+                <StraightVertex x="355" y="-198" radius="0" />
+                <StraightVertex x="349" y="-142" radius="0" />
+                <StraightVertex x="449" y="-164" radius="0" />
+                <StraightVertex x="318" y="-75" radius="0" />
+                <StraightVertex x="331" y="-116" radius="0" />
+              </PointsPath>
+              <Fill>
+                <SolidColor colorValue="FFFFF659" />
+              </Fill>
+              <Stroke thickness="6" join="round">
+                <SolidColor colorValue="FF1C102C" />
+              </Stroke>
+            </Shape>
+          </Node>
+          <Node name="Bolt" id="0:48" x="0" y="0">
+            <Shape x="377" y="101">
+              <Star width="40" height="40" points="4" innerRadius="0.33" cornerRadius="1.5" />
+              <Fill>
+                <SolidColor colorValue="FFFFFDF7" />
+              </Fill>
+              <Stroke thickness="5" join="round">
+                <SolidColor colorValue="FF1C102C" />
+              </Stroke>
+            </Shape>
+            <Shape x="212" y="-131">
+              <Star width="41" height="41" points="4" innerRadius="0.33" cornerRadius="1.5" />
+              <Fill>
+                <SolidColor colorValue="FFFFFDF7" />
+              </Fill>
+              <Stroke thickness="5" join="round">
+                <SolidColor colorValue="FF1C102C" />
+              </Stroke>
+            </Shape>
+            <Shape x="0" y="0">
+              <PointsPath isClosed="true">
+                <StraightVertex x="246" y="-90" radius="0" />
+                <StraightVertex x="355" y="-198" radius="0" />
+                <StraightVertex x="349" y="-142" radius="0" />
+                <StraightVertex x="449" y="-164" radius="0" />
+                <StraightVertex x="318" y="-75" radius="0" />
+                <StraightVertex x="331" y="-116" radius="0" />
+              </PointsPath>
+              <Fill>
+                <SolidColor colorValue="FFFFF659" />
+              </Fill>
+              <Stroke thickness="6" join="round">
+                <SolidColor colorValue="FF1C102C" />
+              </Stroke>
+            </Shape>
+          </Node>
+        </Node>
+        <Node name="Score" id="0:47" x="28" y="96">
+          <Text x="-20" y="0" name="Result" sizingValue="autoWidth" originX="0.5" originY="0.5">
+            <TextStylePaint fontSize="26" fontAssetId="0:2" id="0:46">
+              <Fill>
+                <SolidColor colorValue="FF1C102C" />
+              </Fill>
+            </TextStylePaint>
+            <TextValueRun styleId="0:46" name="Result" text="WHITE WINS  ·  ROYAL STRIKE" />
+          </Text>
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="-239" y="-25" radius="0" />
+              <StraightVertex x="227" y="-25" radius="0" />
+              <StraightVertex x="201" y="25" radius="0" />
+              <StraightVertex x="-265" y="25" radius="0" />
+            </PointsPath>
+            <Fill>
+              <SolidColor colorValue="FFFFE44A" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="-252" y="-32" radius="0" />
+              <StraightVertex x="247" y="-32" radius="0" />
+              <StraightVertex x="211" y="32" radius="0" />
+              <StraightVertex x="-287" y="32" radius="0" />
+            </PointsPath>
+            <Fill>
+              <SolidColor colorValue="FF1C102C" />
+            </Fill>
+          </Shape>
+        </Node>
+        <Node name="Hit" id="0:45" x="0" y="0">
+          <Text x="0" y="-4" name="Title" sizingValue="autoWidth" originX="0.5" originY="0.5">
+            <TextStylePaint fontSize="105" fontAssetId="0:2" id="0:44">
+              <Fill>
+                <SolidColor colorValue="FFFFF9DD" />
+              </Fill>
+            </TextStylePaint>
+            <TextValueRun styleId="0:44" name="Title" text="CHECKMATE!" />
+          </Text>
+          <Text x="0" y="2" name="Title" sizingValue="autoWidth" originX="0.5" originY="0.5">
+            <TextStylePaint fontSize="105" fontAssetId="0:2" id="0:43">
+              <Fill>
+                <SolidColor colorValue="FF1C102C" />
+              </Fill>
+              <Stroke thickness="7" join="round">
+                <SolidColor colorValue="FF1C102C" />
+              </Stroke>
+            </TextStylePaint>
+            <TextValueRun styleId="0:43" name="Title" text="CHECKMATE!" />
+          </Text>
+          <Text x="0" y="10" name="Title" sizingValue="autoWidth" originX="0.5" originY="0.5">
+            <TextStylePaint fontSize="105" fontAssetId="0:2" id="0:42">
+              <Fill>
+                <SolidColor colorValue="FFED3239" />
+              </Fill>
+              <Stroke thickness="6" join="round">
+                <SolidColor colorValue="FFED3239" />
+              </Stroke>
+            </TextStylePaint>
+            <TextValueRun styleId="0:42" name="Title" text="CHECKMATE!" />
+          </Text>
+          <Text x="0" y="14" name="Title" sizingValue="autoWidth" originX="0.5" originY="0.5">
+            <TextStylePaint fontSize="105" fontAssetId="0:2" id="0:41">
+              <Fill>
+                <SolidColor colorValue="FF1C102C" />
+              </Fill>
+              <Stroke thickness="15" join="round">
+                <SolidColor colorValue="FF1C102C" />
+              </Stroke>
+            </TextStylePaint>
+            <TextValueRun styleId="0:41" name="Title" text="CHECKMATE!" />
+          </Text>
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="81" y="62" radius="0" />
+              <StraightVertex x="406" y="30" radius="0" />
+              <StraightVertex x="239" y="77" radius="0" />
+            </PointsPath>
+            <Fill>
+              <SolidColor colorValue="FF1C102C" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="-412" y="-47" radius="0" />
+              <StraightVertex x="-102" y="-83" radius="0" />
+              <StraightVertex x="-283" y="-45" radius="0" />
+            </PointsPath>
+            <Fill>
+              <SolidColor colorValue="FF1C102C" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="-387" y="-64" radius="0" />
+              <StraightVertex x="413" y="-64" radius="0" />
+              <StraightVertex x="359" y="70" radius="0" />
+              <StraightVertex x="-408" y="70" radius="0" />
+            </PointsPath>
+            <Fill>
+              <SolidColor colorValue="FF1C102C" />
+            </Fill>
+          </Shape>
+        </Node>
+        <Node name="Impact" id="0:40" x="0" y="0">
+          <Shape x="269" y="-56">
+            <Ellipse width="8" height="8" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="263" y="-68">
+            <Ellipse width="6" height="6" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="257" y="-80">
+            <Ellipse width="4" height="4" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="256" y="-56">
+            <Ellipse width="8" height="8" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="250" y="-68">
+            <Ellipse width="6" height="6" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="244" y="-80">
+            <Ellipse width="4" height="4" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="243" y="-56">
+            <Ellipse width="8" height="8" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="237" y="-68">
+            <Ellipse width="6" height="6" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="231" y="-80">
+            <Ellipse width="4" height="4" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="230" y="-56">
+            <Ellipse width="8" height="8" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="224" y="-68">
+            <Ellipse width="6" height="6" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="218" y="-80">
+            <Ellipse width="4" height="4" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="217" y="-56">
+            <Ellipse width="8" height="8" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="211" y="-68">
+            <Ellipse width="6" height="6" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="205" y="-80">
+            <Ellipse width="4" height="4" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="204" y="-56">
+            <Ellipse width="8" height="8" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="198" y="-68">
+            <Ellipse width="6" height="6" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="192" y="-80">
+            <Ellipse width="4" height="4" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-269" y="-56">
+            <Ellipse width="8" height="8" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-263" y="-68">
+            <Ellipse width="6" height="6" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-257" y="-80">
+            <Ellipse width="4" height="4" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-256" y="-56">
+            <Ellipse width="8" height="8" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-250" y="-68">
+            <Ellipse width="6" height="6" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-244" y="-80">
+            <Ellipse width="4" height="4" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-243" y="-56">
+            <Ellipse width="8" height="8" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-237" y="-68">
+            <Ellipse width="6" height="6" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-231" y="-80">
+            <Ellipse width="4" height="4" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-230" y="-56">
+            <Ellipse width="8" height="8" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-224" y="-68">
+            <Ellipse width="6" height="6" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-218" y="-80">
+            <Ellipse width="4" height="4" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-217" y="-56">
+            <Ellipse width="8" height="8" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-211" y="-68">
+            <Ellipse width="6" height="6" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-205" y="-80">
+            <Ellipse width="4" height="4" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-204" y="-56">
+            <Ellipse width="8" height="8" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-198" y="-68">
+            <Ellipse width="6" height="6" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="-192" y="-80">
+            <Ellipse width="4" height="4" />
+            <Fill>
+              <SolidColor colorValue="FFCB1835" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="-314" y="-14" radius="0" />
+              <StraightVertex x="-222" y="-17" radius="0" />
+              <StraightVertex x="-321" y="-72" radius="0" />
+              <StraightVertex x="-150" y="-50" radius="0" />
+              <StraightVertex x="-221" y="-113" radius="0" />
+              <StraightVertex x="-81" y="-59" radius="0" />
+              <StraightVertex x="-61" y="-130" radius="0" />
+              <StraightVertex x="0" y="-70" radius="0" />
+              <StraightVertex x="106" y="-144" radius="0" />
+              <StraightVertex x="92" y="-68" radius="0" />
+              <StraightVertex x="249" y="-121" radius="0" />
+              <StraightVertex x="195" y="-47" radius="0" />
+              <StraightVertex x="336" y="-72" radius="0" />
+              <StraightVertex x="255" y="-14" radius="0" />
+              <StraightVertex x="345" y="15" radius="0" />
+              <StraightVertex x="196" y="37" radius="0" />
+              <StraightVertex x="300" y="105" radius="0" />
+              <StraightVertex x="95" y="63" radius="0" />
+              <StraightVertex x="155" y="121" radius="0" />
+              <StraightVertex x="33" y="77" radius="0" />
+              <StraightVertex x="-74" y="132" radius="0" />
+              <StraightVertex x="-54" y="70" radius="0" />
+              <StraightVertex x="-270" y="118" radius="0" />
+              <StraightVertex x="-192" y="52" radius="0" />
+              <StraightVertex x="-349" y="77" radius="0" />
+              <StraightVertex x="-260" y="23" radius="0" />
+            </PointsPath>
+            <Fill>
+              <SolidColor colorValue="FFFFEA45" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="-363" y="-17" radius="0" />
+              <StraightVertex x="-257" y="-20" radius="0" />
+              <StraightVertex x="-371" y="-88" radius="0" />
+              <StraightVertex x="-173" y="-61" radius="0" />
+              <StraightVertex x="-256" y="-138" radius="0" />
+              <StraightVertex x="-94" y="-71" radius="0" />
+              <StraightVertex x="-70" y="-158" radius="0" />
+              <StraightVertex x="0" y="-86" radius="0" />
+              <StraightVertex x="123" y="-176" radius="0" />
+              <StraightVertex x="106" y="-82" radius="0" />
+              <StraightVertex x="288" y="-147" radius="0" />
+              <StraightVertex x="226" y="-57" radius="0" />
+              <StraightVertex x="389" y="-87" radius="0" />
+              <StraightVertex x="296" y="-17" radius="0" />
+              <StraightVertex x="400" y="18" radius="0" />
+              <StraightVertex x="227" y="45" radius="0" />
+              <StraightVertex x="348" y="128" radius="0" />
+              <StraightVertex x="110" y="76" radius="0" />
+              <StraightVertex x="180" y="147" radius="0" />
+              <StraightVertex x="38" y="93" radius="0" />
+              <StraightVertex x="-85" y="161" radius="0" />
+              <StraightVertex x="-62" y="85" radius="0" />
+              <StraightVertex x="-312" y="144" radius="0" />
+              <StraightVertex x="-222" y="63" radius="0" />
+              <StraightVertex x="-404" y="94" radius="0" />
+              <StraightVertex x="-301" y="29" radius="0" />
+            </PointsPath>
+            <Fill>
+              <SolidColor colorValue="FFFF941F" />
+            </Fill>
+            <Stroke thickness="5" join="round">
+              <SolidColor colorValue="FF1C102C" />
+            </Stroke>
+          </Shape>
+          <Shape x="0" y="0">
+            <PointsPath isClosed="true">
+              <StraightVertex x="-413" y="-20" radius="0" />
+              <StraightVertex x="-292" y="-24" radius="0" />
+              <StraightVertex x="-422" y="-105" radius="0" />
+              <StraightVertex x="-197" y="-73" radius="0" />
+              <StraightVertex x="-291" y="-164" radius="0" />
+              <StraightVertex x="-107" y="-85" radius="0" />
+              <StraightVertex x="-80" y="-188" radius="0" />
+              <StraightVertex x="0" y="-102" radius="0" />
+              <StraightVertex x="140" y="-209" radius="0" />
+              <StraightVertex x="121" y="-98" radius="0" />
+              <StraightVertex x="327" y="-175" radius="0" />
+              <StraightVertex x="257" y="-68" radius="0" />
+              <StraightVertex x="442" y="-104" radius="0" />
+              <StraightVertex x="336" y="-20" radius="0" />
+              <StraightVertex x="454" y="22" radius="0" />
+              <StraightVertex x="258" y="53" radius="0" />
+              <StraightVertex x="395" y="152" radius="0" />
+              <StraightVertex x="125" y="91" radius="0" />
+              <StraightVertex x="204" y="175" radius="0" />
+              <StraightVertex x="43" y="111" radius="0" />
+              <StraightVertex x="-97" y="192" radius="0" />
+              <StraightVertex x="-71" y="101" radius="0" />
+              <StraightVertex x="-355" y="171" radius="0" />
+              <StraightVertex x="-252" y="75" radius="0" />
+              <StraightVertex x="-459" y="112" radius="0" />
+              <StraightVertex x="-342" y="34" radius="0" />
+            </PointsPath>
+            <Fill>
+              <SolidColor colorValue="FFFF3046" />
+            </Fill>
+            <Stroke thickness="12" join="round">
+              <SolidColor colorValue="FF1C102C" />
+            </Stroke>
+          </Shape>
+        </Node>
+      </Node>
+    </Node>
+    <LinearAnimation duration="54" name="Checkmate" id="0:53">
+      <KeyedObject objectId="0:40">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="4" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="11" value="1.04" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="19" value="0.91" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="25" value="0.96" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="4" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="11" value="1.04" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="19" value="0.91" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="25" value="0.96" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:45">
+        <KeyedProperty property="x">
+          <KeyFrameDouble frame="0" value="-912" interpolationType="linear" />
+          <KeyFrameDouble frame="7" value="20" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="11" value="-12" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="17" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="0" value="0.7" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="7" value="1.1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="11" value="0.97" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="17" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="0" value="0.7" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="7" value="1.1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="11" value="0.97" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="17" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:47">
+        <KeyedProperty property="x">
+          <KeyFrameDouble frame="8" value="920" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="19" value="15" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="24" value="28" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:50">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="9" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="18" value="1.07" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="26" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="9" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="18" value="1.07" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="26" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+    </LinearAnimation>
+    <StateMachine name="Reveal" id="0:52">
+      <StateMachineLayer name="Entrance">
+        <AnyState x="200" y="-120" />
+        <ExitState x="400" y="-120" />
+        <EntryState>
+          <StateTransition stateToId="0:54" />
+        </EntryState>
+        <AnimationState x="200" animationId="0:53" id="0:54" />
+      </StateMachineLayer>
+    </StateMachine>
+  </Artboard>
+  <Artboard isComponent="true" name="Pixel Rush" x="2000" width="960" height="540" defaultStateMachineId="0:84">
+    <Node name="Pixel Rush" id="0:87" x="480" y="270">
+      <Node name="Bonus trail" id="0:83" x="0" y="0" scaleX="-1">
+        <Node name="Bonus" id="0:77" x="413" y="112">
+          <Shape x="0" y="0">
+            <Rectangle width="10" height="36" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <Rectangle width="36" height="10" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+          </Shape>
+        </Node>
+        <Node name="Bonus" id="0:78" x="310" y="135">
+          <Shape x="0" y="0">
+            <Rectangle width="10" height="36" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FF52FFCA" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <Rectangle width="36" height="10" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FF52FFCA" />
+            </Fill>
+          </Shape>
+        </Node>
+        <Node name="Bonus" id="0:79" x="350" y="-145">
+          <Shape x="0" y="0">
+            <Rectangle width="10" height="36" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <Rectangle width="36" height="10" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+          </Shape>
+        </Node>
+        <Node name="Bonus" id="0:80" x="217" y="-122">
+          <Shape x="0" y="0">
+            <Rectangle width="10" height="36" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FFFF57B4" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <Rectangle width="36" height="10" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FFFF57B4" />
+            </Fill>
+          </Shape>
+        </Node>
+        <Node name="Bonus" id="0:81" x="128" y="-151">
+          <Shape x="0" y="0">
+            <Rectangle width="10" height="36" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FF52FFCA" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <Rectangle width="36" height="10" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FF52FFCA" />
+            </Fill>
+          </Shape>
+        </Node>
+      </Node>
+      <Node name="Bonus trail" id="0:82" x="0" y="0">
+        <Node name="Bonus" id="0:74" x="413" y="112">
+          <Shape x="0" y="0">
+            <Rectangle width="10" height="36" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <Rectangle width="36" height="10" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+          </Shape>
+        </Node>
+        <Node name="Bonus" id="0:73" x="310" y="135">
+          <Shape x="0" y="0">
+            <Rectangle width="10" height="36" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FF52FFCA" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <Rectangle width="36" height="10" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FF52FFCA" />
+            </Fill>
+          </Shape>
+        </Node>
+        <Node name="Bonus" id="0:72" x="350" y="-145">
+          <Shape x="0" y="0">
+            <Rectangle width="10" height="36" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <Rectangle width="36" height="10" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FFFFCD39" />
+            </Fill>
+          </Shape>
+        </Node>
+        <Node name="Bonus" id="0:71" x="217" y="-122">
+          <Shape x="0" y="0">
+            <Rectangle width="10" height="36" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FFFF57B4" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <Rectangle width="36" height="10" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FFFF57B4" />
+            </Fill>
+          </Shape>
+        </Node>
+        <Node name="Bonus" id="0:70" x="128" y="-151">
+          <Shape x="0" y="0">
+            <Rectangle width="10" height="36" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FF52FFCA" />
+            </Fill>
+          </Shape>
+          <Shape x="0" y="0">
+            <Rectangle width="36" height="10" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FF52FFCA" />
+            </Fill>
+          </Shape>
+        </Node>
+      </Node>
+      <Node name="Result" id="0:76" x="0" y="101">
+        <Text x="0" y="0" name="Result" sizingValue="autoWidth" originX="0.5" originY="0.5">
+          <TextStylePaint fontSize="26" fontAssetId="0:2" id="0:75">
+            <Fill>
+              <SolidColor colorValue="FFFFF9DD" />
+            </Fill>
+          </TextStylePaint>
+          <TextValueRun styleId="0:75" name="Result" text="WHITE WINS  ·  ROYAL STRIKE" />
+        </Text>
+      </Node>
+      <Node name="High score" id="0:69" x="0" y="-139">
+        <Shape x="40" y="70">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="30" y="70">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="20" y="70">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="10" y="70">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="70">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-10" y="70">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-20" y="70">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-30" y="70">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-40" y="70">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="30" y="60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="20" y="60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="10" y="60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-10" y="60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-20" y="60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-30" y="60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="30" y="50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="20" y="50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="10" y="50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-10" y="50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-20" y="50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-30" y="50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="10" y="40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-10" y="40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="20" y="30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="10" y="30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-10" y="30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-20" y="30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="30" y="20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="20" y="20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="10" y="20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFF8342" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFF8342" />
+          </Fill>
+        </Shape>
+        <Shape x="-10" y="20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFF8342" />
+          </Fill>
+        </Shape>
+        <Shape x="-20" y="20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-30" y="20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="40" y="10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="30" y="10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="20" y="10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFF8342" />
+          </Fill>
+        </Shape>
+        <Shape x="10" y="10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-10" y="10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-20" y="10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFF8342" />
+          </Fill>
+        </Shape>
+        <Shape x="-30" y="10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-40" y="10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="50" y="0">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="40" y="0">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="30" y="0">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFF8342" />
+          </Fill>
+        </Shape>
+        <Shape x="20" y="0">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="10" y="0">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="0">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-10" y="0">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-20" y="0">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-30" y="0">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFF8342" />
+          </Fill>
+        </Shape>
+        <Shape x="-40" y="0">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-50" y="0">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="60" y="-10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="50" y="-10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="40" y="-10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="30" y="-10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFF8342" />
+          </Fill>
+        </Shape>
+        <Shape x="20" y="-10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="10" y="-10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="-10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-10" y="-10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-20" y="-10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-30" y="-10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-40" y="-10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-50" y="-10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-60" y="-10">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="60" y="-20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="50" y="-20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="40" y="-20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="30" y="-20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFF8342" />
+          </Fill>
+        </Shape>
+        <Shape x="20" y="-20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="10" y="-20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="-20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-10" y="-20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-20" y="-20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-30" y="-20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-40" y="-20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-50" y="-20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-60" y="-20">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="60" y="-30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="50" y="-30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="40" y="-30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="30" y="-30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="20" y="-30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="10" y="-30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="-30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-10" y="-30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-20" y="-30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-30" y="-30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-40" y="-30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-50" y="-30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-60" y="-30">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="60" y="-40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="50" y="-40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="40" y="-40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="30" y="-40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="20" y="-40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="10" y="-40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="-40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-10" y="-40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-20" y="-40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-30" y="-40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-40" y="-40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-50" y="-40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-60" y="-40">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="40" y="-50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="30" y="-50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="20" y="-50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="10" y="-50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="-50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-10" y="-50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-20" y="-50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-30" y="-50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFDA41" />
+          </Fill>
+        </Shape>
+        <Shape x="-40" y="-50">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="40" y="-60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="30" y="-60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="20" y="-60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="10" y="-60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="0" y="-60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-10" y="-60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-20" y="-60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-30" y="-60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+        <Shape x="-40" y="-60">
+          <Rectangle width="10.4" height="10.4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+        </Shape>
+      </Node>
+      <Node name="!" id="0:68" x="306.0" y="-5">
+        <Shape x="0.0" y="33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="0">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="42">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="20">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="9">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-2">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-13">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-24">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+      </Node>
+      <Node name="E" id="0:67" x="240.0" y="-5">
+        <Shape x="0.0" y="33">
+          <Rectangle width="55.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-5.5" y="0">
+          <Rectangle width="44.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-33">
+          <Rectangle width="55.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="42">
+          <Rectangle width="55.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="31">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="20">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-5.5" y="9">
+          <Rectangle width="44.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-2">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-13">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-24">
+          <Rectangle width="55.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+      </Node>
+      <Node name="T" id="0:66" x="174.0" y="-5">
+        <Shape x="0.0" y="33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="0">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-33">
+          <Rectangle width="55.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="42">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="31">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="20">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="9">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-2">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-13">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-24">
+          <Rectangle width="55.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+      </Node>
+      <Node name="A" id="0:65" x="108.0" y="-5">
+        <Shape x="22.0" y="33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="0">
+          <Rectangle width="55.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="-11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="-22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-33">
+          <Rectangle width="33.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="42">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="42">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="31">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="31">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="20">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="20">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="9">
+          <Rectangle width="55.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="-2">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-2">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="-13">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-13">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-24">
+          <Rectangle width="33.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+      </Node>
+      <Node name="M" id="0:64" x="42.0" y="-5">
+        <Shape x="22.0" y="33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="0">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="0">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="0">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-11">
+          <Rectangle width="55.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="16.5" y="-22">
+          <Rectangle width="22.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-16.5" y="-22">
+          <Rectangle width="22.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="-33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="42">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="42">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="31">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="31">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="20">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="20">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="9">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="9">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="9">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-2">
+          <Rectangle width="55.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="16.5" y="-13">
+          <Rectangle width="22.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-16.5" y="-13">
+          <Rectangle width="22.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="-24">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-24">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+      </Node>
+      <Node name="K" id="0:63" x="-24.0" y="-5">
+        <Shape x="22.0" y="33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="11.0" y="22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-16.5" y="0">
+          <Rectangle width="22.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="11.0" y="-22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="-33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="42">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="42">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="11.0" y="31">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="31">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="20">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="20">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-16.5" y="9">
+          <Rectangle width="22.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-2">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-2">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="11.0" y="-13">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-13">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="-24">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-24">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+      </Node>
+      <Node name="C" id="0:62" x="-90.0" y="-5">
+        <Shape x="5.5" y="33">
+          <Rectangle width="44.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="0">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="5.5" y="-33">
+          <Rectangle width="44.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="5.5" y="42">
+          <Rectangle width="44.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="31">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="20">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="9">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-2">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-13">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="5.5" y="-24">
+          <Rectangle width="44.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+      </Node>
+      <Node name="E" id="0:61" x="-156.0" y="-5">
+        <Shape x="0.0" y="33">
+          <Rectangle width="55.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-5.5" y="0">
+          <Rectangle width="44.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-33">
+          <Rectangle width="55.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="42">
+          <Rectangle width="55.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="31">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="20">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-5.5" y="9">
+          <Rectangle width="44.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-2">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-13">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="-24">
+          <Rectangle width="55.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+      </Node>
+      <Node name="H" id="0:60" x="-222.0" y="-5">
+        <Shape x="22.0" y="33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="0">
+          <Rectangle width="55.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="-11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="-22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="-33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-33">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="42">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="42">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="31">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="31">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="20">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="20">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="0.0" y="9">
+          <Rectangle width="55.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="-2">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-2">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="-13">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-13">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="22.0" y="-24">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-24">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+      </Node>
+      <Node name="C" id="0:59" x="-288.0" y="-5">
+        <Shape x="5.5" y="33">
+          <Rectangle width="44.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="0">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF52FFCA" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-11">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-22">
+          <Rectangle width="11.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="5.5" y="-33">
+          <Rectangle width="44.4" height="11.5" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FFFFFDF7" />
+          </Fill>
+        </Shape>
+        <Shape x="5.5" y="42">
+          <Rectangle width="44.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="31">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="20">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="9">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-2">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="-22.0" y="-13">
+          <Rectangle width="11.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+        <Shape x="5.5" y="-24">
+          <Rectangle width="44.4" height="12" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF972FFC" />
+          </Fill>
+        </Shape>
+      </Node>
+      <Node name="Cabinet" id="0:58" x="0" y="0">
+        <Shape x="0" y="69">
+          <Rectangle width="474" height="4" cornerRadiusTL="0" />
+          <Fill>
+            <SolidColor colorValue="FF9353FC" />
+          </Fill>
+        </Shape>
+        <Node name="Pixels" id="0:57" x="0" y="0" scaleX="-1">
+          <Shape x="353" y="0">
+            <Rectangle width="9" height="9" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FF52FFCA" />
+            </Fill>
+          </Shape>
+          <Shape x="370" y="0">
+            <Rectangle width="12" height="12" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FF52FFCA" />
+            </Fill>
+          </Shape>
+          <Shape x="321" y="68">
+            <Rectangle width="109" height="5" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FFFF57B4" />
+            </Fill>
+          </Shape>
+          <Shape x="274" y="-68">
+            <Rectangle width="202" height="5" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FF57DDFF" />
+            </Fill>
+          </Shape>
+        </Node>
+        <Node name="Pixels" id="0:56" x="0" y="0">
+          <Shape x="353" y="0">
+            <Rectangle width="9" height="9" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FF52FFCA" />
+            </Fill>
+          </Shape>
+          <Shape x="370" y="0">
+            <Rectangle width="12" height="12" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FF52FFCA" />
+            </Fill>
+          </Shape>
+          <Shape x="321" y="68">
+            <Rectangle width="109" height="5" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FFFF57B4" />
+            </Fill>
+          </Shape>
+          <Shape x="274" y="-68">
+            <Rectangle width="202" height="5" cornerRadiusTL="0" />
+            <Fill>
+              <SolidColor colorValue="FF57DDFF" />
+            </Fill>
+          </Shape>
+        </Node>
+        <Shape x="0" y="0">
+          <PointsPath isClosed="true">
+            <StraightVertex x="-404" y="-72" radius="0" />
+            <StraightVertex x="-388" y="-72" radius="0" />
+            <StraightVertex x="-388" y="-88" radius="0" />
+            <StraightVertex x="388" y="-88" radius="0" />
+            <StraightVertex x="388" y="-72" radius="0" />
+            <StraightVertex x="404" y="-72" radius="0" />
+            <StraightVertex x="404" y="72" radius="0" />
+            <StraightVertex x="388" y="72" radius="0" />
+            <StraightVertex x="388" y="88" radius="0" />
+            <StraightVertex x="253" y="88" radius="0" />
+            <StraightVertex x="253" y="122" radius="0" />
+            <StraightVertex x="234" y="122" radius="0" />
+            <StraightVertex x="234" y="136" radius="0" />
+            <StraightVertex x="-234" y="136" radius="0" />
+            <StraightVertex x="-234" y="122" radius="0" />
+            <StraightVertex x="-253" y="122" radius="0" />
+            <StraightVertex x="-253" y="88" radius="0" />
+            <StraightVertex x="-388" y="88" radius="0" />
+            <StraightVertex x="-388" y="72" radius="0" />
+            <StraightVertex x="-404" y="72" radius="0" />
+          </PointsPath>
+          <Fill>
+            <SolidColor colorValue="FF24174E" />
+          </Fill>
+          <Stroke thickness="7" join="round">
+            <SolidColor colorValue="FF9651FF" />
+          </Stroke>
+        </Shape>
+        <Shape x="0" y="0">
+          <PointsPath isClosed="true">
+            <StraightVertex x="-404" y="-72" radius="0" />
+            <StraightVertex x="-388" y="-72" radius="0" />
+            <StraightVertex x="-388" y="-88" radius="0" />
+            <StraightVertex x="388" y="-88" radius="0" />
+            <StraightVertex x="388" y="-72" radius="0" />
+            <StraightVertex x="404" y="-72" radius="0" />
+            <StraightVertex x="404" y="72" radius="0" />
+            <StraightVertex x="388" y="72" radius="0" />
+            <StraightVertex x="388" y="88" radius="0" />
+            <StraightVertex x="253" y="88" radius="0" />
+            <StraightVertex x="253" y="122" radius="0" />
+            <StraightVertex x="234" y="122" radius="0" />
+            <StraightVertex x="234" y="136" radius="0" />
+            <StraightVertex x="-234" y="136" radius="0" />
+            <StraightVertex x="-234" y="122" radius="0" />
+            <StraightVertex x="-253" y="122" radius="0" />
+            <StraightVertex x="-253" y="88" radius="0" />
+            <StraightVertex x="-388" y="88" radius="0" />
+            <StraightVertex x="-388" y="72" radius="0" />
+            <StraightVertex x="-404" y="72" radius="0" />
+          </PointsPath>
+          <Fill>
+            <SolidColor colorValue="FF170F37" />
+          </Fill>
+          <Stroke thickness="21" join="round">
+            <SolidColor colorValue="FF170F37" />
+          </Stroke>
+        </Shape>
+      </Node>
+    </Node>
+    <LinearAnimation duration="54" name="Checkmate" id="0:85">
+      <KeyedObject objectId="0:58">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="0" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="2" value="0.3" interpolationType="hold" />
+          <KeyFrameDouble frame="4" value="0.65" interpolationType="hold" />
+          <KeyFrameDouble frame="6" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="0" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="2" value="0.14" interpolationType="hold" />
+          <KeyFrameDouble frame="4" value="0.5" interpolationType="hold" />
+          <KeyFrameDouble frame="6" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:59">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="4" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="5" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="5" value="-30" interpolationType="hold" />
+          <KeyFrameDouble frame="7" value="-15" interpolationType="hold" />
+          <KeyFrameDouble frame="9" value="-5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:60">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="5" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="6" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="6" value="-30" interpolationType="hold" />
+          <KeyFrameDouble frame="8" value="-15" interpolationType="hold" />
+          <KeyFrameDouble frame="10" value="-5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:61">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="6" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="7" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="7" value="-30" interpolationType="hold" />
+          <KeyFrameDouble frame="9" value="-15" interpolationType="hold" />
+          <KeyFrameDouble frame="11" value="-5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:62">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="7" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="8" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="8" value="-30" interpolationType="hold" />
+          <KeyFrameDouble frame="10" value="-15" interpolationType="hold" />
+          <KeyFrameDouble frame="12" value="-5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:63">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="8" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="9" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="9" value="-30" interpolationType="hold" />
+          <KeyFrameDouble frame="11" value="-15" interpolationType="hold" />
+          <KeyFrameDouble frame="13" value="-5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:64">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="9" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="10" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="10" value="-30" interpolationType="hold" />
+          <KeyFrameDouble frame="12" value="-15" interpolationType="hold" />
+          <KeyFrameDouble frame="14" value="-5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:65">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="10" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="11" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="11" value="-30" interpolationType="hold" />
+          <KeyFrameDouble frame="13" value="-15" interpolationType="hold" />
+          <KeyFrameDouble frame="15" value="-5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:66">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="11" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="12" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="12" value="-30" interpolationType="hold" />
+          <KeyFrameDouble frame="14" value="-15" interpolationType="hold" />
+          <KeyFrameDouble frame="16" value="-5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:67">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="12" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="13" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="13" value="-30" interpolationType="hold" />
+          <KeyFrameDouble frame="15" value="-15" interpolationType="hold" />
+          <KeyFrameDouble frame="17" value="-5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:68">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="13" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="14" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="14" value="-30" interpolationType="hold" />
+          <KeyFrameDouble frame="16" value="-15" interpolationType="hold" />
+          <KeyFrameDouble frame="18" value="-5" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:69">
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="10" value="-54" interpolationType="hold" />
+          <KeyFrameDouble frame="14" value="-117" interpolationType="hold" />
+          <KeyFrameDouble frame="17" value="-162" interpolationType="hold" />
+          <KeyFrameDouble frame="20" value="-150" interpolationType="hold" />
+          <KeyFrameDouble frame="23" value="-139" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="9" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="10" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:70">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="17" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="19" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="23" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="27" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="17" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="19" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="23" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="27" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:71">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="19" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="21" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="25" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="29" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="19" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="21" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="25" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="29" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:72">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="21" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="23" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="27" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="31" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="21" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="23" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="27" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="31" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:73">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="23" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="25" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="29" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="33" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="23" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="25" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="29" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="33" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:74">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="25" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="27" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="31" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="35" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="25" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="27" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="31" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="35" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:76">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="16" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="17" value="1" interpolationType="hold" />
+          <KeyFrameDouble frame="20" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="22" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:77">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="25" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="27" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="31" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="35" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="25" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="27" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="31" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="35" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:78">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="23" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="25" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="29" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="33" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="23" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="25" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="29" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="33" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:79">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="21" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="23" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="27" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="31" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="21" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="23" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="27" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="31" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:80">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="19" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="21" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="25" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="29" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="19" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="21" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="25" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="29" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:81">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="17" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="19" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="23" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="27" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="17" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="19" value="1.3" interpolationType="hold" />
+          <KeyFrameDouble frame="23" value="0.83" interpolationType="hold" />
+          <KeyFrameDouble frame="27" value="1" interpolationType="cubic">
+            <CubicEaseInterpolator x1="0.17" y1="0.77" x2="0.28" y2="1" />
+          </KeyFrameDouble>
+        </KeyedProperty>
+      </KeyedObject>
+    </LinearAnimation>
+    <StateMachine name="Reveal" id="0:84">
+      <StateMachineLayer name="Entrance">
+        <AnyState x="200" y="-120" />
+        <ExitState x="400" y="-120" />
+        <EntryState>
+          <StateTransition stateToId="0:86" />
+        </EntryState>
+        <AnimationState x="200" animationId="0:85" id="0:86" />
+      </StateMachineLayer>
+    </StateMachine>
+  </Artboard>
+  <FontAsset id="0:1" file="fredoka.ttf" name="Fredoka" />
+  <FontAsset id="0:2" file="rubik.ttf" name="Rubik" />
+</Rive>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff099"/>
+      <stop offset="50%" stop-color="#ffc93c"/>
+      <stop offset="100%" stop-color="#d98212"/>
+    </linearGradient>
+  </defs>
+  <!-- Royal Gauntlet Not-Allowed (hotspot 6 3) -->
+  <path d="M9.4 4.8 C8.0 3.0 5.3 4.0 6.2 6.5 L9.7 14.6 C7.1 14.0 4.6 15.5 5.1 17.8 C5.6 19.8 8.3 20.1 10.8 20.2 L12.8 24.4 C14.1 27.0 18.4 27.9 21.8 26.2 C25.0 24.6 26.4 21.5 25.3 18.6 L23.5 14.0 C22.8 12.4 20.8 12.1 19.5 12.8 C18.8 11.3 16.8 11.1 15.5 12.0 C14.8 10.8 13.4 10.8 12.4 11.6 Z"
+        fill="url(#gold)" stroke="#090f24" stroke-width="2.0" stroke-linejoin="round"/>
+  <circle cx="24.2" cy="7.6" r="5.6" fill="#ff5470" stroke="#090f24" stroke-width="2.0"/>
+  <line x1="20.6" y1="11.2" x2="27.8" y2="4.0" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round"/>
+</svg>

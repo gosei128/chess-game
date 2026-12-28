@@ -184,5 +184,75 @@
       "frame-classic"
     ],
     "updatedAt": 1798397774734
+  },
+  {
+    "id": "p_5ccf79a64af239de",
+    "secret": "de73400fa039c06ca6bee38ebbad6b3e",
+    "nickname": "Player 1",
+    "champion": 4,
+    "rating": 1229,
+    "level": 19,
+    "xp": 2190,
+    "coins": 1430,
+    "gems": 320,
+    "wins": 85,
+    "losses": 1,
+    "draws": 0,
+    "winStreak": 2,
+    "bestStreak": 2,
+    "ownedIds": [
+      "board-emerald",
+      "trail-cloud",
+      "frame-classic",
+      "board-midnight"
+    ],
+    "updatedAt": 1798433467726
+  },
+  {
+    "id": "p_42e28650db706f63",
+    "secret": "7f1057bc9e6e74a645cb2a0621d9af58",
+    "nickname": "Sam",
+    "champion": 6,
+    "rating": 1200,
+    "level": 21,
+    "xp": 622,
+    "coins": 2735,
+    "gems": 220,
+    "wins": 86,
+    "losses": 0,
+    "draws": 0,
+    "winStreak": 0,
+    "bestStreak": 0,
+    "ownedIds": [
+      "board-emerald",
+      "trail-cloud",
+      "frame-classic",
+      "board-midnight",
+      "board-sandstone",
+      "board-obsidian"
+    ],
+    "updatedAt": 1798433463809
+  },
+  {
+    "id": "p_7c1fa71c54bd515d",
+    "secret": "fc9e4e536f6994ecbfa5eade1f44291d",
+    "nickname": "Sam",
+    "champion": 4,
+    "rating": 1216,
+    "level": 19,
+    "xp": 95,
+    "coins": 1420,
+    "gems": 320,
+    "wins": 83,
+    "losses": 0,
+    "draws": 0,
+    "winStreak": 5,
+    "bestStreak": 5,
+    "ownedIds": [
+      "board-emerald",
+      "trail-cloud",
+      "frame-classic"
+    ],
+    "updatedAt": 1798436293069
   }
 ]

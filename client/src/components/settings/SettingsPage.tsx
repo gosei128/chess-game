@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   LockKeyhole,
   MessageCircle,
+  MousePointer2,
   RotateCw,
   Sparkles,
   Volume2,
@@ -12,7 +13,7 @@ import {
 import { getBoardSquares, getPieceAssetPath, isLightSquare } from '@arcade-chess/shared';
 import { VoltBurst } from '../board/VoltBurst';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
-import { PIECE_SETS } from '../../lib/preferences';
+import { CURSOR_STYLES, PIECE_SETS } from '../../lib/preferences';
 import {
   BlueGemIcon,
   GoldCoinIcon,
@@ -161,6 +162,56 @@ export function SettingsPage({
                   </button>
                 ))}
               </fieldset>
+            </section>
+
+            <section className="settings-card" aria-label="Custom cursor style">
+              <h3>Arcade cursor</h3>
+              <fieldset className="cursor-choices">
+                <legend>Choose your pointer pack</legend>
+                {CURSOR_STYLES.map((style) => {
+                  const selected = (p.cursorStyle ?? 'arcade-glove') === style.id;
+                  return (
+                    <button
+                      key={style.id}
+                      type="button"
+                      className="cursor-option"
+                      aria-pressed={selected}
+                      onClick={() => update({ cursorStyle: style.id })}
+                    >
+                      <span className="cursor-sprites" aria-hidden="true">
+                        {style.previews ? (
+                          style.previews.map((src) => (
+                            <img key={src} src={src} alt="" width={28} height={28} />
+                          ))
+                        ) : (
+                          <MousePointer2 className="cursor-system-icon" />
+                        )}
+                      </span>
+                      <span className="cursor-option-copy">
+                        <b>{style.label}</b>
+                        <small>{style.desc}</small>
+                      </span>
+                    </button>
+                  );
+                })}
+              </fieldset>
+              <div className="cursor-sandbox" aria-label="Hover zones to test active cursor">
+                <span className="cursor-zone" data-zone="default">
+                  Default
+                </span>
+                <button type="button" className="cursor-zone" data-zone="pointer">
+                  Click / Bounce
+                </button>
+                <span className="cursor-zone" data-zone="grab">
+                  Grab piece
+                </span>
+                <span className="cursor-zone" data-cursor-zone="wait">
+                  Busy Clock
+                </span>
+                <button type="button" className="cursor-zone" data-zone="disabled" disabled>
+                  Disabled
+                </button>
+              </div>
             </section>
 
             <section className="settings-card" aria-label="Audio and gameplay preferences">

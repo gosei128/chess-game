@@ -45,6 +45,7 @@ function cacheHeaderFor(normalizedPath: string): string {
   if (
     normalizedPath.includes('/fonts/') ||
     normalizedPath.includes('/pieces/') ||
+    normalizedPath.includes('/cursors/') ||
     normalizedPath.includes('/assets/')
   ) {
     return 'public, max-age=604800, stale-while-revalidate=86400';

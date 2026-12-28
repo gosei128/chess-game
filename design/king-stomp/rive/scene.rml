@@ -1,0 +1,218 @@
+<Rive version="1" kind="fragment">
+  <Artboard width="448" height="448" name="King Stomp" defaultStateMachineId="0:7">
+    <Node name="King" id="0:2" x="224" y="224">
+      <Image id="0:20" name="Angle 0" assetId="0:100" opacity="1" />
+      <Image id="0:21" name="Angle 1" assetId="0:101" opacity="0" />
+      <Image id="0:22" name="Angle 2" assetId="0:102" opacity="0" />
+      <Image id="0:23" name="Angle 3" assetId="0:103" opacity="0" />
+      <Image id="0:24" name="Angle 4" assetId="0:104" opacity="0" />
+      <Image id="0:25" name="Angle 5" assetId="0:105" opacity="0" />
+      <Image id="0:26" name="Angle 6" assetId="0:106" opacity="0" />
+      <Image id="0:27" name="Angle 7" assetId="0:107" opacity="0" />
+      <Image id="0:28" name="Angle 8" assetId="0:108" opacity="0" />
+      <Image id="0:29" name="Angle 9" assetId="0:109" opacity="0" />
+      <Image id="0:30" name="Angle 10" assetId="0:110" opacity="0" />
+      <Image id="0:31" name="Angle 11" assetId="0:111" opacity="0" />
+      <Image id="0:32" name="Angle 12" assetId="0:112" opacity="0" />
+    </Node>
+    <Node name="Flight" id="0:3" />
+    <Node name="Strike" id="0:4" />
+    <LinearAnimation name="Collect" id="0:6" duration="77" fps="60">
+      <KeyedObject objectId="0:3">
+        <KeyedProperty property="x">
+          <KeyFrameDouble frame="0" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1=".33333" y1="1" x2=".66667" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="25" value="1" interpolationType="linear" />
+        </KeyedProperty>
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="53" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1=".33333" y1="0" x2=".66667" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="67" value="1" interpolationType="linear" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:4">
+        <KeyedProperty property="x">
+          <KeyFrameDouble frame="67" value="0" interpolationType="cubic">
+            <CubicEaseInterpolator x1=".33333" y1="0" x2=".66667" y2="0" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="77" value="1" interpolationType="linear" />
+        </KeyedProperty>
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="0" value="0" interpolationType="linear" />
+          <KeyFrameDouble frame="15" value="1" interpolationType="linear" />
+          <KeyFrameDouble frame="53" value="1" interpolationType="linear" />
+          <KeyFrameDouble frame="67" value="0.5" interpolationType="linear" />
+          <KeyFrameDouble frame="77" value="0" interpolationType="linear" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:2">
+        <KeyedProperty property="scaleX">
+          <KeyFrameDouble frame="0" value="0.3" interpolationType="cubic">
+            <CubicEaseInterpolator x1=".33333" y1="0.75" x2=".66667" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="17" value="1.045" interpolationType="cubic">
+            <CubicEaseInterpolator x1=".33333" y1="0" x2=".66667" y2="0.5" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="25" value="1" interpolationType="linear" />
+          <KeyFrameDouble frame="53" value="1.09" interpolationType="cubic">
+            <CubicEaseInterpolator x1=".33333" y1="0" x2=".66667" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="67" value="0.67" interpolationType="linear" />
+          <KeyFrameDouble frame="72" value="0.595" interpolationType="linear" />
+          <KeyFrameDouble frame="77" value="0.67" interpolationType="linear" />
+        </KeyedProperty>
+        <KeyedProperty property="scaleY">
+          <KeyFrameDouble frame="0" value="0.3" interpolationType="cubic">
+            <CubicEaseInterpolator x1=".33333" y1="0.75" x2=".66667" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="17" value="1.045" interpolationType="cubic">
+            <CubicEaseInterpolator x1=".33333" y1="0" x2=".66667" y2="0.5" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="25" value="1" interpolationType="linear" />
+          <KeyFrameDouble frame="53" value="1.09" interpolationType="cubic">
+            <CubicEaseInterpolator x1=".33333" y1="0" x2=".66667" y2="1" />
+          </KeyFrameDouble>
+          <KeyFrameDouble frame="67" value="0.67" interpolationType="linear" />
+          <KeyFrameDouble frame="72" value="0.763" interpolationType="linear" />
+          <KeyFrameDouble frame="77" value="0.67" interpolationType="linear" />
+        </KeyedProperty>
+        <KeyedProperty property="rotation">
+          <KeyFrameDouble frame="0" value="0" interpolationType="linear" />
+          <KeyFrameDouble frame="12" value="-0.1" interpolationType="linear" />
+          <KeyFrameDouble frame="25" value="0" interpolationType="linear" />
+          <KeyFrameDouble frame="53" value="0" interpolationType="linear" />
+          <KeyFrameDouble frame="60" value="0.087" interpolationType="linear" />
+          <KeyFrameDouble frame="67" value="0" interpolationType="linear" />
+        </KeyedProperty>
+        <KeyedProperty property="y">
+          <KeyFrameDouble frame="25" value="224" interpolationType="linear" />
+          <KeyFrameDouble frame="30" value="198" interpolationType="linear" />
+          <KeyFrameDouble frame="35" value="196" interpolationType="linear" />
+          <KeyFrameDouble frame="40" value="205" interpolationType="linear" />
+          <KeyFrameDouble frame="46" value="211" interpolationType="linear" />
+          <KeyFrameDouble frame="53" value="224" interpolationType="linear" />
+          <KeyFrameDouble frame="60" value="163" interpolationType="linear" />
+          <KeyFrameDouble frame="67" value="224" interpolationType="linear" />
+        </KeyedProperty>
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="0" value="0" interpolationType="linear" />
+          <KeyFrameDouble frame="5" value="1" interpolationType="linear" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:20">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="0" value="1" interpolationType="hold" />
+          <KeyFrameDouble frame="1" value="0" interpolationType="hold" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:21">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="0" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="1" value="1" interpolationType="hold" />
+          <KeyFrameDouble frame="2" value="0" interpolationType="hold" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:22">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="0" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="2" value="1" interpolationType="hold" />
+          <KeyFrameDouble frame="3" value="0" interpolationType="hold" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:23">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="0" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="3" value="1" interpolationType="hold" />
+          <KeyFrameDouble frame="5" value="0" interpolationType="hold" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:24">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="0" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="5" value="1" interpolationType="hold" />
+          <KeyFrameDouble frame="7" value="0" interpolationType="hold" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:25">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="0" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="7" value="1" interpolationType="hold" />
+          <KeyFrameDouble frame="9" value="0" interpolationType="hold" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:26">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="0" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="9" value="1" interpolationType="hold" />
+          <KeyFrameDouble frame="12" value="0" interpolationType="hold" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:27">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="0" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="12" value="1" interpolationType="hold" />
+          <KeyFrameDouble frame="17" value="0" interpolationType="hold" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:28">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="0" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="17" value="1" interpolationType="hold" />
+          <KeyFrameDouble frame="29" value="0" interpolationType="hold" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:29">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="0" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="29" value="1" interpolationType="hold" />
+          <KeyFrameDouble frame="36" value="0" interpolationType="hold" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:30">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="0" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="36" value="1" interpolationType="hold" />
+          <KeyFrameDouble frame="43" value="0" interpolationType="hold" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:31">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="0" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="43" value="1" interpolationType="hold" />
+          <KeyFrameDouble frame="50" value="0" interpolationType="hold" />
+        </KeyedProperty>
+      </KeyedObject>
+      <KeyedObject objectId="0:32">
+        <KeyedProperty property="opacity">
+          <KeyFrameDouble frame="0" value="0" interpolationType="hold" />
+          <KeyFrameDouble frame="50" value="1" interpolationType="hold" />
+        </KeyedProperty>
+      </KeyedObject>
+    </LinearAnimation>
+    <StateMachine name="Reward" id="0:7">
+      <StateMachineLayer name="King">
+        <AnyState x="200" y="-120" />
+        <ExitState x="400" y="-120" />
+        <EntryState>
+          <StateTransition stateToId="0:8" />
+        </EntryState>
+        <AnimationState x="200" animationId="0:6" id="0:8" />
+      </StateMachineLayer>
+    </StateMachine>
+  </Artboard>
+  <ImageAsset file="king-00.webp" name="king-00" id="0:100" width="352" height="352" />
+  <ImageAsset file="king-01.webp" name="king-01" id="0:101" width="352" height="352" />
+  <ImageAsset file="king-02.webp" name="king-02" id="0:102" width="352" height="352" />
+  <ImageAsset file="king-03.webp" name="king-03" id="0:103" width="352" height="352" />
+  <ImageAsset file="king-04.webp" name="king-04" id="0:104" width="352" height="352" />
+  <ImageAsset file="king-05.webp" name="king-05" id="0:105" width="352" height="352" />
+  <ImageAsset file="king-06.webp" name="king-06" id="0:106" width="352" height="352" />
+  <ImageAsset file="king-07.webp" name="king-07" id="0:107" width="352" height="352" />
+  <ImageAsset file="king-08.webp" name="king-08" id="0:108" width="352" height="352" />
+  <ImageAsset file="king-09.webp" name="king-09" id="0:109" width="352" height="352" />
+  <ImageAsset file="king-10.webp" name="king-10" id="0:110" width="352" height="352" />
+  <ImageAsset file="king-11.webp" name="king-11" id="0:111" width="352" height="352" />
+  <ImageAsset file="king-12.webp" name="king-12" id="0:112" width="352" height="352" />
+</Rive>

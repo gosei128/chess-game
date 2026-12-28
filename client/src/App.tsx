@@ -13,6 +13,7 @@ import { HomeHub } from './components/hub/HomeHub';
 import { type Section } from './components/hud/TopNavBar';
 import { SidebarNav } from './components/hud/SidebarNav';
 import { Dialog } from './components/hud/NavOverlays';
+import { ArcadeCursorOverlay } from './components/hud/ArcadeCursorOverlay';
 import { loadPreferences, savePreferences } from './lib/preferences';
 import { applyXpReward, loadArcadeProfile, saveArcadeProfile } from './lib/arcadeState';
 import { recordServerBotMatch, syncServerAccount } from './lib/accountClient';
@@ -104,6 +105,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.reducedFx = String(preferences.reducedFx);
+    document.documentElement.dataset.cursor = preferences.cursorStyle ?? 'arcade-glove';
     savePreferences(preferences);
   }, [preferences]);
   useEffect(() => saveArcadeProfile(profile), [profile]);
@@ -279,6 +281,10 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion={preferences.reducedFx ? 'always' : 'user'}>
+      <ArcadeCursorOverlay
+        style={preferences.cursorStyle ?? 'arcade-glove'}
+        reducedFx={preferences.reducedFx}
+      />
       <div className="duel app-shell" data-sidebar={sidebarCollapsed ? 'rail' : 'full'}>
         <SidebarNav
           {...common}

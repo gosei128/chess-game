@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff099"/>
+      <stop offset="50%" stop-color="#ffc93c"/>
+      <stop offset="100%" stop-color="#d98212"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#58b8ff"/>
+      <stop offset="100%" stop-color="#1e62d0"/>
+    </linearGradient>
+  </defs>
+  <!-- Clenched Royal Gauntlet Fist (hotspot 16 16) -->
+  <path d="M8.5 12.2 C6.2 12.2 5.2 14.5 6.2 16.8 L8.2 21.6 C9.4 24.8 12.4 27.6 16.6 27.6 C21.5 27.6 25.2 24.4 25.6 19.6 L26.0 13.4 C26.1 11.2 23.9 10.2 22.3 11.2 C21.9 9.2 19.5 8.8 18.0 10.0 C17.4 8.2 14.8 8.2 13.8 9.8 C12.4 8.8 9.8 9.5 9.6 11.8 Z"
+        fill="url(#gold)" stroke="#090f24" stroke-width="2.1" stroke-linejoin="round"/>
+  <path d="M10.4 13.5 C12.4 14.2 14.0 16.0 13.5 18.2 M14.2 11.2 L14.4 15.8 M18.1 10.8 L18.1 15.8 M22.0 11.8 L21.7 16.0"
+        fill="none" stroke="#090f24" stroke-width="1.6" stroke-linecap="round"/>
+  <rect x="10.4" y="21.4" width="12.6" height="5.4" rx="2.4" fill="url(#blue)" stroke="#090f24" stroke-width="1.9"/>
+</svg>

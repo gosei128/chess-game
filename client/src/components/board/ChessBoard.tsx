@@ -19,6 +19,8 @@ import type { BoardPieceCell, LastMoveInfo, LegalTargetInfo } from '../../hooks/
 import { PromotionPicker } from './PromotionPicker';
 import { annotations, type MoveQuality } from '../../lib/moveQuality';
 import { VoltBurst } from './VoltBurst';
+import { CheckmateFinisher } from './CheckmateFinisher';
+import { RoyalRibbon, type RibbonHandle } from './RoyalRibbon';
 import { MoveDashFx, getAnimatedDestSquares, type MoveAnimMode } from './MoveDashFx';
 
 export interface BoardPopupFx {
@@ -32,6 +34,9 @@ export interface BoardPopupFx {
 export interface CheckmateFxState {
   loserKingSquare: Square;
   winner: PieceColor;
+  attackerSquare: Square;
+  attackerPiece: PieceType;
+  finisherActive?: boolean;
 }
 
 interface ChessBoardProps {
@@ -48,6 +53,9 @@ interface ChessBoardProps {
   onFinishVolt?: () => void;
   checkedKingSquare: Square | null;
   checkmateFx?: CheckmateFxState | null;
+  soundEnabled?: boolean;
+  onCheckmateImpact?: () => void;
+  onFinishCheckmate?: (skipped?: boolean) => void;
   pendingPromotion: PendingPromotion | null;
   activePopup: BoardPopupFx | null;
   shakeKey: number;
@@ -107,6 +115,9 @@ export function ChessBoard({
   onFinishVolt,
   checkedKingSquare,
   checkmateFx = null,
+  soundEnabled = true,
+  onCheckmateImpact,
+  onFinishCheckmate,
   pendingPromotion,
   activePopup,
   shakeKey,
@@ -120,7 +131,9 @@ export function ChessBoard({
   onCancelPromotion,
   onClearSelection,
 }: ChessBoardProps) {
+  const stageRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
+  const ribbonRef = useRef<RibbonHandle>(null);
   const [drag, setDrag] = useState<ActiveDrag | null>(null);
   const [hoverSquare, setHoverSquare] = useState<Square | null>(null);
   const dragRef = useRef<ActiveDrag | null>(null);
@@ -175,10 +188,16 @@ export function ChessBoard({
     return squareToGridCoords(activePopup.square, orientation);
   }, [activePopup, orientation]);
 
-  const checkmateKingCoords = useMemo(() => {
-    if (!checkmateFx) return null;
-    return squareToGridCoords(checkmateFx.loserKingSquare, orientation);
-  }, [checkmateFx, orientation]);
+  // Warm up the local Rive assets during play, off the initial page load.
+  const gameStarted = Boolean(lastMove);
+  useEffect(() => {
+    if (!gameStarted || reducedFx || prefersReducedMotion()) return;
+    void import('./royalRibbonRuntime')
+      .then(({ loadRoyalRibbon }) => loadRoyalRibbon())
+      .catch(() => {
+        // The ribbon retries at checkmate and can still show the result without WASM.
+      });
+  }, [gameStarted, reducedFx]);
 
   const pointToSquare = useCallback(
     (clientX: number, clientY: number): Square | null => {
@@ -352,11 +371,30 @@ export function ChessBoard({
     onClearSelection();
   };
 
+  useEffect(() => {
+    const active = Boolean(drag?.isDragging);
+    document.body.classList.toggle('dragging-piece', active);
+    return () => {
+      document.body.classList.remove('dragging-piece');
+    };
+  }, [drag?.isDragging]);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || shakeKey <= 0 || reducedFx) return;
+    el.classList.remove('board-impact-shake');
+    void el.offsetWidth;
+    el.classList.add('board-impact-shake');
+    const clear = () => el.classList.remove('board-impact-shake');
+    el.addEventListener('animationend', clear, { once: true });
+    return () => el.removeEventListener('animationend', clear);
+  }, [shakeKey, reducedFx]);
+
   return (
     <div
-      key={shakeKey > 0 && !reducedFx ? `shake-${shakeKey}` : 'board-steady'}
+      ref={stageRef}
       data-pov={pov3d ? '3d' : '2d'}
-      className={`board-pov-stage relative select-none ${shakeKey > 0 && !reducedFx ? 'board-impact-shake' : ''}`}
+      className="board-pov-stage relative select-none"
     >
       <div className="duel-board relative" data-pieces={pieceSet} data-board-theme={boardTheme}>
         <div
@@ -380,7 +418,10 @@ export function ChessBoard({
             const isLastTo = lastMove?.to === square;
             const isCheckedKing = checkedKingSquare === square;
             const isDefeatedKing = Boolean(
-              checkmateFx && !reducedFx && checkmateFx.loserKingSquare === square,
+              checkmateFx &&
+                !reducedFx &&
+                !checkmateFx.finisherActive &&
+                checkmateFx.loserKingSquare === square,
             );
             const isDragOrigin = Boolean(drag?.isDragging && drag.from === square);
             const isDragHover = Boolean(drag?.isDragging && hoverSquare === square);
@@ -399,6 +440,7 @@ export function ChessBoard({
                 key={square}
                 data-square={square}
                 data-interactive={isInteractivePiece ? 'true' : undefined}
+                data-target={targetInfo ? 'true' : undefined}
                 style={pov3d ? { zIndex: 10 + row } : undefined}
                 role="button"
                 tabIndex={isInteractivePiece || targetInfo ? 0 : -1}
@@ -555,61 +597,6 @@ export function ChessBoard({
             )}
           </AnimatePresence>
 
-          {/* Checkmate Cinematic: Defeated King Shatter + CHECKMATE! Slam Banner */}
-          <AnimatePresence>
-            {checkmateFx && checkmateKingCoords && !reducedFx && (
-              <>
-                <div
-                  key="cm-burst"
-                  className="board-popup-upright pointer-events-none absolute z-30"
-                  style={{
-                    left: `${(checkmateKingCoords.col + 0.5) * 12.5}%`,
-                    top: `${(checkmateKingCoords.row + 0.5) * 12.5}%`,
-                  }}
-                >
-                  <motion.div
-                    initial={{ scale: 0.25, opacity: 1 }}
-                    animate={{ scale: 2.4, opacity: 0 }}
-                    transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 h-24 w-24 rounded-full"
-                    style={{
-                      background:
-                        'radial-gradient(circle, rgba(255,245,180,0.98) 0%, rgba(255,184,48,0.75) 45%, rgba(221,53,93,0) 75%)',
-                    }}
-                  />
-                  {SHARD_VECTORS.map((s, i) => (
-                    <motion.span
-                      key={i}
-                      initial={{ x: 0, y: 0, scale: 1.2, opacity: 1, rotate: 0 }}
-                      animate={{
-                        x: s.dx * 1.55,
-                        y: s.dy * 1.55,
-                        scale: 0.3,
-                        opacity: 0,
-                        rotate: s.rot * 2,
-                      }}
-                      transition={{ duration: 0.78, ease: [0.16, 1, 0.3, 1] }}
-                      className="absolute -translate-x-1/2 -translate-y-1/2 block h-3 w-3.5 rounded-[3px] bg-[#FFD565] border-2 border-[#090F24]"
-                    />
-                  ))}
-                </div>
-                <motion.div
-                  key="cm-banner"
-                  initial={{ scale: 0.45, opacity: 0, rotate: -6 }}
-                  animate={{ scale: 1, opacity: 1, rotate: -2 }}
-                  exit={{ scale: 1.12, opacity: 0 }}
-                  transition={{ type: 'spring', stiffness: 420, damping: 22 }}
-                  className="checkmate-banner pointer-events-none absolute inset-0 z-40 flex items-center justify-center"
-                >
-                  <div className="checkmate-slam">
-                    <span>CHECKMATE!</span>
-                    <small>{checkmateFx.winner === 'w' ? 'White wins' : 'Black wins'}</small>
-                  </div>
-                </motion.div>
-              </>
-            )}
-          </AnimatePresence>
-
           {pendingPromotion && (
             <PromotionPicker
               pending={pendingPromotion}
@@ -622,10 +609,48 @@ export function ChessBoard({
         </div>
       </div>
 
-      {grade === 'brilliant' && onFinishVolt && lastMove && !activeMoveAnim && (
-        <VoltBurst key={lastMove.ply} square={lastMove.to}
-          piece={lastMove.promotion ?? lastMove.piece} pieceSet={pieceSet} onFinish={onFinishVolt} />
+      {checkmateFx && !reducedFx && (
+        <RoyalRibbon
+          key={`${checkmateFx.winner}-${checkmateFx.attackerPiece}-${checkmateFx.loserKingSquare}`}
+          ref={ribbonRef}
+          winner={checkmateFx.winner}
+          piece={checkmateFx.attackerPiece}
+          settled={!checkmateFx.finisherActive}
+        />
       )}
+
+      {checkmateFx &&
+        checkmateFx.finisherActive &&
+        !reducedFx &&
+        !activeMoveAnim &&
+        onFinishCheckmate && (
+          <CheckmateFinisher
+            key={`${checkmateFx.attackerSquare}-${checkmateFx.loserKingSquare}-${checkmateFx.attackerPiece}`}
+            attackerSquare={checkmateFx.attackerSquare}
+            attackerPiece={checkmateFx.attackerPiece}
+            loserKingSquare={checkmateFx.loserKingSquare}
+            winner={checkmateFx.winner}
+            pov3d={pov3d}
+            soundEnabled={soundEnabled}
+            onImpact={onCheckmateImpact}
+            ribbonRef={ribbonRef}
+            onFinish={onFinishCheckmate}
+          />
+        )}
+
+      {grade === 'brilliant' &&
+        onFinishVolt &&
+        lastMove &&
+        !activeMoveAnim &&
+        !checkmateFx?.finisherActive && (
+          <VoltBurst
+            key={lastMove.ply}
+            square={lastMove.to}
+            piece={lastMove.promotion ?? lastMove.piece}
+            pieceSet={pieceSet}
+            onFinish={onFinishVolt}
+          />
+        )}
 
       {/* Floating Drag Ghost portaled to body so .board-pov-stage's CSS perspective never offsets position:fixed */}
       {drag?.isDragging &&

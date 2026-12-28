@@ -1,5 +1,6 @@
 import type {
   BoardThemeId,
+  CursorStyleId,
   PennantFrameId,
   TrailFxId,
   UserPreferences,
@@ -9,6 +10,68 @@ const STORAGE_KEY = 'arcade-chess:preferences:v3';
 const VALID_THEMES: readonly BoardThemeId[] = ['emerald', 'midnight', 'sandstone', 'obsidian'];
 const VALID_TRAILS: readonly TrailFxId[] = ['cloud', 'gold', 'frost'];
 const VALID_FRAMES: readonly PennantFrameId[] = ['classic', 'champion'];
+const VALID_CURSORS: readonly CursorStyleId[] = [
+  'arcade-glove',
+  'royal-gauntlet',
+  'ink-quill',
+  'star-wand',
+  'system',
+];
+
+export interface CursorStyleMeta {
+  id: CursorStyleId;
+  label: string;
+  desc: string;
+  previews?: readonly [string, string, string];
+}
+
+export const CURSOR_STYLES: readonly CursorStyleMeta[] = [
+  {
+    id: 'arcade-glove',
+    label: 'Cartoon Glove',
+    desc: 'Classic retro rubber-hose white arcade glove with 4-way grab palm.',
+    previews: [
+      '/cursors/arcade-glove/default.svg',
+      '/cursors/arcade-glove/pointer.svg',
+      '/cursors/arcade-glove/grab.svg',
+    ],
+  },
+  {
+    id: 'royal-gauntlet',
+    label: 'Crown Gauntlet',
+    desc: 'Gilded royal knight armor glove with sapphire crest trim.',
+    previews: [
+      '/cursors/royal-gauntlet/default.svg',
+      '/cursors/royal-gauntlet/pointer.svg',
+      '/cursors/royal-gauntlet/grab.svg',
+    ],
+  },
+  {
+    id: 'ink-quill',
+    label: 'Classic Ink',
+    desc: 'Vintage fountain nib pointer with spinning black-ink crosshair & ink bursts.',
+    previews: [
+      '/cursors/ink-quill/default.svg',
+      '/cursors/ink-quill/pointer.svg',
+      '/cursors/ink-quill/grab.svg',
+    ],
+  },
+  {
+    id: 'star-wand',
+    label: 'Crown Wand',
+    desc: 'Animated golden arcade star wand leaving twinkling stardust trails.',
+    previews: [
+      '/cursors/star-wand/default.svg',
+      '/cursors/star-wand/pointer.svg',
+      '/cursors/star-wand/grab.svg',
+    ],
+  },
+  {
+    id: 'system',
+    label: 'System Default',
+    desc: 'Use your operating system’s standard mouse cursor.',
+  },
+];
 
 export const PIECE_SETS = [
   { id: 'porcelain', label: 'Porcelain' },
@@ -23,6 +86,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   boardTheme: 'emerald',
   trailFx: 'cloud',
   pennantFrame: 'classic',
+  cursorStyle: 'arcade-glove',
   soundEnabled: true,
   reducedFx: false,
   autoFlipSolo: false,
@@ -56,6 +120,9 @@ export function loadPreferences(): UserPreferences {
       pennantFrame: VALID_FRAMES.includes(parsed.pennantFrame as PennantFrameId)
         ? (parsed.pennantFrame as PennantFrameId)
         : 'classic',
+      cursorStyle: VALID_CURSORS.includes(parsed.cursorStyle as CursorStyleId)
+        ? (parsed.cursorStyle as CursorStyleId)
+        : 'arcade-glove',
       soundEnabled:
         typeof parsed.soundEnabled === 'boolean'
           ? parsed.soundEnabled

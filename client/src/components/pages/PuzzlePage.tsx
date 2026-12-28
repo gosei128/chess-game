@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
+  findCheckmateAttacker,
   findKingSquare,
   type PieceColor,
   type PieceType,
@@ -145,13 +146,38 @@ export function PuzzlePage({ preferences, progression, onPuzzleSolved }: PuzzleP
       if (nextStep >= puzzle.line.length) {
         setStatus('solved');
         if (chessRef.current.isCheckmate()) {
-          soundEngine.playCheckmate(preferences.soundEnabled);
           const loserKing = findKingSquare(
             chessRef.current,
             chessRef.current.turn() as PieceColor,
           );
           if (loserKing) {
-            setCheckmateFx({ loserKingSquare: loserKing, winner: applied.color as PieceColor });
+            const attacker = findCheckmateAttacker(
+              chessRef.current,
+              applied.color as PieceColor,
+              loserKing,
+              {
+                to: applied.to as Square,
+                piece: applied.piece as PieceType,
+                promotion: applied.promotion as 'q' | 'r' | 'b' | 'n' | undefined,
+                isCastle: applied.flags.includes('k')
+                  ? 'kingside'
+                  : applied.flags.includes('q')
+                    ? 'queenside'
+                    : null,
+              },
+            );
+            if (preferences.reducedFx) {
+              soundEngine.playCheckmate(preferences.soundEnabled);
+            }
+            setCheckmateFx({
+              loserKingSquare: loserKing,
+              winner: applied.color as PieceColor,
+              attackerSquare: attacker.square,
+              attackerPiece: attacker.piece,
+              finisherActive: !preferences.reducedFx,
+            });
+          } else {
+            soundEngine.playCheckmate(preferences.soundEnabled);
           }
         } else {
           soundEngine.playVictory(preferences.soundEnabled);
@@ -189,7 +215,7 @@ export function PuzzlePage({ preferences, progression, onPuzzleSolved }: PuzzleP
 
       return true;
     },
-    [onPuzzleSolved, preferences.soundEnabled, puzzle, status, stepIdx],
+    [onPuzzleSolved, preferences.reducedFx, preferences.soundEnabled, puzzle, status, stepIdx],
   );
 
   const selectSquare = useCallback(
@@ -249,6 +275,11 @@ export function PuzzlePage({ preferences, progression, onPuzzleSolved }: PuzzleP
               lastMove={lastMove}
               checkedKingSquare={checkedKingSquare}
               checkmateFx={checkmateFx}
+              soundEnabled={preferences.soundEnabled}
+              onCheckmateImpact={() => setShakeKey((k) => k + 1)}
+              onFinishCheckmate={() =>
+                setCheckmateFx((prev) => (prev ? { ...prev, finisherActive: false } : null))
+              }
               pendingPromotion={null}
               activePopup={null}
               shakeKey={shakeKey}

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <!-- Classic Vintage Ink Fountain Pen (inspired by middle-left of user reference, hotspot 4 3) -->
+  <path d="M4.2 3.8 L15.0 9.0 L15.6 14.6 L10.0 14.0 Z"
+        fill="#fff8ea" stroke="#090f24" stroke-width="2.0" stroke-linejoin="round"/>
+  <line x1="4.6" y1="4.2" x2="10.8" y2="10.4" stroke="#090f24" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="11.6" cy="11.2" r="1.5" fill="#090f24"/>
+  <!-- Pen collar + cartoon barrel -->
+  <path d="M12.6 15.4 L16.2 11.8 L27.0 21.8 C28.8 23.5 28.4 26.2 26.6 27.6 C24.8 29.0 22.3 28.6 20.6 26.8 Z"
+        fill="#4f5f87" stroke="#090f24" stroke-width="2.1" stroke-linejoin="round"/>
+  <path d="M12.6 15.4 L16.2 11.8 L18.4 13.8 L14.8 17.4 Z"
+        fill="#ffd565" stroke="#090f24" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Clip highlight -->
+  <path d="M21.0 15.8 L26.0 20.4" stroke="#e8effc" stroke-width="1.7" stroke-linecap="round"/>
+</svg>
