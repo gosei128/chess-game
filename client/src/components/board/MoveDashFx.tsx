@@ -92,34 +92,71 @@ const TIMING_DROP = {
   total: 320,
 };
 
+// 80-unit bleed around the 800x800 board space so edge puffs never clip.
+const BOARD_UNITS = 800;
+const CANVAS_PAD = 80;
+const CANVAS_SIZE = BOARD_UNITS + CANVAS_PAD * 2;
+const TWO_PI = Math.PI * 2;
+
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeOutQuart = (t: number) => 1 - Math.pow(1 - t, 4);
 
-function svgEl(tag: string, attrs: Record<string, string | number>): SVGElement {
-  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    el.setAttribute(k, String(v));
+function drawPuff(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  fill: string,
+  stroke: string,
+  strokeWidth: number,
+  fillAlpha: number,
+  strokeAlpha: number,
+) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TWO_PI);
+  if (fillAlpha > 0.01) {
+    ctx.globalAlpha = fillAlpha;
+    ctx.fillStyle = fill;
+    ctx.fill();
   }
-  return el;
+  if (strokeAlpha > 0.01) {
+    ctx.globalAlpha = strokeAlpha;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = strokeWidth;
+    ctx.stroke();
+  }
 }
 
-function makeStarburstPath(
+function drawStarburst(
+  ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   spikes: number,
   outerR: number,
   innerR: number,
-): string {
-  let d = '';
+  fill: string,
+  stroke: string,
+  fillAlpha: number,
+  strokeAlpha: number,
+) {
+  ctx.beginPath();
   for (let i = 0; i < spikes * 2; i++) {
     const r = i % 2 === 0 ? outerR : innerR;
     const a = (i * Math.PI) / spikes - Math.PI / 2;
     const x = cx + Math.cos(a) * r;
     const y = cy + Math.sin(a) * r;
-    d += (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
   }
-  return d + 'Z';
+  ctx.closePath();
+  ctx.globalAlpha = fillAlpha;
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.globalAlpha = strokeAlpha;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 3;
+  ctx.stroke();
 }
 
 export function getAnimatedDestSquares(move: LastMoveInfo): Square[] {
@@ -161,12 +198,10 @@ function buildActors(move: LastMoveInfo): ActorSpec[] {
 }
 
 function getPieceFilterClass(color: PieceColor, pieceSet: string): string {
-  if (color === 'w') {
-    return pieceSet !== 'cburnett'
-      ? 'drop-shadow-[0_2px_2px_rgba(20,30,44,0.34)]'
-      : 'sepia-[0.16] brightness-[0.98] drop-shadow-[0_2px_2px_rgba(20,30,44,0.38)]';
+  if (color === 'w' && pieceSet === 'cburnett') {
+    return 'sepia-[0.16] brightness-[0.98]';
   }
-  return 'drop-shadow-[0_2px_3px_rgba(10,16,26,0.44)]';
+  return '';
 }
 
 export function MoveDashFx({
@@ -179,7 +214,7 @@ export function MoveDashFx({
   onComplete,
 }: MoveDashFxProps) {
   const palette = TRAIL_PALETTES[trailFx] ?? TRAIL_PALETTES.cloud;
-  const svgRef = useRef<SVGSVGElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const actorWrapRefs = useRef<Array<HTMLDivElement | null>>([]);
   const actorInnerRefs = useRef<Array<HTMLDivElement | null>>([]);
   const victimRef = useRef<HTMLDivElement>(null);
@@ -195,8 +230,9 @@ export function MoveDashFx({
     : null;
 
   useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
 
     const coords = actors.map((a) => {
       const f = squareToGridCoords(a.from, orientation);
@@ -229,7 +265,9 @@ export function MoveDashFx({
 
     const renderFrame = (now: number) => {
       const elapsed = now - start;
-      svg.innerHTML = '';
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+      ctx.translate(CANVAS_PAD, CANVAS_PAD);
 
       for (let i = 0; i < coords.length; i++) {
         const a = coords[i];
@@ -238,7 +276,6 @@ export function MoveDashFx({
         const dirSign = a.dx >= 0 ? 1 : -1;
 
         if (isDropOnly) {
-          // Drop-only: snappy landing squash-bounce + skid puffs + shock ring
           const pSettle = clamp01(elapsed / TIMING_DROP.settle);
           const decay = Math.exp(-4.8 * pSettle);
           const osc = Math.sin(pSettle * Math.PI * 2.1);
@@ -247,62 +284,44 @@ export function MoveDashFx({
           const rotDeg = dirSign * 4 * decay * Math.cos(pSettle * Math.PI * 2);
 
           if (wrapEl) {
-            wrapEl.style.left = `${(a.tx / 800) * 100 - 6.25}%`;
-            wrapEl.style.top = `${(a.ty / 800) * 100 - 6.25}%`;
+            wrapEl.style.transform = `translate3d(${(a.tx - 50).toFixed(2)}%, ${(a.ty - 50).toFixed(2)}%, 0)`;
           }
           if (innerEl) {
             innerEl.style.transform = `${uprightPrefix}rotate(${rotDeg.toFixed(1)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
           }
 
-          // Landing skid puffs & shock ring
           const lp = clamp01(elapsed / 250);
           if (lp < 1) {
             const grow = easeOutCubic(lp);
             const op = 1 - lp;
 
-            [-1, 1].forEach((side) => {
+            for (const side of [-1, 1]) {
               const lx = a.tx + side * (16 + 24 * grow);
               const ly = a.ty + 26 - 10 * grow;
               const lr = 14 * (0.6 + 0.62 * grow);
-              svg.appendChild(
-                svgEl('circle', {
-                  cx: lx.toFixed(1),
-                  cy: ly.toFixed(1),
-                  r: lr.toFixed(1),
-                  fill: palette.fill,
-                  stroke: palette.stroke,
-                  'stroke-width': 2.5,
-                  'fill-opacity': (op * 0.88).toFixed(2),
-                  'stroke-opacity': (op * 0.62).toFixed(2),
-                }),
-              );
-            });
+              drawPuff(ctx, lx, ly, lr, palette.fill, palette.stroke, 2.5, op * 0.88, op * 0.62);
+            }
 
-            svg.appendChild(
-              svgEl('ellipse', {
-                cx: a.tx.toFixed(1),
-                cy: (a.ty + 28).toFixed(1),
-                rx: (18 + 34 * grow).toFixed(1),
-                ry: (6 + 11 * grow).toFixed(1),
-                fill: 'none',
-                stroke: move.captured ? palette.captureRing : palette.ring,
-                'stroke-width': (4 * op).toFixed(1),
-                'stroke-opacity': (op * 0.78).toFixed(2),
-              }),
-            );
+            ctx.beginPath();
+            ctx.ellipse(a.tx, a.ty + 28, 18 + 34 * grow, 6 + 11 * grow, 0, 0, TWO_PI);
+            ctx.globalAlpha = op * 0.78;
+            ctx.strokeStyle = move.captured ? palette.captureRing : palette.ring;
+            ctx.lineWidth = Math.max(0.5, 4 * op);
+            ctx.stroke();
 
             if (move.captured && i === 0) {
               const outerR = 54 * (0.45 + 0.75 * grow);
-              const innerR = outerR * 0.48;
-              svg.appendChild(
-                svgEl('path', {
-                  d: makeStarburstPath(vx0, vy0, 9, outerR, innerR),
-                  fill: palette.starFill,
-                  stroke: palette.starStroke,
-                  'stroke-width': 3,
-                  'fill-opacity': (op * 0.84).toFixed(2),
-                  'stroke-opacity': (op * 0.88).toFixed(2),
-                }),
+              drawStarburst(
+                ctx,
+                vx0,
+                vy0,
+                9,
+                outerR,
+                outerR * 0.48,
+                palette.starFill,
+                palette.starStroke,
+                op * 0.84,
+                op * 0.88,
               );
             }
           }
@@ -310,7 +329,7 @@ export function MoveDashFx({
           if (victimRef.current && move.captured && i === 0) {
             const vp = clamp01(elapsed / 155);
             victimRef.current.style.opacity = String((1 - vp).toFixed(2));
-            victimRef.current.style.transform = `translate(${(a.ux * 34 * vp).toFixed(1)}px, ${(-28 * vp).toFixed(1)}px) rotate(${(dirSign * 42 * vp).toFixed(1)}deg) scale(${(1 - 0.45 * vp).toFixed(2)})`;
+            victimRef.current.style.transform = `translate3d(${(a.ux * 34 * vp).toFixed(1)}px, ${(-28 * vp).toFixed(1)}px, 0) rotate(${(dirSign * 42 * vp).toFixed(1)}deg) scale(${(1 - 0.45 * vp).toFixed(2)})`;
           }
 
           continue;
@@ -327,12 +346,9 @@ export function MoveDashFx({
         const curX = a.fx + a.dx * easedDash;
         const curY = a.fy + a.dy * easedDash;
 
-        // Expressive cartoon hop arc scaled cleanly to board size
         let arcLiftPct = 0;
         if (pDash > 0 && pDash < 1) {
-          const hopPeak = a.isKnight
-            ? 42
-            : Math.min(28, 14 + a.squaresMoved * 3.5);
+          const hopPeak = a.isKnight ? 42 : Math.min(28, 14 + a.squaresMoved * 3.5);
           arcLiftPct = Math.sin(pDash * Math.PI) * hopPeak;
         }
 
@@ -359,8 +375,7 @@ export function MoveDashFx({
         }
 
         if (wrapEl) {
-          wrapEl.style.left = `${(curX / 800) * 100 - 6.25}%`;
-          wrapEl.style.top = `${(curY / 800) * 100 - 6.25}%`;
+          wrapEl.style.transform = `translate3d(${(curX - 50).toFixed(2)}%, ${(curY - 50).toFixed(2)}%, 0)`;
         }
         if (innerEl) {
           innerEl.style.transform = `${uprightPrefix}translateY(${(-arcLiftPct).toFixed(1)}%) rotate(${rotDeg.toFixed(1)}deg) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
@@ -374,11 +389,7 @@ export function MoveDashFx({
             const lp = clamp01((pSmoke - pf.delay) / (1 - pf.delay));
             if (lp <= 0 || lp >= 1) continue;
             const grow = easeOutCubic(lp);
-            const cx =
-              a.fx -
-              a.ux * pf.offBack +
-              a.px * pf.offSide -
-              a.ux * pf.driftBack * grow;
+            const cx = a.fx - a.ux * pf.offBack + a.px * pf.offSide - a.ux * pf.driftBack * grow;
             const cy =
               a.fy +
               22 -
@@ -387,45 +398,33 @@ export function MoveDashFx({
               (pf.driftY - a.uy * pf.driftBack * 0.4) * grow;
             const r = pf.r * puffScale * (0.45 + 0.78 * grow);
             const op = (1 - Math.pow(lp, 1.5)) * 0.95;
-
-            svg.appendChild(
-              svgEl('circle', {
-                cx: cx.toFixed(1),
-                cy: cy.toFixed(1),
-                r: r.toFixed(1),
-                fill: palette.fill,
-                stroke: palette.stroke,
-                'stroke-width': 3,
-                'fill-opacity': op.toFixed(2),
-                'stroke-opacity': (op * 0.7).toFixed(2),
-              }),
-            );
+            drawPuff(ctx, cx, cy, r, palette.fill, palette.stroke, 3, op, op * 0.7);
           }
         }
 
-        // 2) Trailing cartoon micro-puffs along the dash path (replaces old golden arrow)
+        // 2) Trailing cartoon micro-puffs along the dash path
         if (elapsed > TIMING_FULL.windup && a.squaresMoved >= 1.2) {
-          TRAIL_FRACS.forEach((frac, idx) => {
-            if (pDash <= frac) return;
+          for (let idx = 0; idx < TRAIL_FRACS.length; idx++) {
+            const frac = TRAIL_FRACS[idx];
+            if (pDash <= frac) continue;
             const local = clamp01((elapsed - TIMING_FULL.windup - TIMING_FULL.dash * frac) / 225);
-            if (local >= 1) return;
+            if (local >= 1) continue;
             const sideShift = idx % 2 === 0 ? -12 : 12;
             const bx = a.fx + a.dx * frac + a.px * sideShift;
             const by = a.fy + a.dy * frac + a.py * sideShift - local * 18;
             const r = (9.5 + idx * 1.8) * (0.65 + 0.65 * easeOutCubic(local));
-            svg.appendChild(
-              svgEl('circle', {
-                cx: bx.toFixed(1),
-                cy: by.toFixed(1),
-                r: r.toFixed(1),
-                fill: palette.fill,
-                stroke: palette.stroke,
-                'stroke-width': 2.2,
-                'fill-opacity': (0.9 * (1 - local)).toFixed(2),
-                'stroke-opacity': (0.58 * (1 - local)).toFixed(2),
-              }),
+            drawPuff(
+              ctx,
+              bx,
+              by,
+              r,
+              palette.fill,
+              palette.stroke,
+              2.2,
+              0.9 * (1 - local),
+              0.58 * (1 - local),
             );
-          });
+          }
         }
 
         // 3) Landing skid puffs + ground shock ellipse + capture starburst
@@ -436,49 +435,33 @@ export function MoveDashFx({
             const grow = easeOutCubic(lp);
             const op = 1 - lp;
 
-            [-1, 1].forEach((side) => {
+            for (const side of [-1, 1]) {
               const lx = a.tx + side * (16 + 24 * grow);
               const ly = a.ty + 26 - 10 * grow;
               const lr = 14.5 * (0.6 + 0.65 * grow);
-              svg.appendChild(
-                svgEl('circle', {
-                  cx: lx.toFixed(1),
-                  cy: ly.toFixed(1),
-                  r: lr.toFixed(1),
-                  fill: palette.fill,
-                  stroke: palette.stroke,
-                  'stroke-width': 2.5,
-                  'fill-opacity': (op * 0.88).toFixed(2),
-                  'stroke-opacity': (op * 0.62).toFixed(2),
-                }),
-              );
-            });
+              drawPuff(ctx, lx, ly, lr, palette.fill, palette.stroke, 2.5, op * 0.88, op * 0.62);
+            }
 
-            svg.appendChild(
-              svgEl('ellipse', {
-                cx: a.tx.toFixed(1),
-                cy: (a.ty + 28).toFixed(1),
-                rx: (18 + 34 * grow).toFixed(1),
-                ry: (6 + 11 * grow).toFixed(1),
-                fill: 'none',
-                stroke: move.captured && i === 0 ? palette.captureRing : palette.ring,
-                'stroke-width': (4 * op).toFixed(1),
-                'stroke-opacity': (op * 0.78).toFixed(2),
-              }),
-            );
+            ctx.beginPath();
+            ctx.ellipse(a.tx, a.ty + 28, 18 + 34 * grow, 6 + 11 * grow, 0, 0, TWO_PI);
+            ctx.globalAlpha = op * 0.78;
+            ctx.strokeStyle = move.captured && i === 0 ? palette.captureRing : palette.ring;
+            ctx.lineWidth = Math.max(0.5, 4 * op);
+            ctx.stroke();
 
             if (move.captured && i === 0) {
               const outerR = 56 * (0.45 + 0.75 * grow);
-              const innerR = outerR * 0.48;
-              svg.appendChild(
-                svgEl('path', {
-                  d: makeStarburstPath(vx0, vy0, 9, outerR, innerR),
-                  fill: palette.starFill,
-                  stroke: palette.starStroke,
-                  'stroke-width': 3,
-                  'fill-opacity': (op * 0.84).toFixed(2),
-                  'stroke-opacity': (op * 0.88).toFixed(2),
-                }),
+              drawStarburst(
+                ctx,
+                vx0,
+                vy0,
+                9,
+                outerR,
+                outerR * 0.48,
+                palette.starFill,
+                palette.starStroke,
+                op * 0.84,
+                op * 0.88,
               );
             }
           }
@@ -490,15 +473,18 @@ export function MoveDashFx({
           if (elapsed >= hitAt) {
             const vp = clamp01((elapsed - hitAt) / 145);
             victimRef.current.style.opacity = String((1 - vp).toFixed(2));
-            victimRef.current.style.transform = `translate(${(a.ux * 34 * vp).toFixed(1)}px, ${(-28 * vp).toFixed(1)}px) rotate(${(dirSign * 42 * vp).toFixed(1)}deg) scale(${(1 - 0.45 * vp).toFixed(2)})`;
+            victimRef.current.style.transform = `translate3d(${(a.ux * 34 * vp).toFixed(1)}px, ${(-28 * vp).toFixed(1)}px, 0) rotate(${(dirSign * 42 * vp).toFixed(1)}deg) scale(${(1 - 0.45 * vp).toFixed(2)})`;
           }
         }
       }
 
+      ctx.globalAlpha = 1;
+
       if (elapsed < totalMs) {
         rafId = requestAnimationFrame(renderFrame);
       } else {
-        svg.innerHTML = '';
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
         onCompleteRef.current(move.ply);
       }
     };
@@ -517,18 +503,25 @@ export function MoveDashFx({
       data-anim-mode={mode}
       aria-hidden="true"
     >
-      {/* Cartoon smoke puffs, trailing clouds & starburst SVG */}
-      <svg
-        ref={svgRef}
-        viewBox="0 0 800 800"
-        className="move-dash-svg pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+      {/* Zero-DOM-allocation Canvas2D layer for smoke puffs, trailing clouds & starburst */}
+      <canvas
+        ref={canvasRef}
+        width={CANVAS_SIZE}
+        height={CANVAS_SIZE}
+        className="move-dash-svg pointer-events-none absolute"
+        style={{
+          left: '-10%',
+          top: '-10%',
+          width: '120%',
+          height: '120%',
+        }}
       />
 
       {/* Captured victim piece knocked away on impact */}
       {move.captured && victimCoords && (
         <div
           ref={victimRef}
-          className="move-dash-victim pointer-events-none absolute flex items-center justify-center"
+          className="move-dash-victim pointer-events-none absolute flex items-center justify-center will-change-transform"
           style={{
             width: '12.5%',
             height: '12.5%',
@@ -556,7 +549,7 @@ export function MoveDashFx({
         </div>
       )}
 
-      {/* Animated moving piece(s) — main piece + Rook on castling */}
+      {/* Animated moving piece(s) — positioned exclusively via GPU translate3d */}
       {actors.map((actor, idx) => {
         const startCoords = squareToGridCoords(
           mode === 'drop-only' ? actor.to : actor.from,
@@ -568,12 +561,11 @@ export function MoveDashFx({
             ref={(el) => {
               actorWrapRefs.current[idx] = el;
             }}
-            className="move-dash-actor pointer-events-none absolute flex items-center justify-center"
+            className="move-dash-actor pointer-events-none absolute top-0 left-0 flex items-center justify-center will-change-transform"
             style={{
               width: '12.5%',
               height: '12.5%',
-              left: `${startCoords.col * 12.5}%`,
-              top: `${startCoords.row * 12.5}%`,
+              transform: `translate3d(${startCoords.col * 100}%, ${startCoords.row * 100}%, 0)`,
               zIndex: 6,
             }}
           >
@@ -581,7 +573,7 @@ export function MoveDashFx({
               ref={(el) => {
                 actorInnerRefs.current[idx] = el;
               }}
-              className="move-dash-piece-inner flex h-full w-full items-center justify-center"
+              className="move-dash-piece-inner flex h-full w-full items-center justify-center will-change-transform"
               style={{
                 transformOrigin: '50% 87%',
                 transform: pov3d

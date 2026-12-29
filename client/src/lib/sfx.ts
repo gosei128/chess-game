@@ -466,6 +466,98 @@ class SoundEngine {
       osc.stop(t + 0.32);
     });
   }
+
+  playRewardPop(enabled: boolean, kind: 'coins' | 'gems' | 'xp'): void {
+    if (!enabled) return;
+    const bundle = this.getOutput();
+    if (!bundle) return;
+    const { ctx, out } = bundle;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = kind === 'gems' ? 'triangle' : 'sine';
+    const base = kind === 'coins' ? 420 : kind === 'gems' ? 660 : 350;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.45, now + 0.085);
+    gain.gain.setValueAtTime(0.065, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.105);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.115);
+  }
+
+  playRewardTick(
+    enabled: boolean,
+    kind: 'coins' | 'gems' | 'xp',
+    stepIndex: number,
+    totalSteps: number,
+  ): void {
+    if (!enabled) return;
+    const bundle = this.getOutput();
+    if (!bundle) return;
+    const { ctx, out } = bundle;
+    const now = ctx.currentTime;
+    const progress = totalSteps > 1 ? stepIndex / (totalSteps - 1) : 1;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    if (kind === 'coins') {
+      osc.type = 'triangle';
+      const freq = 740 + progress * 480;
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + 0.055);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.09);
+    } else if (kind === 'gems') {
+      osc.type = 'sine';
+      const freq = 980 + progress * 620;
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.32, now + 0.085);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.115);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.125);
+    } else {
+      osc.type = 'sine';
+      const freq = 520 + progress * 440;
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.14, now + 0.065);
+      gain.gain.setValueAtTime(0.045, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.095);
+    }
+  }
+
+  playLevelUp(enabled: boolean): void {
+    if (!enabled) return;
+    const bundle = this.getOutput();
+    if (!bundle) return;
+    const { ctx, out } = bundle;
+    const now = ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + idx * 0.065;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.085, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    });
+  }
 }
 
 export const soundEngine = new SoundEngine();

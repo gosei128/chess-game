@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_RATING,
   getPieceAssetPath,
@@ -18,9 +18,13 @@ import {
   Home,
   RotateCw,
   ShieldCheck,
+  UserCheck,
+  UserPlus,
   X,
 } from 'lucide-react';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
+import { emitRewardClaim, getElementCenter } from '../../lib/rewardFxBus';
+import { sendFriendRequest } from '../../lib/socialClient';
 import { AnimatedEmote } from './AnimatedEmote';
 import { GoldCoinIcon } from './ArcadeIcons';
 import { Dialog } from './NavOverlays';
@@ -54,6 +58,8 @@ interface Props {
   rated?: boolean;
   reconnectMessage?: string;
   isGuest?: boolean;
+  opponentUserId?: string | null;
+  opponentIsRegistered?: boolean;
   ratingAfter?: number | null;
   complete: boolean;
   ready?: boolean;
@@ -80,6 +86,8 @@ export function GameOverModal({
   rated,
   reconnectMessage,
   isGuest = false,
+  opponentUserId = null,
+  opponentIsRegistered = false,
   ratingAfter,
   complete,
   ready,
@@ -92,6 +100,22 @@ export function GameOverModal({
   onSaveAccount,
 }: Props) {
   const [copiedPgn, setCopiedPgn] = useState(false);
+  const [friendReqState, setFriendReqState] = useState<'idle' | 'sending' | 'pending' | 'accepted'>('idle');
+
+  async function handleAddOpponent() {
+    if (!opponentUserId) return;
+    if (isGuest) {
+      onSaveAccount?.();
+      return;
+    }
+    setFriendReqState('sending');
+    const res = await sendFriendRequest({ userId: opponentUserId });
+    if (res.ok) {
+      setFriendReqState(res.status === 'accepted' ? 'accepted' : 'pending');
+    } else {
+      setFriendReqState('idle');
+    }
+  }
   const draw = result.winner === 'draw';
   const won = result.winner === player;
   const forfeited = result.reason === 'forfeit';
@@ -124,12 +148,60 @@ export function GameOverModal({
   const hasReview = Boolean(onReview && moves.length > 0);
   const hasCopy = Boolean(onCopyPgn && moves.length > 0);
 
+  const mascotRef = useRef<HTMLSpanElement>(null);
+  const playedRewardFxRef = useRef(false);
+  const [xpHeld, setXpHeld] = useState(() => (xp > 0 ? xp : 0));
+
+  useEffect(() => {
+    if (xp <= 0 || playedRewardFxRef.current) return;
+    playedRewardFxRef.current = true;
+    const timer = window.setTimeout(() => {
+      const origin = getElementCenter(mascotRef.current);
+      const leveledUp = profile.xp < xp && profile.level > 1;
+      const started = emitRewardClaim({
+        coins: coinsEarned,
+        xp,
+        origin,
+        preferDialog: true,
+        leveledUp,
+        newLevel: profile.level,
+        onChunk: (kind, delta) => {
+          if (kind === 'xp') {
+            setXpHeld((cur) => Math.max(0, cur - delta));
+          }
+        },
+      });
+      if (!started) setXpHeld(0);
+    }, 240);
+    const safety = window.setTimeout(() => setXpHeld(0), 1800);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(safety);
+    };
+  }, [xp, coinsEarned, profile.level, profile.xp]);
+
+  const modalProfile: ArcadeProfile =
+    xpHeld > 0
+      ? profile.xp >= xpHeld
+        ? { ...profile, xp: profile.xp - xpHeld }
+        : (() => {
+            const prevLevel = Math.max(1, profile.level - 1);
+            const prevMax = Math.max(250, Math.round(250 * Math.pow(1.12, Math.max(0, prevLevel - 1))));
+            return {
+              ...profile,
+              level: prevLevel,
+              xpToNext: prevMax,
+              xp: Math.max(0, prevMax - (xpHeld - profile.xp)),
+            };
+          })()
+      : profile;
+
   return (
     <Dialog title={title} onClose={onView} hideHeader className="dialog-trophy">
       <div className="trophy-card">
         {/* Compact Horizontal Hero: Mascot + Headline + Close */}
         <header className="trophy-hero">
-          <span className={'trophy-mascot' + (won ? ' win' : draw ? ' draw' : ' loss')}>
+          <span ref={mascotRef} className={'trophy-mascot' + (won ? ' win' : draw ? ' draw' : ' loss')}>
             <AnimatedEmote emote={verdictEmote} size="bubble" decorative />
           </span>
           <div className="trophy-hero-copy">
@@ -159,6 +231,29 @@ export function GameOverModal({
                 />
               )}
               <b>{forfeited ? 'Series result' : mvpCaps ? `MVP · ${pieceNames[mvpPiece]}` : 'Match rewards'}</b>
+              {opponentUserId && opponentIsRegistered && (
+                <button
+                  type="button"
+                  className="trophy-add-friend"
+                  disabled={friendReqState !== 'idle'}
+                  onClick={() => void handleAddOpponent()}
+                  title={isGuest ? 'Sign up free to add friends' : `Add ${rival} as a friend`}
+                >
+                  {friendReqState === 'accepted' ? (
+                    <>
+                      <UserCheck /> Friends
+                    </>
+                  ) : friendReqState === 'pending' ? (
+                    <>
+                      <Check /> Sent
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus /> Add Friend
+                    </>
+                  )}
+                </button>
+              )}
             </span>
             <span className="trophy-badges">
               {typeof eloDelta === 'number' && (
@@ -169,7 +264,7 @@ export function GameOverModal({
               )}
               {xp > 0 && <strong className="trophy-xp-pill">+{xp} XP</strong>}
               {xp > 0 && (
-                <span className="trophy-coin-pill">
+                <span className="trophy-coin-pill" data-reward-target="coins">
                   <GoldCoinIcon />+{coinsEarned}
                 </span>
               )}
@@ -188,7 +283,7 @@ export function GameOverModal({
             </div>
           )}
 
-          <LevelBar profile={profile} />
+          <LevelBar profile={modalProfile} />
 
           <div className="trophy-stats-line">
             {forfeited

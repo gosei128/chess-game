@@ -159,12 +159,37 @@ export async function claimServerQuest(
   return { ok: false, error: data?.error ?? 'Quest claim failed.' };
 }
 
-export async function fetchLiveLeaderboard(): Promise<LiveLeaderboardPayload | null> {
-  const { status, data } = await apiJson<LiveLeaderboardPayload>('/api/leaderboard');
+export async function fetchLiveLeaderboard(
+  pool: 'pvp' | 'bullet' | 'blitz' | 'series' = 'pvp',
+): Promise<LiveLeaderboardPayload | null> {
+  const query = pool === 'pvp' ? '' : `?pool=${encodeURIComponent(pool)}`;
+  const { status, data } = await apiJson<LiveLeaderboardPayload>(`/api/leaderboard${query}`);
   return status >= 200 && status < 300 ? data : null;
 }
 
 export async function fetchMatchHistory(): Promise<MatchSummary[]> {
   const { status, data } = await apiJson<{ ok?: boolean; matches?: MatchSummary[] }>('/api/matches/me');
   return status >= 200 && status < 300 && Array.isArray(data?.matches) ? data.matches : [];
+}
+
+export interface ServerMatchReplay {
+  id: string;
+  pool: string;
+  rated: boolean;
+  whiteId: string | null;
+  blackId: string | null;
+  whiteName: string;
+  blackName: string;
+  winner: 'w' | 'b' | 'draw';
+  reason: string;
+  plyCount: number;
+  pgn: string;
+  finishedAt: number;
+}
+
+export async function fetchMatchReplay(matchId: string): Promise<ServerMatchReplay | null> {
+  const { status, data } = await apiJson<{ ok?: boolean; replay?: ServerMatchReplay }>(
+    `/api/matches/${encodeURIComponent(matchId)}`,
+  );
+  return status >= 200 && status < 300 && data?.ok && data.replay ? data.replay : null;
 }

@@ -74,7 +74,7 @@ export function ChessArcadeLogo() {
         />
       </svg>
 
-      <span>Chess <b>Arcade</b></span>
+      <span>Chess <b>Larpers</b></span>
     </div>
   );
 }

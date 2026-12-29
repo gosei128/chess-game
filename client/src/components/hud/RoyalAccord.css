@@ -1,0 +1,127 @@
+dialog.royal-accord,
+.royal-accord.accord-notice {
+  width: min(94vw, 580px);
+  padding: 0;
+  border: 0;
+  color: #fffaf1;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 50% 47%, #286293, #101e41 70%, #060d26);
+  box-shadow:
+    inset 0 0 0 1px #99bdff55,
+    0 10px 45px #030a2199;
+  text-align: center;
+  font-family: var(--font-display);
+  container-type: inline-size;
+}
+.royal-accord .accord-stage {
+  padding: clamp(16px, 4cqw, 24px) 0;
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.royal-accord .accord-stage::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 44% -25% -80%;
+  background: repeating-conic-gradient(#e2ffef 0 25%, #040c30 0 50%) 0 0 / 16cqw 16cqw;
+  transform-origin: 50% 0;
+  transform: perspective(260px) rotateX(59deg);
+  opacity: 0.1;
+  pointer-events: none;
+}
+.royal-accord h2 {
+  margin: 4px 0 0;
+  color: #fffaf1;
+  font: 700 clamp(27px, 7cqw, 40px)/1.08 var(--font-display);
+  letter-spacing: -0.02em;
+  text-shadow:
+    0 3px #060d26,
+    0 4px 12px #040f2966;
+}
+.royal-accord .accord-kicker {
+  color: #ffdf87;
+  margin: 0 12px;
+  font-weight: 600;
+  font-size: clamp(14px, 3.4cqw, 18px);
+  overflow-wrap: anywhere;
+}
+.royal-accord canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 660/279;
+  height: auto;
+}
+.royal-accord.incoming canvas {
+  touch-action: none;
+  cursor: grab;
+}
+.royal-accord.incoming canvas:active {
+  cursor: grabbing;
+}
+.royal-accord p {
+  margin: 0;
+  color: #d5e6ff;
+  text-shadow: 0 2px 4px #040c30;
+  font-size: clamp(14px, 3.4cqw, 17px);
+}
+.royal-accord.accepted p {
+  color: #ffdf87;
+  font-size: 27px;
+  font-weight: 700;
+}
+.royal-accord .accord-actions {
+  display: flex;
+  justify-content: center;
+  margin: 16px 10px 5px;
+  gap: 3cqw;
+}
+.royal-accord .accord-actions button {
+  min-height: 45px;
+  padding: 0 3cqw;
+  gap: 1.1cqw;
+  font: 700 clamp(14px, 3.6cqw, 19px)/1 var(--font-display);
+}
+.royal-accord .accord-actions svg {
+  width: 1em;
+  height: 1em;
+}
+.royal-accord .accord-actions button.primary {
+  background: linear-gradient(#b8f977, #6ed448);
+  color: #193f21;
+  text-shadow: none;
+  box-shadow:
+    inset 0 2px 1px #fff5,
+    0 4px #38863a,
+    0 7px #040d2866;
+}
+.royal-accord.accord-notice {
+  position: fixed;
+  z-index: 1500;
+  pointer-events: none;
+  width: min(78vw, 350px);
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+}
+.accord-notice .accord-stage {
+  padding: 7px 0 0;
+}
+.accord-notice h2 {
+  font-size: 21px;
+}
+.accord-notice.outgoing {
+  width: min(68vw, 272px);
+}
+@media (max-height: 450px) {
+  dialog.royal-accord {
+    width: min(93vw, 96dvh);
+  }
+  .royal-accord .accord-stage {
+    padding: 9px 0;
+  }
+  .royal-accord .accord-actions {
+    margin-top: 8px;
+  }
+}

@@ -231,7 +231,7 @@ export function LandingPage({
   return (
     <main
       className={'landing-stage' + (reducedFx ? ' reduced' : '')}
-      aria-label="Welcome to Chess Arcade"
+      aria-label="Welcome to Chess Larpers"
     >
       <ArenaTilesBackground />
 
@@ -262,10 +262,10 @@ export function LandingPage({
               </svg>
             </span>
             <h1 className="landing-wordmark">
-              Chess<span>Arcade</span>
+              Chess<span>Larpers</span>
             </h1>
           </div>
-          <p className="landing-tagline">Crown Duel · Pure Chess, High-Voltage Feedback</p>
+          <p className="landing-tagline">Chess Larpers · Pure Chess, High-Voltage Feedback</p>
         </header>
 
         {/* Centered Crown Duel Auth Card */}

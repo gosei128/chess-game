@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_POSITION } from 'chess.js';
 import type { MoveRecord, PieceColor } from '@arcade-chess/shared';
 import { gradeMoveFallback, type MoveQuality } from '../lib/moveQuality';
-import { createBrowserStockfishTransport, StockfishClient } from '../lib/stockfishClient';
+import { acquireGradingStockfish, releaseGradingStockfish, type StockfishClient } from '../lib/stockfishClient';
+import { scheduleIdleTask } from '../lib/idlePreload';
 
 export interface OnlineGradeContext {
   player: PieceColor;
@@ -15,11 +16,13 @@ export function useMoveGrades(
   moves: MoveRecord[],
   enabled: boolean,
   online: OnlineGradeContext | null,
+  engineEnabled = false,
 ) {
   const clientRef = useRef<StockfishClient | null>(null);
   const processedRef = useRef(online?.initialPly ?? 0);
   const queuedRef = useRef<Set<number>>(new Set());
   const genRef = useRef(0);
+  const delayTimersRef = useRef<Set<number>>(new Set());
 
   const [grades, setGrades] = useState<Record<number, MoveQuality>>({});
   const [burst, setBurst] = useState<number | null>(null);
@@ -29,58 +32,80 @@ export function useMoveGrades(
   current.current = { enabled, ply: moves.length };
 
   useEffect(() => {
-    if (typeof Worker === 'undefined') return;
-    let client: StockfishClient | null = null;
-    try {
-      client = new StockfishClient(createBrowserStockfishTransport());
-      clientRef.current = client;
-      // Warm up the starting position so ply 1 grades with a single search.
-      void client.evaluatePosition(DEFAULT_POSITION).catch(() => {});
-    } catch {
+    if (!engineEnabled || typeof Worker === 'undefined') {
       clientRef.current = null;
-    }
-    return () => {
-      genRef.current += 1;
-      client?.terminate();
-      clientRef.current = null;
-    };
-  }, []);
-
-  const enqueueMove = useCallback((fenBefore: string, move: MoveRecord, allowBurst: boolean) => {
-    if (queuedRef.current.has(move.ply)) return;
-    queuedRef.current.add(move.ply);
-
-    const generation = genRef.current;
-    const applyQuality = (quality: MoveQuality | undefined) => {
-      if (!quality || genRef.current !== generation) return;
-      setGrades((prev) => (prev[move.ply] === quality ? prev : { ...prev, [move.ply]: quality }));
-      if (
-        allowBurst &&
-        quality === 'brilliant' &&
-        current.current.enabled &&
-        current.current.ply === move.ply &&
-        !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      ) {
-        setBurst(move.ply);
-      }
-    };
-
-    const client = clientRef.current;
-    if (!client) {
-      applyQuality(gradeMoveFallback(move));
       return;
     }
+    const client = acquireGradingStockfish();
+    clientRef.current = client;
+    // Defer starting-position warm-up to browser idle time so match entrance stays smooth.
+    const cancelWarmup = client
+      ? scheduleIdleTask(() => {
+          void client.evaluatePosition(DEFAULT_POSITION).catch(() => {});
+        }, 1200)
+      : () => {};
+    return () => {
+      cancelWarmup();
+      for (const timer of delayTimersRef.current) window.clearTimeout(timer);
+      delayTimersRef.current.clear();
+      genRef.current += 1;
+      clientRef.current = null;
+      if (client) releaseGradingStockfish();
+    };
+  }, [engineEnabled]);
 
-    client
-      .gradeMove(fenBefore, move)
-      .then((quality) => applyQuality(quality))
-      .catch(() => {
+  const enqueueMove = useCallback(
+    (fenBefore: string, move: MoveRecord, allowBurst: boolean) => {
+      if (!engineEnabled || queuedRef.current.has(move.ply)) return;
+      queuedRef.current.add(move.ply);
+
+      const generation = genRef.current;
+      const applyQuality = (quality: MoveQuality | undefined) => {
+        if (!quality || genRef.current !== generation) return;
+        setGrades((prev) => (prev[move.ply] === quality ? prev : { ...prev, [move.ply]: quality }));
+        if (
+          allowBurst &&
+          quality === 'brilliant' &&
+          current.current.enabled &&
+          current.current.ply === move.ply &&
+          !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ) {
+          setBurst(move.ply);
+        }
+      };
+
+      const runGrade = () => {
         if (genRef.current !== generation) return;
-        applyQuality(gradeMoveFallback(move));
-      });
-  }, []);
+        const client = clientRef.current;
+        if (!client) {
+          applyQuality(gradeMoveFallback(move));
+          return;
+        }
+        client
+          .gradeMove(fenBefore, move)
+          .then((quality) => applyQuality(quality))
+          .catch(() => {
+            if (genRef.current !== generation) return;
+            applyQuality(gradeMoveFallback(move));
+          });
+      };
+
+      // Defer live Stockfish search until after the ~470ms move dash animation settles
+      // so WASM CPU work never drops frames during piece motion.
+      const timer = window.setTimeout(() => {
+        delayTimersRef.current.delete(timer);
+        runGrade();
+      }, allowBurst ? 500 : 120);
+      delayTimersRef.current.add(timer);
+    },
+    [engineEnabled],
+  );
 
   useEffect(() => {
+    if (!engineEnabled) {
+      processedRef.current = moves.length;
+      return;
+    }
     // Handle game reset / rematch cleanly.
     if (moves.length === 0) {
       if (processedRef.current > 0 || queuedRef.current.size > 0) {
@@ -129,7 +154,7 @@ export function useMoveGrades(
       const fenBefore = i === 0 ? DEFAULT_POSITION : moves[i - 1].fenAfter;
       enqueueMove(fenBefore, move, i === moves.length - 1);
     }
-  }, [moves, online?.player, online?.initialPly, online?.spectator, online?.gameOver, enqueueMove]);
+  }, [moves, online?.player, online?.initialPly, online?.spectator, online?.gameOver, enqueueMove, engineEnabled]);
 
   const active = enabled && burst !== null && burst === moves.length;
   useEffect(() => {

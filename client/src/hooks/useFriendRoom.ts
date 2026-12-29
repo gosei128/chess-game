@@ -280,7 +280,7 @@ export function useFriendRoom(
   }
 
   function send(
-    action: 'move' | 'draw' | 'resign' | 'decline' | 'next' | 'emote',
+    action: 'move' | 'offer-draw' | 'accept-draw' | 'withdraw-draw' | 'resign' | 'decline' | 'next' | 'emote',
     payload?: RoomMove | number,
   ) {
     if (spectator || !room) return;

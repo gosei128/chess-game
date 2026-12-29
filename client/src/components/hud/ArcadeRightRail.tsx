@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { MessageCircleOff, MessageCircle } from 'lucide-react';
 import { ARCADE_EMOTES, type EmoteDef } from '../../lib/arcadeState';
 
@@ -6,7 +7,7 @@ export interface LiveQuestStatus {
   knightForkExecuted: boolean;
 }
 
-export function ArcadeRightRail({
+export const ArcadeRightRail = memo(function ArcadeRightRail({
   muted,
   toggle,
   send,
@@ -39,11 +40,11 @@ export function ArcadeRightRail({
             title={e.label + ' [' + e.hotkey + ']'}
             aria-label={e.label}
           >
-            <img src={e.image} alt="" />
+            <img src={e.image} alt="" loading="lazy" decoding="async" />
             <kbd>{e.hotkey}</kbd>
           </button>
         ))}
       </div>
     </div>
   );
-}
+});

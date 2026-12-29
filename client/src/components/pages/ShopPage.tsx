@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Check, LockKeyhole, Sparkles } from 'lucide-react';
-import type {
-  BoardThemeId,
-  PennantFrameId,
-  TrailFxId,
-  UserPreferences,
+import {
+  getPieceAssetPath,
+  type BoardThemeId,
+  type PennantFrameId,
+  type TrailFxId,
+  type UserPreferences,
 } from '@arcade-chess/shared';
-import type { ArcadeProfile } from '../../lib/arcadeState';
+import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import {
   SHOP_CATALOG,
   type ProgressionState,
@@ -72,11 +73,11 @@ export function ShopPage({
             <p>Unlock board themes, cartoon dash trails, and gilded pennant frames with your match rewards.</p>
           </div>
           <div className="dash-balances">
-            <span className="hud-pill coins">
+            <span className="hud-pill coins" data-reward-target="coins">
               <GoldCoinIcon />
               {profile.coins.toLocaleString()}
             </span>
-            <span className="hud-pill gems">
+            <span className="hud-pill gems" data-reward-target="gems">
               <BlueGemIcon />
               {profile.gems.toLocaleString()}
             </span>
@@ -134,16 +135,32 @@ export function ShopPage({
                         {[0, 1, 2, 3].map((idx) => (
                           <span
                             key={idx}
+                            className="swatch-cell"
                             style={{
                               background:
                                 idx === 0 || idx === 3 ? item.swatch[0] : item.swatch[1],
                             }}
-                          />
+                          >
+                            {idx === 1 && (
+                              <img
+                                src={getPieceAssetPath('b', 'n', preferences.pieceSet)}
+                                alt=""
+                                draggable={false}
+                              />
+                            )}
+                            {idx === 2 && (
+                              <img
+                                src={getPieceAssetPath('w', 'k', preferences.pieceSet)}
+                                alt=""
+                                draggable={false}
+                              />
+                            )}
+                          </span>
                         ))}
                       </div>
                     </div>
                   ) : item.category === 'trails' ? (
-                    <div className="shop-trail-swatch">
+                    <div className="shop-trail-swatch animated-trail-preview">
                       <span
                         className="puff p1"
                         style={{ background: item.swatch[0], borderColor: item.swatch[1] }}
@@ -156,6 +173,12 @@ export function ShopPage({
                         className="puff p3"
                         style={{ background: item.swatch[2], borderColor: item.swatch[1] }}
                       />
+                      <img
+                        className="trail-preview-piece"
+                        src={getPieceAssetPath('w', 'n', preferences.pieceSet)}
+                        alt=""
+                        draggable={false}
+                      />
                     </div>
                   ) : (
                     <div
@@ -165,6 +188,12 @@ export function ShopPage({
                         borderColor: item.swatch[2],
                       }}
                     >
+                      <img
+                        className="frame-preview-champ"
+                        src={ARCADE_EMOTES[(preferences.champion ?? 4) % ARCADE_EMOTES.length].image}
+                        alt=""
+                        draggable={false}
+                      />
                       <GoldRankCrest />
                     </div>
                   )}

@@ -1,9 +1,12 @@
-"""Write only the Royal Forge motion tracks to a Rive v7 runtime file."""
+"""Export x/y motion tracks from a single-artboard Rive scene."""
+import argparse
 from pathlib import Path
 import struct
 from xml.etree import ElementTree
 
-root = Path(__file__).resolve().parent
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('scene', nargs='?', default='royal-forge', choices=['royal-forge', 'royal-accord'])
+root = Path(__file__).resolve().parents[1] / parser.parse_args().scene
 board = ElementTree.parse(root / "rive/scene.rml").find("Artboard")
 timeline = board.find("LinearAnimation")
 
@@ -57,4 +60,4 @@ for obj in timeline.findall("KeyedObject"):
                 fields.append((69, uint(curves[key.find("CubicEaseInterpolator")])))
             record(30, *fields)
 
-(root.parents[1] / "client/src/assets/royal-forge.riv").write_bytes(data)
+(root.parents[1] / f"client/src/assets/{root.name}.riv").write_bytes(data)

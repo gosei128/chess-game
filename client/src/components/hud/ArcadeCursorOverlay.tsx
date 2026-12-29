@@ -117,8 +117,16 @@ export function ArcadeCursorOverlay({
 
     promoteTopLayer();
 
-    // Watch for any native <dialog> opened via showModal() and re-promote cursor above it in the Top Layer
-    const dialogObserver = new MutationObserver(() => {
+    // Watch only for native <dialog> open attribute toggles (zero cost on normal DOM mutations)
+    const dialogObserver = new MutationObserver((records) => {
+      let touchedDialog = false;
+      for (const rec of records) {
+        if ((rec.target as Element)?.tagName === 'DIALOG') {
+          touchedDialog = true;
+          break;
+        }
+      }
+      if (!touchedDialog) return;
       const hasOpenDialog = Boolean(document.querySelector('dialog[open]'));
       if (hasOpenDialog) {
         promoteTopLayer();
@@ -128,7 +136,6 @@ export function ArcadeCursorOverlay({
       }
     });
     dialogObserver.observe(document.body, {
-      childList: true,
       subtree: true,
       attributes: true,
       attributeFilter: ['open'],
@@ -141,8 +148,11 @@ export function ArcadeCursorOverlay({
     let tilt = 0;
     let targetTilt = 0;
     let rafId: number | null = null;
+    let clickRafId: number | null = null;
     let clickTimer: number | null = null;
     let currentState: CursorVisualState = 'default';
+    let lastStateTarget: EventTarget | null = null;
+    let isDraggingPiece = document.body.classList.contains('dragging-piece');
 
     const updateTiltLoop = () => {
       tilt += (targetTilt - tilt) * 0.24;
@@ -173,7 +183,16 @@ export function ArcadeCursorOverlay({
       window.setTimeout(() => node.remove(), kind === 'burst' ? 420 : 460);
     };
 
-    const syncState = (target: EventTarget | null) => {
+    const syncState = (target: EventTarget | null, force = false) => {
+      if (isDraggingPiece) {
+        if (currentState !== 'grabbing') {
+          currentState = 'grabbing';
+          root.dataset.state = 'grabbing';
+        }
+        return;
+      }
+      if (!force && target === lastStateTarget) return;
+      lastStateTarget = target;
       const next = detectCursorState(target);
       if (next !== currentState) {
         currentState = next;
@@ -225,10 +244,13 @@ export function ArcadeCursorOverlay({
         visible = true;
         root.dataset.visible = 'true';
       }
-      syncState(e.target);
+      syncState(e.target, true);
       root.classList.remove('clicking');
-      void root.offsetWidth;
-      root.classList.add('clicking');
+      if (clickRafId !== null) window.cancelAnimationFrame(clickRafId);
+      clickRafId = window.requestAnimationFrame(() => {
+        clickRafId = null;
+        root.classList.add('clicking');
+      });
       if (clickTimer) window.clearTimeout(clickTimer);
       clickTimer = window.setTimeout(() => root.classList.remove('clicking'), 240);
       spawnFx(e.clientX, e.clientY, 'burst');
@@ -236,17 +258,20 @@ export function ArcadeCursorOverlay({
 
     const onPointerUp = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return;
-      syncState(e.target);
+      syncState(e.target, true);
     };
 
     const hideCursor = () => {
       visible = false;
+      lastStateTarget = null;
       root.dataset.visible = 'false';
     };
 
     // Observe body.dragging-piece so grabbing state switches immediately even before move
     const bodyObserver = new MutationObserver(() => {
-      if (document.body.classList.contains('dragging-piece')) {
+      isDraggingPiece = document.body.classList.contains('dragging-piece');
+      lastStateTarget = null;
+      if (isDraggingPiece) {
         currentState = 'grabbing';
         root.dataset.state = 'grabbing';
       } else if (currentState === 'grabbing') {
@@ -275,6 +300,7 @@ export function ArcadeCursorOverlay({
       }
       bodyObserver.disconnect();
       if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (clickRafId !== null) window.cancelAnimationFrame(clickRafId);
       if (clickTimer) window.clearTimeout(clickTimer);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);

@@ -9,7 +9,9 @@ import {
   evalToWhitePercent,
   findNextKeyMoment,
   formatEvalLabel,
+  parsePgnOrFen,
 } from './pgn';
+import { toWhitePerspectiveEval } from './stockfishClient';
 import { detectOpening } from './openings';
 import { OPENING_LESSONS, describeMoveNotation } from './openingLessons';
 import { buildBoardArrowGeometry } from './boardArrows';
@@ -250,5 +252,29 @@ describe('Post-Game Review, Evaluation Bar & PGN Export', () => {
     expect(getSeatColor(1, 1, 'b')).toBe('w');
     expect(getSeatColor(2, 0, 'b')).toBe('w');
     expect(getSeatColor(3, 0, 'b')).toBe('b');
+
+    // PGN / FEN Import Sandbox parser
+    const parsedPgn = parsePgnOrFen('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5');
+    expect(parsedPgn.ok).toBe(true);
+    if (parsedPgn.ok) {
+      expect(parsedPgn.data.moves.length).toBe(6);
+      expect(parsedPgn.data.eco).toBe('C50');
+    }
+    const parsedFen = parsePgnOrFen('4k3/8/8/8/8/8/4Q3/4K3 w - - 0 1');
+    expect(parsedFen.ok).toBe(true);
+    if (parsedFen.ok) {
+      expect(parsedFen.data.startFen).toContain('4k3/8/8/8/8/8/4Q3/4K3');
+      expect(parsedFen.data.moves.length).toBe(0);
+    }
+    expect(parsePgnOrFen('not a valid chess game 999').ok).toBe(false);
+
+    // Stockfish side-to-move -> White perspective conversion
+    const blackToMove = toWhitePerspectiveEval('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1', {
+      fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
+      depth: 12,
+      lines: [{ multipv: 1, depth: 12, score: { type: 'cp', value: -45 }, bestMove: 'e7e5', pv: ['e7e5'] }],
+    });
+    expect(blackToMove.scoreCp).toBe(45);
+    expect(blackToMove.bestMove).toEqual({ from: 'e7', to: 'e5' });
   });
 });

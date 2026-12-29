@@ -75,6 +75,7 @@ export interface UserPreferences {
   soundEnabled: boolean;
   volume?: number;
   reducedFx: boolean;
+  liveEngineGrading?: boolean;
   autoFlipSolo: boolean;
 }
 
@@ -102,13 +103,17 @@ export type FxEvent =
     }
   | { type: 'emote'; emoteId: string; sender: PieceColor };
 
+export type BotDifficulty = 'Easy' | 'Medium' | 'Hard' | 'Master' | 'Grandmaster';
+
 export interface MatchOptions {
   mode: GameMode;
-  seconds: 0 | 60 | 180 | 300;
+  seconds: 0 | 60 | 180 | 300 | 600;
+  /** Optional Fischer increment in seconds added to the mover's clock after each move. */
+  increment?: 0 | 2 | 3 | 5;
   series: boolean;
   escalating?: boolean;
   rated?: boolean;
-  difficulty: 'Easy' | 'Medium' | 'Hard';
+  difficulty: BotDifficulty;
   /** Concrete Round 1 color for Seat 0 (human player vs Bot, or host of a Friend Room). Defaults to 'w'. */
   playerColor?: PieceColor;
 }
@@ -153,6 +158,8 @@ export interface RoomState {
   clocks: [number, number];
   result: GameResult | null;
   drawOffer: Seat | null;
+  drawOfferId?: number;
+  drawDeclined?: { offerId: number; by: Seat };
   ready: boolean[];
   away: Seat | null;
   forfeitAt?: number;
@@ -259,9 +266,80 @@ export interface MatchSummary {
 export interface QueueStatus {
   queued: boolean;
   rated?: boolean;
-  seconds: 0 | 60 | 180 | 300;
+  seconds: MatchOptions['seconds'];
+  increment?: MatchOptions['increment'];
   series: boolean;
   escalating?: boolean;
   waitingCount: number;
   startedAt?: number;
+}
+
+export interface LiveRoomSummary {
+  code: string;
+  names: [string, string];
+  champions: [number, number];
+  ratings?: [number, number];
+  rated: boolean;
+  seconds: MatchOptions['seconds'];
+  increment?: MatchOptions['increment'];
+  series: boolean;
+  round: number;
+  wins: [number, number];
+  plyCount: number;
+  spectators: number;
+}
+
+export type FriendPresenceStatus = 'online' | 'in-match' | 'offline';
+
+export interface FriendEntry {
+  id: string;
+  username: string | null;
+  nickname: string;
+  champion: number;
+  rating: number;
+  tier: string;
+  level: number;
+  status: FriendPresenceStatus;
+  activeRoomCode?: string | null;
+}
+
+export interface FriendRequestEntry {
+  id: string;
+  direction: 'incoming' | 'outgoing';
+  username: string | null;
+  nickname: string;
+  champion: number;
+  rating: number;
+  tier: string;
+  createdAt: number;
+}
+
+export interface FriendsOverview {
+  friends: FriendEntry[];
+  incoming: FriendRequestEntry[];
+  outgoing: FriendRequestEntry[];
+}
+
+export interface FriendChallenge {
+  id: string;
+  fromUserId: string;
+  fromUsername: string | null;
+  fromNickname: string;
+  fromChampion: number;
+  fromRating: number;
+  toUserId: string;
+  roomCode: string;
+  options: MatchOptions;
+  createdAt: number;
+  expiresAt: number;
+}
+
+export interface PresenceSnapshot {
+  online: number;
+  playing: number;
+  queued: number;
+  activeMatches: number;
+  pendingFriendRequests: number;
+  incomingChallenges: FriendChallenge[];
+  updatedAt: number;
 }

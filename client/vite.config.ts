@@ -44,6 +44,10 @@ export default defineConfig({
         let rooms: AttachedRoomsHandle | null = null;
         if (server.httpServer instanceof HttpServer) {
           rooms = attachRooms(server.httpServer, devStore);
+          server.httpServer.once('close', () => {
+            rooms?.io.close();
+            rooms = null;
+          });
         }
         server.middlewares.use((req, res, next) => {
           if (req.url?.startsWith('/api/')) {
@@ -59,6 +63,10 @@ export default defineConfig({
         let rooms: AttachedRoomsHandle | null = null;
         if (server.httpServer instanceof HttpServer) {
           rooms = attachRooms(server.httpServer, devStore);
+          server.httpServer.once('close', () => {
+            rooms?.io.close();
+            rooms = null;
+          });
         }
         server.middlewares.use((req, res, next) => {
           if (req.url?.startsWith('/api/')) {
@@ -81,8 +89,15 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/framer-motion') || id.includes('node_modules/motion-')) {
-            return 'vendor-motion';
+          if (
+            id.includes('node_modules/react/') ||
+            id.includes('node_modules/react-dom/') ||
+            id.includes('node_modules/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
+          if (id.includes('node_modules/@rive-app/')) {
+            return 'vendor-rive';
           }
           if (id.includes('node_modules/chess.js')) {
             return 'vendor-chess';

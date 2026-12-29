@@ -12,6 +12,10 @@ import {
 } from '@arcade-chess/shared';
 import type {
   AccountProfile,
+  FriendEntry,
+  FriendPresenceStatus,
+  FriendRequestEntry,
+  FriendsOverview,
   LeaderboardEntry,
   MatchSummary,
   PoolRatingSummary,
@@ -184,6 +188,7 @@ interface SessionCacheEntry {
 
 const SESSION_CACHE_MAX = 2000;
 const SESSION_CACHE_TTL_MS = 30_000;
+const LEADERBOARD_CACHE_TTL_MS = 8_000;
 
 function resolveDbPaths(filePath: string | null): { dbPath: string; legacyJsonPath: string | null } {
   if (!filePath) return { dbPath: ':memory:', legacyJsonPath: null };
@@ -229,8 +234,24 @@ export interface OnlineMatchResult {
 export class AccountStore {
   private readonly db: Database.Database;
   private readonly sessionCache = new Map<string, SessionCacheEntry>();
+  private readonly leaderboardCache = new Map<string, { entries: LeaderboardEntry[]; expiresAt: number }>();
   private readonly isMemory: boolean;
   private closed = false;
+
+  // Cached prepared statements for hot read paths
+  private readonly stmtSelectUser: Database.Statement;
+  private readonly stmtSelectRating: Database.Statement;
+  private readonly stmtInsertRating: Database.Statement;
+  private readonly stmtSelectAllRatings: Database.Statement;
+  private readonly stmtSelectEntitlements: Database.Statement;
+  private readonly stmtSelectEmail: Database.Statement;
+  private readonly stmtCountUsers: Database.Statement;
+  private readonly stmtCountRegistered: Database.Statement;
+  private readonly stmtSelectPvpElo: Database.Statement;
+  private readonly stmtSelectSession: Database.Statement;
+  private readonly stmtDeleteSession: Database.Statement;
+  private readonly stmtLeaderboardTop: Database.Statement;
+  private readonly stmtLeaderboardHigher: Database.Statement;
 
   constructor(filePath: string | null = null) {
     const { dbPath, legacyJsonPath } = resolveDbPaths(filePath);
@@ -245,6 +266,56 @@ export class AccountStore {
     if (legacyJsonPath && !this.isMemory) {
       this.migrateLegacyJsonIfNeeded(legacyJsonPath);
     }
+
+    this.stmtSelectUser = this.db.prepare(`
+      SELECT id, kind, username, display_name, champion, plan, plan_expires_at,
+             level, xp, coins, gems, is_seed, created_at, updated_at
+      FROM users WHERE id = ?
+    `);
+    this.stmtSelectRating = this.db.prepare(
+      'SELECT elo, peak_elo, games_played, wins, losses, draws, win_streak, best_streak FROM ratings WHERE user_id = ? AND pool = ?',
+    );
+    this.stmtInsertRating = this.db.prepare(`
+      INSERT OR IGNORE INTO ratings
+        (user_id, pool, elo, peak_elo, games_played, wins, losses, draws, win_streak, best_streak, updated_at)
+      VALUES (?, ?, ?, ?, 0, 0, 0, 0, 0, 0, ?)
+    `);
+    this.stmtSelectAllRatings = this.db.prepare(
+      'SELECT pool, elo, peak_elo, games_played, wins, losses, draws FROM ratings WHERE user_id = ?',
+    );
+    this.stmtSelectEntitlements = this.db.prepare(
+      'SELECT sku FROM entitlements WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?)',
+    );
+    this.stmtSelectEmail = this.db.prepare(
+      "SELECT provider_key FROM auth_identities WHERE user_id = ? AND provider = 'password' LIMIT 1",
+    );
+    this.stmtCountUsers = this.db.prepare('SELECT COUNT(*) AS c FROM users WHERE is_seed = 0');
+    this.stmtCountRegistered = this.db.prepare(
+      "SELECT COUNT(*) AS c FROM users WHERE is_seed = 0 AND kind = 'registered'",
+    );
+    this.stmtSelectPvpElo = this.db.prepare(
+      "SELECT elo FROM ratings WHERE user_id = ? AND pool = 'pvp'",
+    );
+    this.stmtSelectSession = this.db.prepare(
+      'SELECT user_id, expires_at FROM sessions WHERE token_hash = ?',
+    );
+    this.stmtDeleteSession = this.db.prepare('DELETE FROM sessions WHERE token_hash = ?');
+    this.stmtLeaderboardTop = this.db.prepare(`
+      SELECT u.id, u.kind, u.username, u.display_name, u.champion, u.level, u.is_seed,
+             r.elo, r.games_played, r.wins, r.losses, r.draws, r.win_streak
+      FROM users u
+      JOIN ratings r ON r.user_id = u.id AND r.pool = ?
+      WHERE u.kind = 'registered'
+      ORDER BY r.elo DESC, r.wins DESC, u.created_at ASC
+      LIMIT ?
+    `);
+    this.stmtLeaderboardHigher = this.db.prepare(`
+      SELECT COUNT(*) AS c
+      FROM users u
+      JOIN ratings r ON r.user_id = u.id AND r.pool = ?
+      WHERE u.kind = 'registered'
+        AND (r.elo > ? OR (r.elo = ? AND r.wins > ?))
+    `);
   }
 
   private configurePragmas() {
@@ -399,6 +470,24 @@ export class AccountStore {
       this.db.exec('ALTER TABLE matches ADD COLUMN rated_series_round INTEGER');
       this.db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (2, ?)').run(Date.now());
     }).immediate();
+
+    // Friendships table for registered player friend requests and direct challenges.
+    this.db.transaction(() => {
+      if (this.db.prepare('SELECT 1 FROM schema_migrations WHERE version = 3').get()) return;
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS friendships (
+          requester_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          addressee_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          status       TEXT NOT NULL CHECK (status IN ('pending', 'accepted')),
+          created_at   INTEGER NOT NULL,
+          updated_at   INTEGER NOT NULL,
+          PRIMARY KEY (requester_id, addressee_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_friendships_addressee
+          ON friendships (addressee_id, status);
+      `);
+      this.db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (3, ?)').run(Date.now());
+    }).immediate();
   }
 
   private ensureSeeds() {
@@ -549,6 +638,7 @@ export class AccountStore {
   }
 
   private invalidateUserCache(userId: string) {
+    this.leaderboardCache.clear();
     for (const [key, entry] of this.sessionCache.entries()) {
       if (entry.userId === userId) this.sessionCache.delete(key);
     }
@@ -563,18 +653,10 @@ export class AccountStore {
   }
 
   private ensureRatingRow(userId: string, pool: string): RatingRow {
-    const existing = this.db
-      .prepare('SELECT elo, peak_elo, games_played, wins, losses, draws, win_streak, best_streak FROM ratings WHERE user_id = ? AND pool = ?')
-      .get(userId, pool) as RatingRow | undefined;
+    const existing = this.stmtSelectRating.get(userId, pool) as RatingRow | undefined;
     if (existing) return existing;
     const now = Date.now();
-    this.db
-      .prepare(`
-        INSERT OR IGNORE INTO ratings
-          (user_id, pool, elo, peak_elo, games_played, wins, losses, draws, win_streak, best_streak, updated_at)
-        VALUES (?, ?, ?, ?, 0, 0, 0, 0, 0, 0, ?)
-      `)
-      .run(userId, pool, DEFAULT_RATING, DEFAULT_RATING, now);
+    this.stmtInsertRating.run(userId, pool, DEFAULT_RATING, DEFAULT_RATING, now);
     return {
       elo: DEFAULT_RATING,
       peak_elo: DEFAULT_RATING,
@@ -588,34 +670,24 @@ export class AccountStore {
   }
 
   private getEmailForUser(userId: string): string | null {
-    const row = this.db
-      .prepare("SELECT provider_key FROM auth_identities WHERE user_id = ? AND provider = 'password' LIMIT 1")
-      .get(userId) as { provider_key: string } | undefined;
+    const row = this.stmtSelectEmail.get(userId) as { provider_key: string } | undefined;
     return row?.provider_key ?? null;
   }
 
   getAccountProfile(userId: string, includePrivate = false): AccountProfile | null {
-    const user = this.db
-      .prepare(`
-        SELECT id, kind, username, display_name, champion, plan, plan_expires_at,
-               level, xp, coins, gems, is_seed, created_at, updated_at
-        FROM users WHERE id = ?
-      `)
-      .get(userId) as UserRow | undefined;
+    const user = this.stmtSelectUser.get(userId) as UserRow | undefined;
     if (!user) return null;
 
     const pvp = this.ensureRatingRow(userId, 'pvp');
-    const allRatings = this.db
-      .prepare('SELECT pool, elo, peak_elo, games_played, wins, losses, draws FROM ratings WHERE user_id = ?')
-      .all(userId) as Array<{
-        pool: string;
-        elo: number;
-        peak_elo: number;
-        games_played: number;
-        wins: number;
-        losses: number;
-        draws: number;
-      }>;
+    const allRatings = this.stmtSelectAllRatings.all(userId) as Array<{
+      pool: string;
+      elo: number;
+      peak_elo: number;
+      games_played: number;
+      wins: number;
+      losses: number;
+      draws: number;
+    }>;
 
     const poolRatings: AccountProfile['poolRatings'] = {};
     let botRating = DEFAULT_RATING;
@@ -637,15 +709,14 @@ export class AccountStore {
       }
     }
 
-    const entRows = this.db
-      .prepare('SELECT sku FROM entitlements WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?)')
-      .all(userId, Date.now()) as Array<{ sku: string }>;
+    const now = Date.now();
+    const entRows = this.stmtSelectEntitlements.all(userId, now) as Array<{ sku: string }>;
 
     const ownedSet = new Set<string>(DEFAULT_OWNED_SKUS);
     for (const r of entRows) ownedSet.add(r.sku);
 
     const activePlan: UserPlan =
-      user.plan === 'pro' && (!user.plan_expires_at || user.plan_expires_at > Date.now())
+      user.plan === 'pro' && (!user.plan_expires_at || user.plan_expires_at > now)
         ? 'pro'
         : 'free';
 
@@ -681,24 +752,18 @@ export class AccountStore {
   }
 
   count(): number {
-    const row = this.db
-      .prepare('SELECT COUNT(*) AS c FROM users WHERE is_seed = 0')
-      .get() as { c: number };
+    const row = this.stmtCountUsers.get() as { c: number };
     return row.c;
   }
 
   countRegistered(): number {
-    const row = this.db
-      .prepare("SELECT COUNT(*) AS c FROM users WHERE is_seed = 0 AND kind = 'registered'")
-      .get() as { c: number };
+    const row = this.stmtCountRegistered.get() as { c: number };
     return row.c;
   }
 
   getRating(userId?: string): number {
     if (!userId) return DEFAULT_RATING;
-    const row = this.db
-      .prepare("SELECT elo FROM ratings WHERE user_id = ? AND pool = 'pvp'")
-      .get(userId) as { elo: number } | undefined;
+    const row = this.stmtSelectPvpElo.get(userId) as { elo: number } | undefined;
     return row?.elo ?? DEFAULT_RATING;
   }
 
@@ -736,13 +801,13 @@ export class AccountStore {
       }
     }
 
-    const row = this.db
-      .prepare('SELECT user_id, expires_at FROM sessions WHERE token_hash = ?')
-      .get(tokenHash) as { user_id: string; expires_at: number } | undefined;
+    const row = this.stmtSelectSession.get(tokenHash) as
+      | { user_id: string; expires_at: number }
+      | undefined;
 
     if (!row) return null;
     if (row.expires_at <= now) {
-      this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+      this.stmtDeleteSession.run(tokenHash);
       this.sessionCache.delete(tokenHash);
       return null;
     }
@@ -763,7 +828,7 @@ export class AccountStore {
     if (!rawToken) return;
     const tokenHash = hashSessionToken(rawToken);
     this.sessionCache.delete(tokenHash);
-    this.db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+    this.stmtDeleteSession.run(tokenHash);
   }
 
   createGuest(opts: { nickname?: string; champion?: number; userAgent?: string } = {}): {
@@ -1218,7 +1283,7 @@ export class AccountStore {
   recordBotMatch(
     userId: string,
     outcome: 'win' | 'loss' | 'draw',
-    difficulty: 'Easy' | 'Medium' | 'Hard' = 'Medium',
+    difficulty: 'Easy' | 'Medium' | 'Hard' | 'Master' | 'Grandmaster' = 'Medium',
   ): { account: AccountProfile; coinsAwarded: number; botDelta: number } | null {
     const user = this.db
       .prepare('SELECT id, level, xp, is_seed FROM users WHERE id = ?')
@@ -1226,7 +1291,16 @@ export class AccountStore {
     if (!user || user.is_seed) return null;
 
     const now = Date.now();
-    const botRating = difficulty === 'Hard' ? 1450 : difficulty === 'Medium' ? 1200 : 950;
+    const botRating =
+      difficulty === 'Grandmaster'
+        ? 2050
+        : difficulty === 'Master'
+          ? 1750
+          : difficulty === 'Hard'
+            ? 1450
+            : difficulty === 'Medium'
+              ? 1200
+              : 950;
     const score: 0 | 0.5 | 1 = outcome === 'win' ? 1 : outcome === 'draw' ? 0.5 : 0;
 
     let coinsAwarded = 0;
@@ -1398,18 +1472,16 @@ export class AccountStore {
   getLeaderboard(
     limit = 30,
     viewerUserId?: string,
+    pool: 'pvp' | 'bullet' | 'blitz' | 'series' = 'pvp',
   ): { entries: LeaderboardEntry[]; viewerRank: LeaderboardEntry | null } {
-    const rows = this.db
-      .prepare(`
-        SELECT u.id, u.kind, u.username, u.display_name, u.champion, u.level, u.is_seed,
-               r.elo, r.games_played, r.wins, r.losses, r.draws, r.win_streak
-        FROM users u
-        JOIN ratings r ON r.user_id = u.id AND r.pool = 'pvp'
-        WHERE u.kind = 'registered'
-        ORDER BY r.elo DESC, r.wins DESC, u.created_at ASC
-        LIMIT ?
-      `)
-      .all(limit) as Array<{
+    const cacheKey = `${pool}:${limit}`;
+    const now = Date.now();
+    let entries: LeaderboardEntry[];
+    const cached = this.leaderboardCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      entries = cached.entries;
+    } else {
+      const rows = this.stmtLeaderboardTop.all(pool, limit) as Array<{
         id: string;
         kind: UserKind;
         username: string | null;
@@ -1425,24 +1497,26 @@ export class AccountStore {
         win_streak: number;
       }>;
 
-    const entries: LeaderboardEntry[] = rows.map((r, idx) => ({
-      rank: idx + 1,
-      id: r.id,
-      kind: r.kind,
-      username: r.username,
-      nickname: r.display_name,
-      champion: r.champion,
-      rating: r.elo,
-      tier: ratingToTier(r.elo),
-      level: r.level,
-      wins: r.wins,
-      losses: r.losses,
-      draws: r.draws,
-      gamesPlayed: r.games_played,
-      provisional: r.games_played < PROVISIONAL_GAMES_THRESHOLD,
-      winStreak: r.win_streak,
-      isSeed: r.is_seed === 1,
-    }));
+      entries = rows.map((r, idx) => ({
+        rank: idx + 1,
+        id: r.id,
+        kind: r.kind,
+        username: r.username,
+        nickname: r.display_name,
+        champion: r.champion,
+        rating: r.elo,
+        tier: ratingToTier(r.elo),
+        level: r.level,
+        wins: r.wins,
+        losses: r.losses,
+        draws: r.draws,
+        gamesPlayed: r.games_played,
+        provisional: r.games_played < PROVISIONAL_GAMES_THRESHOLD,
+        winStreak: r.win_streak,
+        isSeed: r.is_seed === 1,
+      }));
+      this.leaderboardCache.set(cacheKey, { entries, expiresAt: now + LEADERBOARD_CACHE_TTL_MS });
+    }
 
     let viewerRank: LeaderboardEntry | null = null;
     if (viewerUserId) {
@@ -1452,40 +1526,114 @@ export class AccountStore {
       } else {
         const viewer = this.getAccountProfile(viewerUserId);
         if (viewer) {
-          const higherCount = (
-            this.db
-              .prepare(`
-                SELECT COUNT(*) AS c
-                FROM users u
-                JOIN ratings r ON r.user_id = u.id AND r.pool = 'pvp'
-                WHERE u.kind = 'registered'
-                  AND (r.elo > ? OR (r.elo = ? AND r.wins > ?))
-              `)
-              .get(viewer.rating, viewer.rating, viewer.wins) as { c: number }
-          ).c;
-          viewerRank = {
-            rank: higherCount + 1,
-            id: viewer.id,
-            kind: viewer.kind,
-            username: viewer.username,
-            nickname: viewer.nickname,
-            champion: viewer.champion,
-            rating: viewer.rating,
-            tier: viewer.tier,
-            level: viewer.level,
-            wins: viewer.wins,
-            losses: viewer.losses,
-            draws: viewer.draws,
-            gamesPlayed: viewer.gamesPlayed,
-            provisional: viewer.provisional,
-            winStreak: viewer.winStreak,
-            isSeed: false,
-          };
+          const poolRow =
+            pool === 'pvp'
+              ? {
+                  elo: viewer.rating,
+                  wins: viewer.wins,
+                  losses: viewer.losses,
+                  draws: viewer.draws,
+                  gamesPlayed: viewer.gamesPlayed,
+                }
+              : viewer.poolRatings?.[pool]
+                ? {
+                    elo: viewer.poolRatings[pool]!.elo,
+                    wins: viewer.poolRatings[pool]!.wins,
+                    losses: viewer.poolRatings[pool]!.losses,
+                    draws: viewer.poolRatings[pool]!.draws,
+                    gamesPlayed: viewer.poolRatings[pool]!.gamesPlayed,
+                  }
+                : null;
+          if (poolRow) {
+            const higherCount = (
+              this.stmtLeaderboardHigher.get(pool, poolRow.elo, poolRow.elo, poolRow.wins) as {
+                c: number;
+              }
+            ).c;
+            viewerRank = {
+              rank: higherCount + 1,
+              id: viewer.id,
+              kind: viewer.kind,
+              username: viewer.username,
+              nickname: viewer.nickname,
+              champion: viewer.champion,
+              rating: poolRow.elo,
+              tier: ratingToTier(poolRow.elo),
+              level: viewer.level,
+              wins: poolRow.wins,
+              losses: poolRow.losses,
+              draws: poolRow.draws,
+              gamesPlayed: poolRow.gamesPlayed,
+              provisional: poolRow.gamesPlayed < PROVISIONAL_GAMES_THRESHOLD,
+              winStreak: viewer.winStreak,
+              isSeed: false,
+            };
+          }
         }
       }
     }
 
     return { entries, viewerRank };
+  }
+
+  getMatchReplay(
+    matchId: string,
+    requesterId: string,
+  ): {
+    id: string;
+    pool: string;
+    rated: boolean;
+    whiteId: string | null;
+    blackId: string | null;
+    whiteName: string;
+    blackName: string;
+    winner: 'w' | 'b' | 'draw';
+    reason: string;
+    plyCount: number;
+    pgn: string;
+    finishedAt: number;
+  } | null {
+    const row = this.db
+      .prepare(`
+        SELECT id, pool, rated, white_user_id, black_user_id, white_name, black_name,
+               winner, reason, ply_count, pgn, finished_at
+        FROM matches
+        WHERE id = ?
+      `)
+      .get(matchId) as
+      | {
+          id: string;
+          pool: string;
+          rated: number;
+          white_user_id: string | null;
+          black_user_id: string | null;
+          white_name: string;
+          black_name: string;
+          winner: 'w' | 'b' | 'draw';
+          reason: string;
+          ply_count: number;
+          pgn: string | null;
+          finished_at: number;
+        }
+      | undefined;
+
+    if (!row || !row.pgn) return null;
+    if (row.white_user_id !== requesterId && row.black_user_id !== requesterId) return null;
+
+    return {
+      id: row.id,
+      pool: row.pool,
+      rated: row.rated === 1,
+      whiteId: row.white_user_id,
+      blackId: row.black_user_id,
+      whiteName: row.white_name,
+      blackName: row.black_name,
+      winner: row.winner,
+      reason: row.reason,
+      plyCount: row.ply_count,
+      pgn: row.pgn,
+      finishedAt: row.finished_at,
+    };
   }
 
   getRecentMatches(userId: string, limit = 20): MatchSummary[] {
@@ -1536,6 +1684,240 @@ export class AccountStore {
       blackEloAfter: r.black_elo_after,
       finishedAt: r.finished_at,
     }));
+  }
+
+  countPendingFriendRequests(userId: string): number {
+    const row = this.db
+      .prepare("SELECT COUNT(*) AS c FROM friendships WHERE addressee_id = ? AND status = 'pending'")
+      .get(userId) as { c: number };
+    return row.c;
+  }
+
+  areFriends(userA: string, userB: string): boolean {
+    if (!userA || !userB || userA === userB) return false;
+    const row = this.db
+      .prepare(`
+        SELECT 1 FROM friendships
+        WHERE status = 'accepted'
+          AND ((requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?))
+        LIMIT 1
+      `)
+      .get(userA, userB, userB, userA);
+    return Boolean(row);
+  }
+
+  getFriendsOverview(
+    userId: string,
+    getPresence: (friendId: string) => { status: FriendPresenceStatus; activeRoomCode?: string | null },
+  ): FriendsOverview {
+    const friendRows = this.db
+      .prepare(`
+        SELECT u.id, u.username, u.display_name, u.champion, u.level, COALESCE(r.elo, ?) AS elo
+        FROM friendships f
+        JOIN users u ON u.id = CASE WHEN f.requester_id = ? THEN f.addressee_id ELSE f.requester_id END
+        LEFT JOIN ratings r ON r.user_id = u.id AND r.pool = 'pvp'
+        WHERE f.status = 'accepted' AND (f.requester_id = ? OR f.addressee_id = ?)
+        ORDER BY u.display_name COLLATE NOCASE ASC
+      `)
+      .all(DEFAULT_RATING, userId, userId, userId) as Array<{
+      id: string;
+      username: string | null;
+      display_name: string;
+      champion: number;
+      level: number;
+      elo: number;
+    }>;
+
+    const statusOrder: Record<FriendPresenceStatus, number> = {
+      online: 0,
+      'in-match': 1,
+      offline: 2,
+    };
+
+    const friends: FriendEntry[] = friendRows
+      .map((r) => {
+        const pres = getPresence(r.id);
+        return {
+          id: r.id,
+          username: r.username,
+          nickname: r.display_name,
+          champion: r.champion,
+          rating: r.elo,
+          tier: ratingToTier(r.elo),
+          level: r.level,
+          status: pres.status,
+          activeRoomCode: pres.activeRoomCode ?? null,
+        };
+      })
+      .sort((a, b) => statusOrder[a.status] - statusOrder[b.status] || b.rating - a.rating);
+
+    const incomingRows = this.db
+      .prepare(`
+        SELECT u.id, u.username, u.display_name, u.champion, COALESCE(r.elo, ?) AS elo, f.created_at
+        FROM friendships f
+        JOIN users u ON u.id = f.requester_id
+        LEFT JOIN ratings r ON r.user_id = u.id AND r.pool = 'pvp'
+        WHERE f.addressee_id = ? AND f.status = 'pending'
+        ORDER BY f.created_at DESC
+      `)
+      .all(DEFAULT_RATING, userId) as Array<{
+      id: string;
+      username: string | null;
+      display_name: string;
+      champion: number;
+      elo: number;
+      created_at: number;
+    }>;
+
+    const outgoingRows = this.db
+      .prepare(`
+        SELECT u.id, u.username, u.display_name, u.champion, COALESCE(r.elo, ?) AS elo, f.created_at
+        FROM friendships f
+        JOIN users u ON u.id = f.addressee_id
+        LEFT JOIN ratings r ON r.user_id = u.id AND r.pool = 'pvp'
+        WHERE f.requester_id = ? AND f.status = 'pending'
+        ORDER BY f.created_at DESC
+      `)
+      .all(DEFAULT_RATING, userId) as Array<{
+      id: string;
+      username: string | null;
+      display_name: string;
+      champion: number;
+      elo: number;
+      created_at: number;
+    }>;
+
+    const incoming: FriendRequestEntry[] = incomingRows.map((r) => ({
+      id: r.id,
+      direction: 'incoming',
+      username: r.username,
+      nickname: r.display_name,
+      champion: r.champion,
+      rating: r.elo,
+      tier: ratingToTier(r.elo),
+      createdAt: r.created_at,
+    }));
+
+    const outgoing: FriendRequestEntry[] = outgoingRows.map((r) => ({
+      id: r.id,
+      direction: 'outgoing',
+      username: r.username,
+      nickname: r.display_name,
+      champion: r.champion,
+      rating: r.elo,
+      tier: ratingToTier(r.elo),
+      createdAt: r.created_at,
+    }));
+
+    return { friends, incoming, outgoing };
+  }
+
+  sendFriendRequest(
+    requesterId: string,
+    target: { userId?: string; username?: string },
+  ):
+    | { ok: true; status: 'pending' | 'accepted'; targetId: string }
+    | { ok: false; status: number; error: string } {
+    const requester = this.db
+      .prepare('SELECT id, kind FROM users WHERE id = ?')
+      .get(requesterId) as { id: string; kind: UserKind } | undefined;
+    if (!requester || requester.kind !== 'registered') {
+      return { ok: false, status: 403, error: 'Sign in with a free account to add friends.' };
+    }
+
+    let targetRow: { id: string; kind: UserKind; is_seed: number } | undefined;
+    if (target.userId) {
+      targetRow = this.db
+        .prepare('SELECT id, kind, is_seed FROM users WHERE id = ?')
+        .get(target.userId) as { id: string; kind: UserKind; is_seed: number } | undefined;
+    } else if (target.username) {
+      const clean = target.username.trim().replace(/^@+/, '');
+      if (!clean) {
+        return { ok: false, status: 400, error: 'Enter a username to add.' };
+      }
+      targetRow = this.db
+        .prepare('SELECT id, kind, is_seed FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1')
+        .get(clean) as { id: string; kind: UserKind; is_seed: number } | undefined;
+    }
+
+    if (!targetRow) {
+      return { ok: false, status: 404, error: 'Player not found. Check the @username and try again.' };
+    }
+    if (targetRow.id === requesterId) {
+      return { ok: false, status: 400, error: 'You cannot add yourself as a friend.' };
+    }
+    if (targetRow.is_seed === 1) {
+      return { ok: false, status: 400, error: 'House bots cannot be added as friends.' };
+    }
+    if (targetRow.kind !== 'registered') {
+      return { ok: false, status: 400, error: 'Only registered players can be added as friends.' };
+    }
+
+    const now = Date.now();
+    const existing = this.db
+      .prepare(`
+        SELECT requester_id, addressee_id, status FROM friendships
+        WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)
+        LIMIT 1
+      `)
+      .get(requesterId, targetRow.id, targetRow.id, requesterId) as
+      | { requester_id: string; addressee_id: string; status: 'pending' | 'accepted' }
+      | undefined;
+
+    if (existing) {
+      if (existing.status === 'accepted') {
+        return { ok: true, status: 'accepted', targetId: targetRow.id };
+      }
+      // If the other player already sent us a request, accept it immediately!
+      if (existing.requester_id === targetRow.id) {
+        this.db
+          .prepare("UPDATE friendships SET status = 'accepted', updated_at = ? WHERE requester_id = ? AND addressee_id = ?")
+          .run(now, targetRow.id, requesterId);
+        return { ok: true, status: 'accepted', targetId: targetRow.id };
+      }
+      return { ok: true, status: 'pending', targetId: targetRow.id };
+    }
+
+    this.db
+      .prepare(`
+        INSERT INTO friendships (requester_id, addressee_id, status, created_at, updated_at)
+        VALUES (?, ?, 'pending', ?, ?)
+      `)
+      .run(requesterId, targetRow.id, now, now);
+
+    return { ok: true, status: 'pending', targetId: targetRow.id };
+  }
+
+  respondFriendRequest(
+    userId: string,
+    requesterId: string,
+    accept: boolean,
+  ): { ok: boolean; status?: number; error?: string } {
+    const existing = this.db
+      .prepare("SELECT 1 FROM friendships WHERE requester_id = ? AND addressee_id = ? AND status = 'pending'")
+      .get(requesterId, userId);
+    if (!existing) {
+      return { ok: false, status: 404, error: 'Friend request not found.' };
+    }
+    if (accept) {
+      this.db
+        .prepare("UPDATE friendships SET status = 'accepted', updated_at = ? WHERE requester_id = ? AND addressee_id = ?")
+        .run(Date.now(), requesterId, userId);
+    } else {
+      this.db
+        .prepare('DELETE FROM friendships WHERE requester_id = ? AND addressee_id = ?')
+        .run(requesterId, userId);
+    }
+    return { ok: true };
+  }
+
+  removeFriend(userId: string, otherId: string): void {
+    this.db
+      .prepare(`
+        DELETE FROM friendships
+        WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)
+      `)
+      .run(userId, otherId, otherId, userId);
   }
 
   pruneInactiveGuests(maxAgeMs = 30 * 24 * 60 * 60 * 1000): { sessionsDeleted: number; guestsDeleted: number } {

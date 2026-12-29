@@ -216,6 +216,55 @@ test('live Socket.io: create, join, acked move, and stale-ply idempotency guard'
   }
 });
 
+test('Royal Accord broadcasts a slap only for the matching opponent decline', async () => {
+  const env = await startTestServer();
+  try {
+    const [a, b] = await Promise.all([env.connect(), env.connect()]);
+    const created = waitForEvent<RoomState>(a, 'state');
+    a.emit('enter', 'Alice', DEFAULT_OPTS, null, 1);
+    const { code } = await created;
+    const joined = [a, b].map(client => waitForEvent<RoomState>(client, 'state', s => s.names.length === 2));
+    b.emit('enter', 'Bob', DEFAULT_OPTS, code, 2);
+    const [{ matchId }] = await Promise.all(joined);
+
+    async function sendBoth(socket: Socket, action: string, data?: unknown) {
+      const updates = [a, b].map(client => waitForEvent<RoomState>(client, 'state'));
+      const ack = await emitAction(socket, action, data, matchId);
+      assert.equal(ack.ok, true, ack.reason);
+      const [first, second] = await Promise.all(updates);
+      assert.deepEqual(first, second);
+      return first;
+    }
+    const offered = await sendBoth(a, 'offer-draw');
+    assert.equal(offered.drawOffer, 0);
+    assert.ok(offered.drawOfferId);
+    const withdrawn = await sendBoth(a, 'withdraw-draw', offered.drawOfferId);
+    assert.equal(withdrawn.drawOffer, null);
+    assert.equal(withdrawn.drawDeclined, undefined);
+    const fresh = await sendBoth(a, 'offer-draw');
+    assert.notEqual(fresh.drawOfferId, offered.drawOfferId);
+    for (const action of ['accept-draw', 'decline']) {
+      assert.equal((await emitAction(b, action, offered.drawOfferId, matchId)).ok, false);
+    }
+    const declined = await sendBoth(b, 'decline', fresh.drawOfferId);
+    assert.deepEqual(declined.drawDeclined, { offerId: fresh.drawOfferId, by: 1 });
+    assert.equal(declined.drawOffer, null);
+    assert.equal(declined.result, null);
+    const reversed = await sendBoth(b, 'offer-draw');
+    assert.equal(reversed.drawDeclined, undefined);
+    const moved = await sendBoth(a, 'move', { from: 'e2', to: 'e4', expectedPly: 0 });
+    assert.equal(moved.drawOffer, null);
+    assert.equal(moved.drawDeclined, undefined);
+    assert.equal((await emitAction(a, 'accept-draw', reversed.drawOfferId, matchId)).ok, false);
+    const last = await sendBoth(b, 'offer-draw');
+    const accepted = await sendBoth(a, 'accept-draw', last.drawOfferId);
+    assert.equal(accepted.drawDeclined, undefined);
+    assert.deepEqual(accepted.result, { winner: 'draw', reason: 'draw-agreement' });
+  } finally {
+    await env.cleanup();
+  }
+});
+
 test('live Socket.io: hard disconnect and fresh socket resume restores seat', async () => {
   const env = await startTestServer();
   try {
@@ -1007,6 +1056,191 @@ test('Friend room host choosing Black assigns Seat 0 Black and Seat 1 White (who
     assert.equal(whiteOk.ok, true);
     const blackOk = await emitAction(sHost, 'move', { from: 'e7', to: 'e5', expectedPly: 1 }, ready.matchId);
     assert.equal(blackOk.ok, true);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('Fischer increment adds seconds on move and /api/matches/:id serves cross-device PGN replay', async () => {
+  const env = await startTestServer();
+  try {
+    const r1 = await fetch(`${env.url}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'IncWhite', email: 'incw@example.com', password: 'password123' }),
+    });
+    const c1 = extractCookie(r1);
+    const r2 = await fetch(`${env.url}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'IncBlack', email: 'incb@example.com', password: 'password123' }),
+    });
+    const c2 = extractCookie(r2);
+
+    const s1 = await env.connect(c1);
+    const s2 = await env.connect(c2);
+    const createdP = waitForEvent<RoomState>(s1, 'state', (s) => s.names.length === 1);
+    s1.emit(
+      'enter',
+      'IncWhite',
+      { mode: 'friend', seconds: 180, increment: 2, series: false, rated: false, difficulty: 'Medium' },
+      null,
+      1,
+    );
+    const created = await createdP;
+    assert.equal(created.options.increment, 2);
+
+    const readyP = waitForEvent<RoomState>(s1, 'state', (s) => s.names.length === 2);
+    s2.emit(
+      'enter',
+      'IncBlack',
+      { mode: 'friend', seconds: 180, increment: 2, series: false, rated: false, difficulty: 'Medium' },
+      created.code,
+      2,
+    );
+    const ready = await readyP;
+
+    const afterMove1P = waitForEvent<RoomState>(s1, 'state', (s) => s.moves.length === 1);
+    await emitAction(s1, 'move', { from: 'f2', to: 'f3', expectedPly: 0 }, ready.matchId);
+    const afterMove1 = await afterMove1P;
+    // White started at 180,000ms and gained +2,000ms Fischer increment
+    assert.ok(afterMove1.clocks[0] > 180_000);
+
+    await emitAction(s2, 'move', { from: 'e7', to: 'e5', expectedPly: 1 }, ready.matchId);
+    await emitAction(s1, 'move', { from: 'g2', to: 'g4', expectedPly: 2 }, ready.matchId);
+    const endedP = waitForEvent<RoomState>(s1, 'state', (s) => s.result !== null);
+    await emitAction(s2, 'move', { from: 'd8', to: 'h4', expectedPly: 3 }, ready.matchId);
+    await endedP;
+
+    const historyRes = await fetch(`${env.url}/api/matches/me`, { headers: { cookie: c1 } });
+    const historyData = (await historyRes.json()) as { matches: Array<{ id: string }> };
+    assert.ok(historyData.matches.length >= 1);
+
+    const replayRes = await fetch(`${env.url}/api/matches/${historyData.matches[0].id}`, {
+      headers: { cookie: c1 },
+    });
+    assert.equal(replayRes.status, 200);
+    const replayData = (await replayRes.json()) as { ok: boolean; replay: { pgn: string } };
+    assert.equal(replayData.ok, true);
+    assert.ok(replayData.replay.pgn.includes('Qh4#'));
+
+    const blitzLbRes = await fetch(`${env.url}/api/leaderboard?pool=blitz`);
+    assert.equal(blitzLbRes.status, 200);
+    const blitzLb = (await blitzLbRes.json()) as { pool: string };
+    assert.equal(blitzLb.pool, 'blitz');
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('Presence, live spectate list, friendships, and direct friend challenges work end-to-end', async () => {
+  const env = await startTestServer();
+  try {
+    const rAlice = await fetch(`${env.url}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'AliceSocial', email: 'alice.social@example.com', password: 'password123' }),
+    });
+    const cAlice = extractCookie(rAlice);
+    const aliceBody = (await rAlice.json()) as { account: { id: string } };
+
+    const rBob = await fetch(`${env.url}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'BobSocial', email: 'bob.social@example.com', password: 'password123' }),
+    });
+    const cBob = extractCookie(rBob);
+    const bobBody = (await rBob.json()) as { account: { id: string } };
+
+    // Both ping presence
+    const pAlice1 = await fetch(`${env.url}/api/presence?vid=tabA`, { headers: { cookie: cAlice } });
+    assert.equal(pAlice1.status, 200);
+    const pBob1 = await fetch(`${env.url}/api/presence?vid=tabB`, { headers: { cookie: cBob } });
+    const pBob1Data = (await pBob1.json()) as { online: number; pendingFriendRequests: number };
+    assert.ok(pBob1Data.online >= 2);
+    assert.equal(pBob1Data.pendingFriendRequests, 0);
+
+    // Alice sends friend request to @BobSocial
+    const reqRes = await fetch(`${env.url}/api/friends/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cAlice },
+      body: JSON.stringify({ username: '@BobSocial' }),
+    });
+    assert.equal(reqRes.status, 200);
+    const reqData = (await reqRes.json()) as { ok: boolean; status: string };
+    assert.equal(reqData.ok, true);
+    assert.equal(reqData.status, 'pending');
+
+    // Bob sees pendingFriendRequests === 1 in presence heartbeat
+    const pBob2 = await fetch(`${env.url}/api/presence?vid=tabB`, { headers: { cookie: cBob } });
+    const pBob2Data = (await pBob2.json()) as { pendingFriendRequests: number };
+    assert.equal(pBob2Data.pendingFriendRequests, 1);
+
+    // Bob accepts Alice's request
+    const accRes = await fetch(`${env.url}/api/friends/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cBob },
+      body: JSON.stringify({ requesterId: aliceBody.account.id, accept: true }),
+    });
+    assert.equal(accRes.status, 200);
+
+    // Alice sees Bob as online friend
+    const friendsRes = await fetch(`${env.url}/api/friends`, { headers: { cookie: cAlice } });
+    const friendsData = (await friendsRes.json()) as {
+      friends: Array<{ id: string; status: string }>;
+    };
+    assert.equal(friendsData.friends.length, 1);
+    assert.equal(friendsData.friends[0].id, bobBody.account.id);
+    assert.equal(friendsData.friends[0].status, 'online');
+
+    // Alice opens a waiting room and sends Bob a direct challenge
+    const sAlice = await env.connect(cAlice);
+    const createdP = waitForEvent<RoomState>(sAlice, 'state', (s) => s.names.length === 1);
+    sAlice.emit(
+      'enter',
+      'AliceSocial',
+      { mode: 'friend', seconds: 300, series: false, rated: false, difficulty: 'Medium' },
+      null,
+      4,
+    );
+    const created = await createdP;
+
+    const chRes = await fetch(`${env.url}/api/challenges`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cAlice },
+      body: JSON.stringify({
+        toUserId: bobBody.account.id,
+        roomCode: created.code,
+        options: created.options,
+      }),
+    });
+    assert.equal(chRes.status, 200);
+
+    // Bob sees the incoming challenge on his presence heartbeat
+    const pBob3 = await fetch(`${env.url}/api/presence?vid=tabB`, { headers: { cookie: cBob } });
+    const pBob3Data = (await pBob3.json()) as {
+      incomingChallenges: Array<{ id: string; roomCode: string; fromNickname: string }>;
+    };
+    assert.equal(pBob3Data.incomingChallenges.length, 1);
+    assert.equal(pBob3Data.incomingChallenges[0].roomCode, created.code);
+
+    // Bob accepts the challenge and joins Alice's room
+    const chAccRes = await fetch(`${env.url}/api/challenges/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cBob },
+      body: JSON.stringify({ challengeId: pBob3Data.incomingChallenges[0].id, accept: true }),
+    });
+    assert.equal(chAccRes.status, 200);
+
+    const sBob = await env.connect(cBob);
+    const startedP = waitForEvent<RoomState>(sAlice, 'state', (s) => s.names.length === 2);
+    sBob.emit('enter', 'BobSocial', created.options, created.code, 1);
+    await startedP;
+
+    // Live rooms endpoint lists the active match for Spectate!
+    const liveRes = await fetch(`${env.url}/api/rooms/live`);
+    const liveData = (await liveRes.json()) as { rooms: Array<{ code: string; names: string[] }> };
+    assert.ok(liveData.rooms.some((r) => r.code === created.code));
   } finally {
     await env.cleanup();
   }

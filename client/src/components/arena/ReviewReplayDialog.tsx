@@ -34,6 +34,10 @@ import {
 } from '@arcade-chess/shared';
 import type { BoardPieceCell, LastMoveInfo, LegalTargetInfo } from '../../hooks/useChessGame';
 import { analyzeGameAsync } from '../../lib/botEngine';
+import {
+  analyzePositionStockfish,
+  refineGameWithStockfish,
+} from '../../lib/stockfishClient';
 import { PIECE_DISPLAY_NAMES } from '../../lib/boardArrows';
 import type { ArchivedMatch } from '../../lib/matchArchive';
 import type { MoveQuality } from '../../lib/moveQuality';
@@ -67,7 +71,7 @@ interface VariationMove {
 }
 
 interface ReviewReplayDialogProps {
-  match: Omit<ArchivedMatch, 'result'> & { result: GameResult | null };
+  match: Omit<ArchivedMatch, 'result'> & { result: GameResult | null; startFen?: string };
   preferences: UserPreferences;
   onClose: () => void;
   title?: string;
@@ -98,6 +102,7 @@ export function ReviewReplayDialog({
   const [autoPlay, setAutoPlay] = useState(false);
   const [evals, setEvals] = useState<PositionEval[]>([]);
   const [analyzing, setAnalyzing] = useState(!fairPlayLock);
+  const [engineLabel, setEngineLabel] = useState<'Fast' | 'SF19'>('Fast');
   const [copied, setCopied] = useState<'pgn' | 'fen' | ''>('');
 
   // What-If / Explore Counter-Move Sandbox state
@@ -119,19 +124,31 @@ export function ReviewReplayDialog({
     }
     let cancelled = false;
     setAnalyzing(true);
-    const startFen = new Chess().fen();
+    setEngineLabel('Fast');
+    const startFen = match.startFen ?? new Chess().fen();
     const fens = [startFen, ...match.moves.map((m) => m.fenAfter)];
-    void analyzeGameAsync(fens).then((res) => {
+    void analyzeGameAsync(fens).then((baseline) => {
       if (cancelled) return;
-      setEvals(res);
+      setEvals(baseline);
       setAnalyzing(false);
+      // Progressively upgrade review evals & accuracy to Stockfish 19 WASM
+      void refineGameWithStockfish(
+        fens,
+        baseline,
+        (upgraded) => {
+          if (cancelled) return;
+          setEvals(upgraded);
+          setEngineLabel('SF19');
+        },
+        () => cancelled,
+      );
     });
     return () => {
       cancelled = true;
     };
   }, [match, fairPlayLock]);
 
-  // Evaluate the live What-If variation position off the main thread
+  // Evaluate the live What-If variation position with Stockfish 19 (fast worker fallback)
   const lastVarFen = variationMoves.length > 0 ? variationMoves[variationMoves.length - 1].fenAfter : null;
   useEffect(() => {
     if (!canExplore || !lastVarFen) {
@@ -141,11 +158,20 @@ export function ReviewReplayDialog({
     }
     let cancelled = false;
     setVarAnalyzing(true);
-    void analyzeGameAsync([lastVarFen]).then((res) => {
+    void (async () => {
+      const sfRes = await analyzePositionStockfish(lastVarFen);
       if (cancelled) return;
-      setVarEval(res[0] ?? null);
+      if (sfRes) {
+        setVarEval(sfRes);
+        setEngineLabel('SF19');
+        setVarAnalyzing(false);
+        return;
+      }
+      const fallback = await analyzeGameAsync([lastVarFen]);
+      if (cancelled) return;
+      setVarEval(fallback[0] ?? null);
       setVarAnalyzing(false);
-    });
+    })();
     return () => {
       cancelled = true;
     };
@@ -228,8 +254,8 @@ export function ReviewReplayDialog({
 
   const baseFen = useMemo(() => {
     const target = ply > 0 ? match.moves[ply - 1] : null;
-    return target ? target.fenAfter : new Chess().fen();
-  }, [match.moves, ply]);
+    return target ? target.fenAfter : match.startFen ?? new Chess().fen();
+  }, [match.moves, match.startFen, ply]);
 
   const activeFen = lastVarFen ?? baseFen;
 
@@ -737,6 +763,11 @@ export function ReviewReplayDialog({
             <div className="studio-head-title">
               <div className="studio-title-row">
                 <h2>{title}</h2>
+                {!fairPlayLock && engineLabel === 'SF19' && (
+                  <span className="studio-sf-badge" title="Analyzed with Stockfish 19 WASM">
+                    SF 19
+                  </span>
+                )}
                 {canExplore && (
                   <span
                     className={'studio-explore-badge' + (isExploring ? ' live' : '')}

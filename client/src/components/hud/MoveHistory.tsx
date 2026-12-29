@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, SkipBack, SkipForward } from 'lucide-react';
 import { getPieceAssetPath, type MoveRecord } from '@arcade-chess/shared';
 import { PIECE_DISPLAY_NAMES } from '../../lib/boardArrows';
@@ -14,7 +14,7 @@ interface MoveHistoryProps {
   columns?: { white: string; black: string };
 }
 
-export function MoveHistory({
+export const MoveHistory = memo(function MoveHistory({
   moves,
   grades = {},
   pieceSet,
@@ -83,6 +83,8 @@ export function MoveHistory({
                       src={getPieceAssetPath(move.color, move.piece, pieceSet)}
                       alt=""
                       draggable={false}
+                      loading="lazy"
+                      decoding="async"
                     />
                     <span className="move-san">{move.san}</span>
                     {grades[move.ply] && (
@@ -139,4 +141,4 @@ export function MoveHistory({
       )}
     </div>
   );
-}
+});

@@ -99,7 +99,7 @@ export function MatchEntrance({
         {/* Top-Left Crimson Slash Plate: Opponent */}
         <div className="clash-plate rival">
           <div className="clash-emblem">
-            <img src={`/assets/emote-${rivalChampion}.png`} alt="" draggable={false} />
+            <img src={`/assets/emote-${rivalChampion}.webp`} alt="" draggable={false} decoding="async" />
           </div>
           <div className="clash-copy">
             <h2>{rivalName}</h2>
@@ -132,7 +132,7 @@ export function MatchEntrance({
         {/* Bottom-Right Sapphire Slash Plate: Player */}
         <div className="clash-plate player">
           <div className="clash-emblem">
-            <img src={`/assets/emote-${playerChampion}.png`} alt="" draggable={false} />
+            <img src={`/assets/emote-${playerChampion}.webp`} alt="" draggable={false} decoding="async" />
           </div>
           <div className="clash-copy">
             <h2>{playerName}</h2>

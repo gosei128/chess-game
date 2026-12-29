@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { InlineRank } from '../hud/RankBadge';
 import {
@@ -15,10 +15,12 @@ import {
   type Square,
   type UserPreferences,
 } from '@arcade-chess/shared';
-import { useChessGame, type BoardPieceCell, type LastMoveInfo } from '../../hooks/useChessGame';
+import { useChessGame, type BoardPieceCell, type LastMoveInfo, type LegalTargetInfo } from '../../hooks/useChessGame';
+import { MatchClockStore } from '../../hooks/useMatchClock';
 import { useMoveGrades } from '../../hooks/useMoveGrades';
 import { ARCADE_EMOTES, type ArcadeProfile, type EmoteDef } from '../../lib/arcadeState';
 import { BOT_PROFILES, analyzeGameAsync, chooseBotMoveAsync } from '../../lib/botEngine';
+import { refineGameWithStockfish } from '../../lib/stockfishClient';
 import {
   buildPgn,
   computeReviewStats,
@@ -38,16 +40,29 @@ import { EvalGraph } from './EvalGraph';
 import { MatchEntrance } from './MatchEntrance';
 import { ArcadeRightRail } from '../hud/ArcadeRightRail';
 import { BestOfThreeBanner } from '../hud/BestOfThreeBanner';
-import { KingStomp } from '../hud/KingStomp';
 import { seriesReward } from './seriesReward';
-
-import { GameOverModal } from '../hud/GameOverModal';
-import { RoyalForge, usePromotionPlayback } from '../hud/RoyalForge';
+import { usePromotionPlayback } from '../../hooks/usePromotionPlayback';
+import { useDrawOffer } from './useDrawOffer';
 import { rankPromotion } from '../../lib/rankPromotion';
 import type { AuthModalMode } from '../hud/AuthModal';
 import { Dialog } from '../hud/NavOverlays';
 import { PlayerCard } from '../hud/PlayerCard';
-import { ReviewReplayDialog } from './ReviewReplayDialog';
+
+const KingStomp = lazy(() =>
+  import('../hud/KingStomp').then((m) => ({ default: m.KingStomp })),
+);
+const GameOverModal = lazy(() =>
+  import('../hud/GameOverModal').then((m) => ({ default: m.GameOverModal })),
+);
+const RoyalForge = lazy(() =>
+  import('../hud/RoyalForge').then((m) => ({ default: m.RoyalForge })),
+);
+const RoyalAccord = lazy(() =>
+  import('../hud/RoyalAccord').then((m) => ({ default: m.RoyalAccord })),
+);
+const ReviewReplayDialog = lazy(() =>
+  import('./ReviewReplayDialog').then((m) => ({ default: m.ReviewReplayDialog })),
+);
 
 import type { AccountProfile, MatchOptions, Seat } from '@arcade-chess/shared';
 import type { FriendRoom } from '../../hooks/useFriendRoom';
@@ -96,6 +111,11 @@ interface SoloArenaProps {
 }
 
 const EMOTE_COOLDOWN_MS = 2500;
+const EMPTY_LEGAL_TARGETS = new Map<Square, LegalTargetInfo>();
+const EMPTY_COLORS: PieceColor[] = [];
+const BOTH_COLORS: PieceColor[] = ['w', 'b'];
+const WHITE_ONLY: PieceColor[] = ['w'];
+const BLACK_ONLY: PieceColor[] = ['b'];
 type Panel = 'Draw' | 'Resign' | 'Moves' | 'Emotes' | 'Game' | 'Result' | 'Help' | null;
 export function SoloArena({
   preferences,
@@ -166,7 +186,18 @@ export function SoloArena({
   const [rewardPhase, setRewardPhase] = useState<'pending' | 'flying' | 'landed' | 'done'>('pending');
   const orientation = shared && preferences.autoFlipSolo ? state.turn : manual;
   const [pendingXp, setPendingXp] = useState(0);
-  const [clock, setClock] = useState([roundSecs * 1000, roundSecs * 1000]);
+  const clockStoreRef = useRef<MatchClockStore | null>(null);
+  if (!clockStoreRef.current) {
+    clockStoreRef.current = new MatchClockStore(roundSecs * 1000, roundSecs * 1000);
+  }
+  const clockStore = clockStoreRef.current;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const ended = useRef(false);
   const checkmateTimerRef = useRef<number | null>(null);
   const lastLowTimeSecRef = useRef<number | null>(null);
@@ -194,7 +225,11 @@ export function SoloArena({
     ? [room.wins[seat], room.wins[other]]
     : [wins[0] + Number(result?.winner === player), wins[1] + Number(result?.winner === rival)];
   const complete = !options.series || score.includes(2);
-  const promotion = panel === 'Result' && result ? rankPromotion(room, seat, !!spectator, complete) : null;
+  const draw = useDrawOffer(room, seat, !!spectator, !!offline);
+  const drawPhase = result && result.reason !== 'draw-agreement' ? undefined : draw.phase;
+  const answeringDraw = drawPhase === 'incoming';
+  const promotion = panel === 'Result' && result && drawPhase !== 'accepted'
+    ? rankPromotion(room, seat, !!spectator, complete) : null;
   const finishPromotion = usePromotionPlayback(promotion?.id, preferences.reducedFx);
   const reward = seriesReward(options.series, room?.result?.winner ?? result?.winner, player, score);
   const displayedScore = reward && !preferences.reducedFx &&
@@ -206,13 +241,6 @@ export function SoloArena({
         piece.type === 'k' && piece.color !== result?.winner)?.[0]
     : null;
 
-  useEffect(() => {
-    if (!options.series || preferences.reducedFx || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    void import('../hud/kingStompRuntime')
-      .then(({ kingStomp }) => kingStomp.preload())
-      .catch(() => { /* Retry on win. The score also works without Rive. */ });
-  }, [options.series, preferences.reducedFx]);
-
   const revealResult = useCallback(() => {
     if (checkmateTimerRef.current) window.clearTimeout(checkmateTimerRef.current);
     checkmateTimerRef.current = null;
@@ -220,12 +248,16 @@ export function SoloArena({
     setPanel('Result');
   }, []);
 
-  function finishBoardEffect(skipped = false) {
+  const rewardRef = useRef(reward);
+  rewardRef.current = reward;
+
+  const finishBoardEffect = useCallback((skipped = false) => {
     if (checkmateTimerRef.current) window.clearTimeout(checkmateTimerRef.current);
     checkmateTimerRef.current = null;
-    if (reward) setCheckmateFx(null);
+    const currentReward = rewardRef.current;
+    if (currentReward) setCheckmateFx(null);
     else setCheckmateFx((prev) => prev ? { ...prev, finisherActive: false } : null);
-    if (reward && !skipped && !reducedFxRef.current &&
+    if (currentReward && !skipped && !reducedFxRef.current &&
         !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setPanel(null);
       setReviewPly(null);
@@ -233,16 +265,21 @@ export function SoloArena({
     } else {
       revealResult();
     }
-  }
+  }, [revealResult]);
+
+  const handleCheckmateImpact = useCallback(() => setShakeKey((k) => k + 1), []);
+  const handleQueuePremove = useCallback((from: Square, to: Square) => setPremove({ from, to }), []);
+  const handleCancelPremove = useCallback(() => setPremove(null), []);
   const volt = useMoveGrades(
     state.moves,
     !preferences.reducedFx && !paused && !waiting && !result && reviewPly === null && !panel,
     room
       ? { player, initialPly: room.moves.length, spectator: !!spectator, gameOver: Boolean(result) }
       : null,
+    Boolean(preferences.liveEngineGrading),
   );
   // A local cut-in takes no time off either clock. Room clocks stay server-authoritative.
-  const holdPlay = paused || showEntrance || (volt.active && !room);
+  const holdPlay = paused || showEntrance || (!room && (volt.active || answeringDraw));
 
   // Apply accepted moves in order, including any missed during reconnection.
   const played = useRef(0);
@@ -265,8 +302,8 @@ export function SoloArena({
       const activeIdx = room.moves.length % 2 === 0 ? 0 : 1;
       nextClocks[activeIdx] = Math.max(0, nextClocks[activeIdx] - transitMs);
     }
-    setClock(nextClocks);
-  }, [room, commitMove, clockOffsetMs, roundSecs]);
+    clockStore.setBoth(nextClocks[0] ?? 0, nextClocks[1] ?? 0);
+  }, [room, commitMove, clockOffsetMs, roundSecs, clockStore]);
 
   // Snap back to live position whenever a new move is played
   useEffect(() => {
@@ -447,40 +484,51 @@ export function SoloArena({
     };
   }, [options, state.turn, state.fen, result, rival, attemptMove, holdPlay, trapState?.botBookMove]);
 
+  const lastIncrementPlyRef = useRef(0);
   useEffect(() => {
-    if (!roundSecs || !state.moves.length || holdPlay || waiting || result) return;
+    if (room || !roundSecs || !options.increment) return;
+    const ply = state.moves.length;
+    if (ply <= lastIncrementPlyRef.current) {
+      lastIncrementPlyRef.current = ply;
+      return;
+    }
+    const last = state.moves[ply - 1];
+    lastIncrementPlyRef.current = ply;
+    if (!last) return;
+    const moverIdx: 0 | 1 = last.color === 'w' ? 0 : 1;
+    const incMs = options.increment * 1000;
+    clockStore.addMs(moverIdx, incMs);
+  }, [room, roundSecs, options.increment, state.moves, clockStore]);
+
+  useEffect(() => {
+    if (!roundSecs || !state.moves.length || holdPlay || waiting || result) {
+      lastLowTimeSecRef.current = null;
+      return;
+    }
     let last = performance.now();
+    const active: 0 | 1 = state.turn === 'w' ? 0 : 1;
+    let flagged = false;
     const id = setInterval(() => {
       const now = performance.now();
       const elapsed = now - last;
       last = now;
-      const active = state.turn === 'w' ? 0 : 1;
-      setClock((c) => c.map((v, i) => (i === active ? Math.max(0, v - elapsed) : v)));
+      const remaining = clockStore.tick(active, elapsed);
+      const activeSec = Math.ceil(remaining / 1000);
+      if (activeSec > 0 && activeSec <= 20) {
+        if (lastLowTimeSecRef.current !== activeSec) {
+          lastLowTimeSecRef.current = activeSec;
+          soundEngine.playLowTimeTick(soundEnabledRef.current, activeSec <= 10);
+        }
+      } else {
+        lastLowTimeSecRef.current = null;
+      }
+      if (!room && !flagged && remaining <= 0) {
+        flagged = true;
+        flagTimeout(active === 0 ? 'w' : 'b');
+      }
     }, 100);
     return () => clearInterval(id);
-  }, [roundSecs, state.turn, state.moves.length, holdPlay, waiting, result]);
-  useEffect(() => {
-    if (!room && roundSecs && !result && clock.includes(0))
-      flagTimeout(clock[0] === 0 ? 'w' : 'b');
-  }, [clock, result, room, roundSecs, flagTimeout]);
-
-  // Subtle low-time heartbeat/tick SFX when active clock <= 20s
-  useEffect(() => {
-    if (!roundSecs || !state.moves.length || paused || waiting || result) {
-      lastLowTimeSecRef.current = null;
-      return;
-    }
-    const activeMs = clock[state.turn === 'w' ? 0 : 1];
-    const activeSec = Math.ceil(activeMs / 1000);
-    if (activeSec > 0 && activeSec <= 20) {
-      if (lastLowTimeSecRef.current !== activeSec) {
-        lastLowTimeSecRef.current = activeSec;
-        soundEngine.playLowTimeTick(soundEnabledRef.current, activeSec <= 10);
-      }
-    } else {
-      lastLowTimeSecRef.current = null;
-    }
-  }, [clock, roundSecs, paused, result, state.moves.length, state.turn, waiting]);
+  }, [roundSecs, state.turn, state.moves.length, holdPlay, waiting, result, room, flagTimeout, clockStore]);
 
   // FX & Emotes state
   const [activePopup, setActivePopup] = useState<BoardPopupFx | null>(null);
@@ -682,7 +730,7 @@ export function SoloArena({
     }
   }, [friend.reaction, triggerEmoteBubble]);
   useEffect(() => {
-    if (paused || panel || state.pendingPromotion || presenting) return;
+    if (paused || panel || state.pendingPromotion || presenting || answeringDraw) return;
     const key = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
       if (e.key === 'ArrowLeft' && state.moves.length > 0) {
@@ -734,7 +782,7 @@ export function SoloArena({
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [send, paused, panel, state.pendingPromotion, state.moves.length, reviewPly, presenting, premove]);
+  }, [send, paused, panel, state.pendingPromotion, state.moves.length, reviewPly, presenting, premove, answeringDraw]);
 
   // Cleanup timers on unmount
   useEffect(() => {
@@ -793,8 +841,17 @@ export function SoloArena({
     const startFen = new Chess().fen();
     const fens = [startFen, ...state.moves.map((m) => m.fenAfter)];
     void analyzeGameAsync(fens).then((evals) => {
+      if (!mountedRef.current) return;
       setReviewEvals(evals);
       setAnalyzingReview(false);
+      void refineGameWithStockfish(
+        fens,
+        evals,
+        (upgraded) => {
+          if (mountedRef.current) setReviewEvals(upgraded);
+        },
+        () => !mountedRef.current,
+      );
     });
   }, [state.moves, reviewEvals.length]);
 
@@ -872,8 +929,7 @@ export function SoloArena({
   const resolvedPlayerChamp = room?.champions[seat] ?? playerChamp;
   const resolvedRivalChamp =
     room?.champions[other] ?? (shared ? (playerChamp === 1 ? 2 : 1) : botChamp);
-  const botElo =
-    options.difficulty === 'Hard' ? 1450 : options.difficulty === 'Medium' ? 1200 : 950;
+  const botElo = botProfile.elo;
   const playerElo = room ? room.ratings?.[seat] : shared ? undefined : account?.botRating;
   const rivalElo = room ? room.ratings?.[other] : shared ? undefined : botElo;
 
@@ -917,8 +973,9 @@ export function SoloArena({
         pieceSet={preferences.pieceSet}
         wins={options.series ? displayedScore[isRival ? 1 : 0] : undefined}
         championFrame={!isRival && !spectator && preferences.pennantFrame === 'champion'}
-        clock={roundSecs ? Math.ceil(clock[white ? 0 : 1] / 1000) : null}
-        clockMs={roundSecs ? clock[white ? 0 : 1] : null}
+        clock={null}
+        clockStore={roundSecs ? clockStore : null}
+        clockSide={roundSecs ? (white ? 0 : 1) : undefined}
         reaction={
           activeEmote?.sender === (isRival ? 'opponent' : 'player') ? activeEmote.emote : undefined
         }
@@ -987,7 +1044,13 @@ export function SoloArena({
           Undo
         </button>
       )}
-      <button disabled={waiting} onClick={() => setPanel('Draw')}>
+      <button disabled={waiting} onClick={() => {
+        if (room) setPanel('Draw');
+        else {
+          setPanel(null);
+          draw.setLocal('incoming');
+        }
+      }}>
         <Handshake />
         {room?.drawOffer === seat ? 'Draw offered' : 'Draw'}
       </button>
@@ -1010,9 +1073,18 @@ export function SoloArena({
     </>
   );
   function confirm() {
-    if (room) friend.send(panel === 'Draw' ? 'draw' : 'resign');
-    else if (panel === 'Draw') agreeDraw();
+    if (room) friend.send(panel === 'Draw' ? 'offer-draw' : 'resign');
     else resign(shared ? state.turn : player);
+    setPanel(null);
+  }
+  function answerDraw(accept: boolean) {
+    if (!answeringDraw) return;
+    if (room) {
+      friend.send(accept ? 'accept-draw' : 'decline', room.drawOfferId);
+    } else {
+      draw.setLocal(accept ? 'accepted' : 'declined');
+      if (accept) agreeDraw();
+    }
     setPanel(null);
   }
   return (
@@ -1133,25 +1205,6 @@ export function SoloArena({
                 <Eye /> {room.spectators} watching live
               </span>
             )}
-            {!spectator && !result && room.drawOffer === other && (
-              <div className="draw-offer-banner" role="alert">
-                <span>{rivalName} offers a draw</span>
-                <button
-                  type="button"
-                  className="draw-accept"
-                  onClick={() => friend.send('draw')}
-                >
-                  <Check /> Accept
-                </button>
-                <button
-                  type="button"
-                  className="draw-decline"
-                  onClick={() => friend.send('decline')}
-                >
-                  <X /> Decline
-                </button>
-              </div>
-            )}
           </div>
         )}
         <div className="compact">{person(orientation === 'w' ? 'b' : 'w')}</div>
@@ -1171,7 +1224,7 @@ export function SoloArena({
             boardTheme={preferences.boardTheme}
             trailFx={preferences.trailFx}
             selectedSquare={reviewBoard ? null : state.selectedSquare}
-            legalTargets={reviewBoard ? new Map() : state.legalTargets}
+            legalTargets={reviewBoard ? EMPTY_LEGAL_TARGETS : state.legalTargets}
             lastMove={reviewBoard ? reviewBoard.last : state.lastMove}
             hintArrow={bestMoveHintArrow}
             grade={volt.grades[reviewPly ?? state.moves.length]}
@@ -1179,7 +1232,7 @@ export function SoloArena({
             checkedKingSquare={reviewBoard ? reviewBoard.checkedKing : state.checkedKingSquare}
             checkmateFx={reviewBoard ? null : checkmateFx}
             soundEnabled={preferences.soundEnabled}
-            onCheckmateImpact={() => setShakeKey((k) => k + 1)}
+            onCheckmateImpact={handleCheckmateImpact}
             onFinishCheckmate={finishBoardEffect}
             pendingPromotion={result || reviewBoard ? null : state.pendingPromotion}
             activePopup={reviewBoard || volt.active ? null : activePopup}
@@ -1195,11 +1248,11 @@ export function SoloArena({
               Boolean(reviewBoard) ||
               spectator
             }
-            allowedColors={spectator ? [] : shared ? ['w', 'b'] : [player]}
+            allowedColors={spectator ? EMPTY_COLORS : shared ? BOTH_COLORS : player === 'w' ? WHITE_ONLY : BLACK_ONLY}
             allowPremove={!spectator && !shared && !result && !reviewBoard}
             premove={premove}
-            onQueuePremove={(from, to) => setPremove({ from, to })}
-            onCancelPremove={() => setPremove(null)}
+            onQueuePremove={handleQueuePremove}
+            onCancelPremove={handleCancelPremove}
             onSelectSquare={selectSquare}
             onAttemptMove={attemptMove}
             onConfirmPromotion={confirmPromotion}
@@ -1362,75 +1415,89 @@ export function SoloArena({
           onFinish={() => setShowEntrance(false)}
         />
       )}
-      {collecting && reward && (
-        <KingStomp
-          arenaRef={arenaRef}
-          side={reward.side}
-          slot={reward.slot}
-          kingSquare={losingKing ?? null}
-          reducedFx={preferences.reducedFx}
-          soundEnabled={preferences.soundEnabled}
-          onLand={() => setRewardPhase('landed')}
-          onFinish={revealResult}
-        />
-      )}
-      {promotion && finishPromotion ? (
-        <RoyalForge
-          before={promotion.before}
-          after={promotion.after}
-          soundEnabled={preferences.soundEnabled}
-          onFinish={finishPromotion}
-        />
-      ) : panel === 'Result' && result && (
-        <GameOverModal
-          result={result}
-          player={player}
-          moves={state.moves}
-          profile={profile}
-          pieceSet={preferences.pieceSet}
-          xp={pendingXp}
-          name={name}
-          rival={rivalName}
-          complete={complete}
-          score={options.series ? [score[1], score[0]].join(' – ') : ''}
-          eloDelta={room?.ratingDeltas?.[seat] ?? null}
-          rated={room?.rated}
-          reconnectMessage={waiting && room?.rated && !complete ? reconnectMessage : undefined}
-          isGuest={!account || account.kind === 'guest'}
-          ratingAfter={room?.ratings?.[seat] ?? account?.rating ?? null}
-          ready={room?.ready[seat]}
-          requested={room?.ready[other]}
-          onContinue={() => onContinue(score, complete)}
-          onHome={onHome}
-          onView={() => setPanel(null)}
-          onReview={startReview}
-          onCopyPgn={handleCopyPgn}
-          onSaveAccount={onOpenAuth ? () => onOpenAuth('register') : undefined}
-        />
-      )}
-      {panel === 'Moves' && (
-        <ReviewReplayDialog
-          title={result ? 'Match Review & Explore' : 'Moves Studio'}
-          match={{
-            id: 'live-arena-moves',
-            whiteName,
-            blackName,
-            playerColor: player,
-            mode: options.mode,
-            rated: room?.rated,
-            opening: opening?.name ?? null,
-            eco: opening?.eco ?? null,
-            result: result ?? null,
-            moves: state.moves,
-            finishedAt: Date.now(),
-          }}
-          preferences={preferences}
-          initialPly={reviewPly ?? state.moves.length}
-          grades={volt.grades}
-          fairPlayLock={Boolean(room) && !result}
-          onClose={() => setPanel(null)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {collecting && reward && (
+          <KingStomp
+            arenaRef={arenaRef}
+            side={reward.side}
+            slot={reward.slot}
+            kingSquare={losingKing ?? null}
+            reducedFx={preferences.reducedFx}
+            soundEnabled={preferences.soundEnabled}
+            onLand={() => setRewardPhase('landed')}
+            onFinish={revealResult}
+          />
+        )}
+        {drawPhase && (
+          <RoyalAccord
+            phase={drawPhase}
+            offerer={room ? rivalName : shared ? (state.turn === 'w' ? 'White' : 'Black') : name}
+            reducedFx={preferences.reducedFx}
+            soundEnabled={preferences.soundEnabled}
+            onAnswer={answerDraw}
+            onFinish={draw.finish}
+          />
+        )}
+        {promotion && finishPromotion ? (
+          <RoyalForge
+            before={promotion.before}
+            after={promotion.after}
+            soundEnabled={preferences.soundEnabled}
+            onFinish={finishPromotion}
+          />
+        ) : panel === 'Result' && result && drawPhase !== 'accepted' && (
+          <GameOverModal
+            result={result}
+            player={player}
+            moves={state.moves}
+            profile={profile}
+            pieceSet={preferences.pieceSet}
+            xp={pendingXp}
+            name={name}
+            rival={rivalName}
+            complete={complete}
+            score={options.series ? [score[1], score[0]].join(' – ') : ''}
+            eloDelta={room?.ratingDeltas?.[seat] ?? null}
+            rated={room?.rated}
+            reconnectMessage={waiting && room?.rated && !complete ? reconnectMessage : undefined}
+            isGuest={!account || account.kind === 'guest'}
+            opponentUserId={room && !spectator ? room.playerIds?.[other] ?? null : null}
+            opponentIsRegistered={room ? room.playerKinds?.[other] === 'registered' : false}
+            ratingAfter={room?.ratings?.[seat] ?? account?.rating ?? null}
+            ready={room?.ready[seat]}
+            requested={room?.ready[other]}
+            onContinue={() => onContinue(score, complete)}
+            onHome={onHome}
+            onView={() => setPanel(null)}
+            onReview={startReview}
+            onCopyPgn={handleCopyPgn}
+            onSaveAccount={onOpenAuth ? () => onOpenAuth('register') : undefined}
+          />
+        )}
+        {panel === 'Moves' && (
+          <ReviewReplayDialog
+            title={result ? 'Match Review & Explore' : 'Moves Studio'}
+            match={{
+              id: 'live-arena-moves',
+              whiteName,
+              blackName,
+              playerColor: player,
+              mode: options.mode,
+              rated: room?.rated,
+              opening: opening?.name ?? null,
+              eco: opening?.eco ?? null,
+              result: result ?? null,
+              moves: state.moves,
+              finishedAt: Date.now(),
+            }}
+            preferences={preferences}
+            initialPly={reviewPly ?? state.moves.length}
+            grades={volt.grades}
+            fairPlayLock={Boolean(room) && !result}
+            onClose={() => setPanel(null)}
+          />
+        )}
+      </Suspense>
       {panel && panel !== 'Result' && panel !== 'Moves' && (
         <Dialog title={panel === 'Help' ? 'Controls & Shortcuts' : panel} onClose={() => setPanel(null)}>
           {panel === 'Help' ? (
@@ -1451,11 +1518,9 @@ export function SoloArena({
             <>
               <p>
                 {panel === 'Draw'
-                  ? room
-                    ? room.drawOffer === seat
-                      ? 'Withdraw your draw offer?'
-                      : 'Offer a draw to your friend?'
-                    : 'End this game as a draw?'
+                  ? room?.drawOffer === seat
+                    ? 'Withdraw your draw offer?'
+                    : 'Offer a draw to ' + rivalName + '?'
                   : shared
                     ? (state.turn === 'w' ? 'White' : 'Black') + ' resigns.'
                     : 'Resigning gives this game to ' + rivalName + '.'}
@@ -1467,7 +1532,7 @@ export function SoloArena({
                 <button
                   className="soft"
                   onClick={() => {
-                    friend.send('decline');
+                    friend.send('withdraw-draw', room.drawOfferId);
                     setPanel(null);
                   }}
                 >
@@ -1475,26 +1540,11 @@ export function SoloArena({
                 </button>
               ) : (
                 <button className={panel === 'Resign' ? 'danger' : 'soft'} onClick={confirm}>
-                  {panel === 'Draw'
-                    ? room
-                      ? 'Offer draw'
-                      : 'Agree to draw'
-                    : 'Confirm resignation'}
+                  {panel === 'Draw' ? 'Offer draw' : 'Confirm resignation'}
                 </button>
               )}
             </>
           )}
-        </Dialog>
-      )}
-      {room?.drawOffer === other && !panel && (
-        <Dialog title="Draw offered" onClose={() => friend.send('decline')}>
-          <p>{rivalName} offered a draw.</p>
-          <button className="primary" onClick={() => friend.send('draw')}>
-            Accept draw
-          </button>
-          <button className="soft" onClick={() => friend.send('decline')}>
-            Decline
-          </button>
         </Dialog>
       )}
     </main>

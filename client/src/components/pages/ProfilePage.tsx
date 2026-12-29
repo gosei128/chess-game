@@ -4,6 +4,7 @@ import {
   Bot,
   Check,
   Crown,
+  FileUp,
   Flame,
   LogIn,
   LogOut,
@@ -32,12 +33,14 @@ import type {
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
 import { SHOP_CATALOG, type ProgressionState } from '../../lib/progression';
-import { fetchMatchHistory, logoutAccount } from '../../lib/accountClient';
+import { fetchMatchHistory, fetchMatchReplay, logoutAccount } from '../../lib/accountClient';
 import {
   findArchivedMatch,
   loadArchivedMatches,
   type ArchivedMatch,
 } from '../../lib/matchArchive';
+import { parsePgnOrFen } from '../../lib/pgn';
+import { ImportAnalysisDialog } from '../arena/ImportAnalysisDialog';
 import { ReviewReplayDialog } from '../arena/ReviewReplayDialog';
 import { soundEngine } from '../../lib/sfx';
 import { EmoteBubble } from '../hud/EmoteBubble';
@@ -101,6 +104,8 @@ export function ProfilePage({
   const [matches, setMatches] = useState<MatchSummary[]>([]);
   const [archived, setArchived] = useState<ArchivedMatch[]>(() => loadArchivedMatches());
   const [reviewMatch, setReviewMatch] = useState<ArchivedMatch | null>(null);
+  const [loadingReplayId, setLoadingReplayId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [loadingMatches, setLoadingMatches] = useState(false);
   const [filter, setFilter] = useState<HistoryFilter>('all');
   const [editing, setEditing] = useState(false);
@@ -232,7 +237,7 @@ export function ProfilePage({
                 className={'profile-pennant-frame' + (championFrame ? ' champion' : '')}
                 aria-hidden="true"
               >
-                <img src={`/assets/emote-${champion}.png`} alt="" />
+                <img src={`/assets/emote-${champion}.webp`} alt="" decoding="async" />
                 {championFrame && (
                   <span className="profile-pennant-crown">
                     <Crown />
@@ -376,11 +381,11 @@ export function ProfilePage({
                 <WinStreakFlameIcon />
                 {profile.winStreak} streak
               </span>
-              <span className="hud-pill coins" title="Coins">
+              <span className="hud-pill coins" data-reward-target="coins" title="Coins">
                 <GoldCoinIcon />
                 {profile.coins.toLocaleString()}
               </span>
-              <span className="hud-pill gems" title="Gems">
+              <span className="hud-pill gems" data-reward-target="gems" title="Gems">
                 <BlueGemIcon />
                 {profile.gems.toLocaleString()}
               </span>
@@ -493,6 +498,15 @@ export function ProfilePage({
                 <button
                   type="button"
                   className="soft profile-refresh-btn"
+                  onClick={() => setImportOpen(true)}
+                  title="Import PGN or FEN into Stockfish Analysis Studio"
+                  aria-label="Import PGN or FEN"
+                >
+                  <FileUp />
+                </button>
+                <button
+                  type="button"
+                  className="soft profile-refresh-btn"
                   disabled={loadingMatches}
                   onClick={() => void loadHistory()}
                   title="Refresh match history"
@@ -550,14 +564,43 @@ export function ProfilePage({
                         </small>
                       </div>
                       <div className="profile-match-right">
-                        {savedReplay && (
+                        {(savedReplay || m.plyCount > 0) && (
                           <button
                             type="button"
                             className="profile-review-btn"
-                            onClick={() => setReviewMatch(savedReplay)}
-                            title="Open Post-Game Review with Eval Bar & Best Move arrows"
+                            disabled={loadingReplayId === m.id}
+                            onClick={() => {
+                              if (savedReplay) {
+                                setReviewMatch(savedReplay);
+                                return;
+                              }
+                              setLoadingReplayId(m.id);
+                              void fetchMatchReplay(m.id).then((replay) => {
+                                setLoadingReplayId(null);
+                                if (!replay) return;
+                                const parsed = parsePgnOrFen(replay.pgn);
+                                if (!parsed.ok) return;
+                                setReviewMatch({
+                                  id: replay.id,
+                                  whiteName: replay.whiteName,
+                                  blackName: replay.blackName,
+                                  playerColor: isWhite ? 'w' : 'b',
+                                  mode: 'friend',
+                                  rated: replay.rated,
+                                  opening: parsed.data.opening,
+                                  eco: parsed.data.eco,
+                                  result: {
+                                    winner: replay.winner,
+                                    reason: replay.reason as ArchivedMatch['result']['reason'],
+                                  },
+                                  moves: parsed.data.moves,
+                                  finishedAt: replay.finishedAt,
+                                });
+                              });
+                            }}
+                            title="Open Stockfish 19 Post-Game Review (works cross-device)"
                           >
-                            <BarChart3 /> Review
+                            <BarChart3 /> {loadingReplayId === m.id ? '…' : 'Review'}
                           </button>
                         )}
                         {delta !== null ? (
@@ -753,6 +796,12 @@ export function ProfilePage({
           match={reviewMatch}
           preferences={preferences}
           onClose={() => setReviewMatch(null)}
+        />
+      )}
+      {importOpen && (
+        <ImportAnalysisDialog
+          preferences={preferences}
+          onClose={() => setImportOpen(false)}
         />
       )}
     </main>

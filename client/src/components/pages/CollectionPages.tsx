@@ -1,14 +1,24 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, ShieldCheck, Trophy, Volume2 } from 'lucide-react';
+import { Check, Crown, Flame, RefreshCw, ShieldCheck, Swords, Timer, Trophy, UserCheck, UserPlus, Volume2, Zap } from 'lucide-react';
 import { DEFAULT_RATING, ratingToTier, type AccountProfile, type LeaderboardEntry } from '@arcade-chess/shared';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import type { ProgressionState } from '../../lib/progression';
 import { fetchLiveLeaderboard } from '../../lib/accountClient';
+import { sendFriendRequest } from '../../lib/socialClient';
 import { soundEngine } from '../../lib/sfx';
 import { EmoteBubble } from '../hud/EmoteBubble';
 import { WinStreakFlameIcon } from '../hud/ArcadeIcons';
-import { RankBadge } from '../hud/RankBadge';
+import { RankBadge, RankPill } from '../hud/RankBadge';
 import type { AuthModalMode } from '../hud/AuthModal';
+
+type LeaderboardPool = 'pvp' | 'bullet' | 'blitz' | 'series';
+
+const POOL_TABS: ReadonlyArray<{ id: LeaderboardPool; label: string }> = [
+  { id: 'pvp', label: 'Overall' },
+  { id: 'bullet', label: 'Bullet' },
+  { id: 'blitz', label: 'Blitz' },
+  { id: 'series', label: 'Best of 3' },
+];
 
 const FALLBACK_STANDINGS: LeaderboardEntry[] = [
   { rank: 1, id: 'seed-rooksmasher', nickname: 'RookSmasher99', champion: 3, rating: 1620, level: 29, wins: 142, losses: 48, draws: 11, winStreak: 9, isSeed: true },
@@ -31,35 +41,53 @@ export function LeaderboardsPage({
   name: string;
   onOpenAuth?: (mode: AuthModalMode) => void;
 }) {
+  const [pool, setPool] = useState<LeaderboardPool>('pvp');
   const [liveEntries, setLiveEntries] = useState<LeaderboardEntry[] | null>(null);
   const [viewerRank, setViewerRank] = useState<LeaderboardEntry | null>(null);
   const [onlineNow, setOnlineNow] = useState<number>(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [friendStates, setFriendStates] = useState<Record<string, 'pending' | 'accepted'>>({});
 
-  const loadBoard = useCallback(async () => {
+  async function handleAddLeaderboardPlayer(playerId: string) {
+    if (!account || account.kind !== 'registered') {
+      onOpenAuth?.('register');
+      return;
+    }
+    const res = await sendFriendRequest({ userId: playerId });
+    if (res.ok && res.status) {
+      setFriendStates((prev) => ({ ...prev, [playerId]: res.status! }));
+    }
+  }
+
+  const loadBoard = useCallback(async (targetPool: LeaderboardPool = pool) => {
     setRefreshing(true);
-    const data = await fetchLiveLeaderboard();
-    if (data && data.entries.length > 0) {
+    const data = await fetchLiveLeaderboard(targetPool);
+    if (data) {
       setLiveEntries(data.entries);
       setViewerRank(data.viewerRank ?? null);
       setOnlineNow(data.onlineNow);
     }
     setRefreshing(false);
-  }, []);
+  }, [pool]);
 
   useEffect(() => {
-    void loadBoard();
-  }, [loadBoard, account?.updatedAt, account?.kind]);
+    void loadBoard(pool);
+  }, [loadBoard, pool, account?.updatedAt, account?.kind]);
 
   const rows: Array<LeaderboardEntry & { isYou: boolean }> = liveEntries
     ? liveEntries.map((r) => ({
         ...r,
         isYou: Boolean(account && r.id === account.id),
       }))
-    : FALLBACK_STANDINGS.map((r) => ({ ...r, isYou: false }));
+    : pool === 'pvp'
+      ? FALLBACK_STANDINGS.map((r) => ({ ...r, isYou: false }))
+      : [];
 
+  const podiumTop = rows.slice(0, 3);
+  const restRows = podiumTop.length === 3 ? rows.slice(3) : rows;
   const yourRow = rows.find((r) => r.isYou) ?? viewerRank;
   const isGuestViewer = !account || account.kind === 'guest';
+  const headerRating = yourRow?.rating ?? account?.rating ?? profile.rating;
 
   return (
     <main className="subpage" aria-label="Season Leaderboards">
@@ -72,24 +100,43 @@ export function LeaderboardsPage({
             </p>
           </div>
           <div className="subpage-header-actions">
-            {yourRow && (
-              <span className="rank-pill">
-                <RankBadge rating={yourRow.rating} size={30} />
-                {isGuestViewer ? 'Est. ' : ''}Rank #{yourRow.rank} · {yourRow.rating}
-                {yourRow.provisional ? '?' : ''} Elo
-              </span>
-            )}
+            <RankPill rating={headerRating} />
             <button
               type="button"
               className="soft"
               disabled={refreshing}
-              onClick={() => void loadBoard()}
+              onClick={() => void loadBoard(pool)}
             >
               <RefreshCw className={refreshing ? 'queue-spin' : undefined} />
               Refresh
             </button>
           </div>
         </header>
+
+        <div className="subpage-tabs four" role="tablist" aria-label="Leaderboard rating pool">
+          {POOL_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={pool === tab.id}
+              aria-pressed={pool === tab.id}
+              className="dash-chip mode-tab"
+              onClick={() => setPool(tab.id)}
+            >
+              {tab.id === 'pvp' ? (
+                <Trophy />
+              ) : tab.id === 'bullet' ? (
+                <Zap />
+              ) : tab.id === 'blitz' ? (
+                <Flame />
+              ) : (
+                <Swords />
+              )}
+              {tab.label}
+            </button>
+          ))}
+        </div>
 
         {isGuestViewer && onOpenAuth && (
           <div className="guest-nudge-card" role="region" aria-label="Claim leaderboard rank">
@@ -114,17 +161,59 @@ export function LeaderboardsPage({
           </div>
         )}
 
+        {podiumTop.length === 3 && (
+          <section className="lb-podium" aria-label="Top 3 players">
+            {[podiumTop[1], podiumTop[0], podiumTop[2]].map((entry) => {
+              const champ = ARCADE_EMOTES[(entry.champion - 1 + ARCADE_EMOTES.length) % ARCADE_EMOTES.length];
+              const placeClass =
+                entry.rank === 1 ? 'first' : entry.rank === 2 ? 'second' : 'third';
+              return (
+                <article
+                  key={entry.id}
+                  className={'lb-podium-card ' + placeClass + (entry.isYou ? ' mine' : '')}
+                >
+                  <span className={'lb-place-badge ' + placeClass}>
+                    {entry.rank === 1 && <Crown />} #{entry.rank}
+                  </span>
+                  <div className="lb-podium-avatar">
+                    <img src={champ.image} alt="" draggable={false} />
+                    <span className="lb-podium-coin">
+                      <RankBadge rating={entry.rating} size={34} />
+                    </span>
+                  </div>
+                  <h3>
+                    {entry.nickname} {entry.isYou && <span className="you-tag">YOU</span>}
+                  </h3>
+                  <b className="lb-podium-elo">
+                    {entry.rating}
+                    {entry.provisional ? '?' : ''} Elo
+                  </b>
+                  <small>
+                    {entry.tier} · {entry.wins}W-{entry.losses}L
+                  </small>
+                </article>
+              );
+            })}
+          </section>
+        )}
+
         <div className="dash-card leaderboard-card">
           <div className="dash-card-head">
             <h2>
-              <Trophy /> Global Arena Ladder
+              <Trophy /> {POOL_TABS.find((t) => t.id === pool)?.label} Arena Ladder
             </h2>
             <small>
-              {liveEntries ? `Verified Players · ${onlineNow} online` : 'Offline Snapshot'}
+              {liveEntries ? `Verified Players · ${onlineNow} larpers online` : 'Offline Snapshot'}
             </small>
           </div>
           <div className="leaderboard-rows">
-            {rows.map((row) => (
+            {rows.length === 0 && !refreshing && (
+              <p className="profile-empty-note">
+                <Timer style={{ width: 15, height: 15, display: 'inline', verticalAlign: '-2px', marginRight: 6 }} />
+                No rated players in this pool yet — win a Rated match to claim #1!
+              </p>
+            )}
+            {restRows.map((row) => (
               <div key={row.id} className={'standing' + (row.isYou ? ' mine' : '')}>
                 <strong>#{row.rank}</strong>
                 <RankBadge rating={row.rating} size={42} />
@@ -145,6 +234,33 @@ export function LeaderboardsPage({
                   <small>
                     <WinStreakFlameIcon /> {row.winStreak} streak
                   </small>
+                  {!row.isYou && !row.isSeed && (
+                    <button
+                      type="button"
+                      className="lb-add-friend-btn"
+                      disabled={Boolean(friendStates[row.id])}
+                      onClick={() => void handleAddLeaderboardPlayer(row.id)}
+                      title={
+                        isGuestViewer
+                          ? 'Sign up free to add friends'
+                          : `Add ${row.nickname} as a friend`
+                      }
+                    >
+                      {friendStates[row.id] === 'accepted' ? (
+                        <>
+                          <UserCheck /> Friends
+                        </>
+                      ) : friendStates[row.id] === 'pending' ? (
+                        <>
+                          <Check /> Sent
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus /> Add
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

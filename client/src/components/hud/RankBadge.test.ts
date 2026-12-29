@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { PVP_TIERS } from '@arcade-chess/shared';
-import { InlineRank } from './RankBadge';
+import { InlineRank, RankHallOfFame } from './RankBadge';
 
 describe('King’s Mint', () => {
   it('renders the matching coin and division for every PvP tier', () => {
@@ -17,5 +17,16 @@ describe('King’s Mint', () => {
       coins.add(file);
     }
     expect(coins.size).toBe(7);
+  });
+
+  it('renders all 7 ascension pillars, lock distances, and divisions in RankHallOfFame', () => {
+    const markup = renderToStaticMarkup(
+      createElement(RankHallOfFame, { rating: 1200, onClose: () => {} }),
+    );
+    expect(markup).toContain('Hall of Ranks');
+    expect(markup).toContain('PLATINUM II');
+    expect(markup).toContain('+200'); // Diamond distance from 1200
+    expect(markup).toContain('+800'); // Grandmaster distance from 1200
+    expect(markup).toContain('4 / 7');
   });
 });

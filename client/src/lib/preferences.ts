@@ -86,10 +86,11 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   boardTheme: 'emerald',
   trailFx: 'cloud',
   pennantFrame: 'classic',
-  cursorStyle: 'arcade-glove',
+  cursorStyle: 'system',
   soundEnabled: true,
   volume: 0.75,
   reducedFx: false,
+  liveEngineGrading: false,
   autoFlipSolo: false,
 };
 
@@ -134,6 +135,10 @@ export function loadPreferences(): UserPreferences {
           : 0.75,
       reducedFx:
         typeof parsed.reducedFx === 'boolean' ? parsed.reducedFx : DEFAULT_PREFERENCES.reducedFx,
+      liveEngineGrading:
+        typeof parsed.liveEngineGrading === 'boolean'
+          ? parsed.liveEngineGrading
+          : DEFAULT_PREFERENCES.liveEngineGrading,
       autoFlipSolo:
         typeof parsed.autoFlipSolo === 'boolean'
           ? parsed.autoFlipSolo

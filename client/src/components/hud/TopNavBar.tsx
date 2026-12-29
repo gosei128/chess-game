@@ -18,7 +18,7 @@ export interface PreferencesProps {
 
 export function LevelBar({ profile: p }: { profile: ArcadeProfile }) {
   return (
-    <div className="level">
+    <div className="level" data-reward-target="xp">
       <span>
         Level {p.level} <small>{p.xp.toLocaleString()} XP</small>
       </span>

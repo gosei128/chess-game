@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { AuthCapabilities } from '@arcade-chess/shared';
+import type { AuthCapabilities, MatchOptions } from '@arcade-chess/shared';
 import {
   BILLING_ENABLED,
   buildClearSessionCookie,
@@ -15,10 +15,12 @@ import {
   validateUsername,
   verifyPassword,
 } from './auth.js';
+import { PresenceHub } from './presence.js';
 import type { AttachedRoomsHandle } from './rooms.js';
 import type { AccountStore } from './store.js';
 
 const startedAt = Date.now();
+const presenceHub = new PresenceHub();
 const authLimiter = new IpRateLimiter(12, 60_000);
 const guestLimiter = new IpRateLimiter(30, 60_000);
 const actionLimiter = new IpRateLimiter(30, 60_000);
@@ -279,10 +281,16 @@ export async function handleApiRequest(
   if (method === 'GET' && url === '/api/leaderboard') {
     const viewer = store.resolveSession(rawToken);
     const metrics = getRooms()?.getMetrics();
-    const { entries, viewerRank } = store.getLeaderboard(30, viewer?.id);
+    const qStr = rawUrl.includes('?') ? rawUrl.slice(rawUrl.indexOf('?') + 1) : '';
+    const params = new URLSearchParams(qStr);
+    const rawPool = params.get('pool');
+    const pool: 'pvp' | 'bullet' | 'blitz' | 'series' =
+      rawPool === 'bullet' || rawPool === 'blitz' || rawPool === 'series' ? rawPool : 'pvp';
+    const { entries, viewerRank } = store.getLeaderboard(30, viewer?.id, pool);
     sendJson(res, 200, {
       entries,
       viewerRank,
+      pool,
       totalPlayers: entries.length,
       onlineNow:
         (metrics?.seatedPlayers ?? 0) + (metrics?.spectators ?? 0) + (metrics?.queuedPlayers ?? 0),
@@ -291,7 +299,7 @@ export async function handleApiRequest(
     return true;
   }
 
-  // ---- Match History ----
+  // ---- Match History & Server-Saved Cross-Device Replays ----
   if (method === 'GET' && url === '/api/matches/me') {
     const account = store.resolveSession(rawToken);
     if (!account) {
@@ -299,6 +307,22 @@ export async function handleApiRequest(
       return true;
     }
     sendJson(res, 200, { ok: true, matches: store.getRecentMatches(account.id, 20) });
+    return true;
+  }
+
+  if (method === 'GET' && url.startsWith('/api/matches/') && url !== '/api/matches/me') {
+    const account = store.resolveSession(rawToken);
+    if (!account) {
+      sendJson(res, 401, { ok: false, error: 'Not authenticated' });
+      return true;
+    }
+    const matchId = decodeURIComponent(url.slice('/api/matches/'.length));
+    const replay = store.getMatchReplay(matchId, account.id);
+    if (!replay) {
+      sendJson(res, 404, { ok: false, error: 'Replay not found' });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, replay });
     return true;
   }
 
@@ -319,7 +343,11 @@ export async function handleApiRequest(
         ? body.outcome
         : null;
     const difficulty =
-      body.difficulty === 'Easy' || body.difficulty === 'Medium' || body.difficulty === 'Hard'
+      body.difficulty === 'Easy' ||
+      body.difficulty === 'Medium' ||
+      body.difficulty === 'Hard' ||
+      body.difficulty === 'Master' ||
+      body.difficulty === 'Grandmaster'
         ? body.difficulty
         : 'Medium';
     if (!outcome) {
@@ -381,6 +409,242 @@ export async function handleApiRequest(
       return true;
     }
     sendJson(res, 200, { ok: true, account: result.account });
+    return true;
+  }
+
+  // ---- Lightweight Presence Heartbeat (zero DB writes for counts) ----
+  if (method === 'GET' && url === '/api/presence') {
+    const account = store.resolveSession(rawToken);
+    const qStr = rawUrl.includes('?') ? rawUrl.slice(rawUrl.indexOf('?') + 1) : '';
+    const params = new URLSearchParams(qStr);
+    const vid = (params.get('vid') ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+    const visitorKey = account?.id ? `u:${account.id}` : vid ? `v:${vid}` : `ip:${ip}`;
+    presenceHub.touch(visitorKey, account?.id ?? null);
+
+    const roomsHandle = getRooms();
+    const metrics = roomsHandle?.getMetrics() ?? {
+      activeRooms: 0,
+      seatedPlayers: 0,
+      spectators: 0,
+      queuedPlayers: 0,
+    };
+    const summary = presenceHub.getOnlineSummary(metrics);
+    const isRegistered = account?.kind === 'registered';
+    const pendingFriendRequests = isRegistered
+      ? store.countPendingFriendRequests(account.id)
+      : 0;
+    const incomingChallenges = isRegistered
+      ? presenceHub.getIncomingChallenges(account.id, (code) =>
+          Boolean(roomsHandle?.hasWaitingRoom(code)),
+        )
+      : [];
+
+    sendJson(res, 200, {
+      ...summary,
+      pendingFriendRequests,
+      incomingChallenges,
+      updatedAt: Date.now(),
+    });
+    return true;
+  }
+
+  // ---- On-Demand Live Matches List (Spectate) ----
+  if (method === 'GET' && url === '/api/rooms/live') {
+    const roomsHandle = getRooms();
+    sendJson(res, 200, {
+      ok: true,
+      rooms: roomsHandle?.listLiveRooms() ?? [],
+      updatedAt: Date.now(),
+    });
+    return true;
+  }
+
+  // ---- Friends List + Live Status ----
+  if (method === 'GET' && url === '/api/friends') {
+    const account = store.resolveSession(rawToken);
+    if (!account || account.kind !== 'registered') {
+      sendJson(res, 200, { ok: true, friends: [], incoming: [], outgoing: [] });
+      return true;
+    }
+    const roomsHandle = getRooms();
+    const overview = store.getFriendsOverview(account.id, (friendId) => {
+      const activeRoomCode = roomsHandle?.getActiveRoomForUser(friendId) ?? null;
+      if (activeRoomCode) return { status: 'in-match', activeRoomCode };
+      if (presenceHub.isUserOnline(friendId)) return { status: 'online', activeRoomCode: null };
+      return { status: 'offline', activeRoomCode: null };
+    });
+    sendJson(res, 200, { ok: true, ...overview });
+    return true;
+  }
+
+  // ---- Send Friend Request (by userId or @username) ----
+  if (method === 'POST' && url === '/api/friends/request') {
+    if (!actionLimiter.allow(ip)) {
+      sendJson(res, 429, { ok: false, error: 'Too many requests. Please wait a moment.' });
+      return true;
+    }
+    const account = store.resolveSession(rawToken);
+    if (!account || account.kind !== 'registered') {
+      sendJson(res, 403, { ok: false, error: 'Create a free account to add friends.' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const result = store.sendFriendRequest(account.id, {
+      userId: typeof body.userId === 'string' ? body.userId.trim() : undefined,
+      username: typeof body.username === 'string' ? body.username.trim() : undefined,
+    });
+    if (!result.ok) {
+      sendJson(res, result.status, { ok: false, error: result.error });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, status: result.status, targetId: result.targetId });
+    return true;
+  }
+
+  // ---- Accept or Decline Incoming Friend Request ----
+  if (method === 'POST' && url === '/api/friends/respond') {
+    if (!actionLimiter.allow(ip)) {
+      sendJson(res, 429, { ok: false, error: 'Too many requests.' });
+      return true;
+    }
+    const account = store.resolveSession(rawToken);
+    if (!account || account.kind !== 'registered') {
+      sendJson(res, 403, { ok: false, error: 'Not authenticated.' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const requesterId = typeof body.requesterId === 'string' ? body.requesterId.trim() : '';
+    const accept = body.accept === true;
+    if (!requesterId) {
+      sendJson(res, 400, { ok: false, error: 'Missing requesterId.' });
+      return true;
+    }
+    const resObj = store.respondFriendRequest(account.id, requesterId, accept);
+    if (!resObj.ok) {
+      sendJson(res, resObj.status ?? 400, { ok: false, error: resObj.error });
+      return true;
+    }
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  // ---- Remove Friend / Cancel Outgoing Request ----
+  if (method === 'POST' && url === '/api/friends/remove') {
+    if (!actionLimiter.allow(ip)) {
+      sendJson(res, 429, { ok: false, error: 'Too many requests.' });
+      return true;
+    }
+    const account = store.resolveSession(rawToken);
+    if (!account || account.kind !== 'registered') {
+      sendJson(res, 403, { ok: false, error: 'Not authenticated.' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const otherId = typeof body.userId === 'string' ? body.userId.trim() : '';
+    if (!otherId) {
+      sendJson(res, 400, { ok: false, error: 'Missing userId.' });
+      return true;
+    }
+    store.removeFriend(account.id, otherId);
+    sendJson(res, 200, { ok: true });
+    return true;
+  }
+
+  // ---- Direct Friend Challenge (uses challenger's waiting room) ----
+  if (method === 'POST' && url === '/api/challenges') {
+    if (!actionLimiter.allow(ip)) {
+      sendJson(res, 429, { ok: false, error: 'Too many challenges sent. Please wait.' });
+      return true;
+    }
+    const account = store.resolveSession(rawToken);
+    if (!account || account.kind !== 'registered') {
+      sendJson(res, 403, { ok: false, error: 'Sign in with a free account to challenge friends.' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const toUserId = typeof body.toUserId === 'string' ? body.toUserId.trim() : '';
+    const roomCode = typeof body.roomCode === 'string' ? body.roomCode.trim().toUpperCase() : '';
+    const rawOpts = body.options as Partial<MatchOptions> | undefined;
+
+    if (!toUserId || !roomCode) {
+      sendJson(res, 400, { ok: false, error: 'Missing friend or room code.' });
+      return true;
+    }
+    if (!store.areFriends(account.id, toUserId)) {
+      sendJson(res, 403, { ok: false, error: 'You can only send direct challenges to accepted friends.' });
+      return true;
+    }
+    const roomsHandle = getRooms();
+    if (roomsHandle && !roomsHandle.hasOpenRoomOwnedBy(roomCode, account.id)) {
+      sendJson(res, 409, { ok: false, error: 'Open a waiting room first before inviting a friend.' });
+      return true;
+    }
+
+    const seconds =
+      rawOpts && [0, 60, 180, 300, 600].includes(Number(rawOpts.seconds))
+        ? (Number(rawOpts.seconds) as MatchOptions['seconds'])
+        : 300;
+    const increment =
+      rawOpts && [2, 3, 5].includes(Number(rawOpts.increment))
+        ? (Number(rawOpts.increment) as MatchOptions['increment'])
+        : 0;
+    const options: MatchOptions = {
+      mode: 'friend',
+      seconds,
+      increment: seconds > 0 ? increment : 0,
+      series: Boolean(rawOpts?.series),
+      escalating: Boolean(rawOpts?.series && rawOpts?.escalating),
+      rated: Boolean(rawOpts?.rated),
+      difficulty: 'Medium',
+    };
+
+    const challenge = presenceHub.createChallenge({
+      fromUserId: account.id,
+      fromUsername: account.username,
+      fromNickname: account.nickname,
+      fromChampion: account.champion,
+      fromRating: account.rating,
+      toUserId,
+      roomCode,
+      options,
+    });
+    sendJson(res, 200, { ok: true, challenge });
+    return true;
+  }
+
+  // ---- Accept or Decline Direct Challenge ----
+  if (method === 'POST' && url === '/api/challenges/respond') {
+    if (!actionLimiter.allow(ip)) {
+      sendJson(res, 429, { ok: false, error: 'Too many requests.' });
+      return true;
+    }
+    const account = store.resolveSession(rawToken);
+    if (!account || account.kind !== 'registered') {
+      sendJson(res, 403, { ok: false, error: 'Not authenticated.' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const challengeId = typeof body.challengeId === 'string' ? body.challengeId.trim() : '';
+    const accept = body.accept === true;
+    if (!challengeId) {
+      sendJson(res, 400, { ok: false, error: 'Missing challengeId.' });
+      return true;
+    }
+    const challenge = presenceHub.consumeChallenge(challengeId, account.id);
+    if (!challenge) {
+      sendJson(res, 404, { ok: false, error: 'Challenge expired or already handled.' });
+      return true;
+    }
+    if (!accept) {
+      sendJson(res, 200, { ok: true });
+      return true;
+    }
+    const roomsHandle = getRooms();
+    if (roomsHandle && !roomsHandle.hasWaitingRoom(challenge.roomCode)) {
+      sendJson(res, 410, { ok: false, error: 'The challenger closed the room.' });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, challenge });
     return true;
   }
 

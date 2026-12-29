@@ -9,6 +9,7 @@ import {
   isOpenRatedSeries,
   type ActionAck,
   type GameResult,
+  type LiveRoomSummary,
   type MatchOptions,
   type QueueStatus,
   type RoomMove,
@@ -37,6 +38,10 @@ export interface RoomMetrics {
 export interface AttachedRoomsHandle {
   io: Server;
   getMetrics: () => RoomMetrics;
+  listLiveRooms: () => LiveRoomSummary[];
+  getActiveRoomForUser: (userId: string) => string | null;
+  hasOpenRoomOwnedBy: (code: string, userId: string) => boolean;
+  hasWaitingRoom: (code: string) => boolean;
   close: () => Promise<void>;
 }
 
@@ -128,6 +133,8 @@ export class Duel {
     s.result = result;
     if (s.options.series) this.seriesPlies += s.moves.length;
     s.drawOffer = null;
+    delete s.drawOfferId;
+    delete s.drawDeclined;
     this.touch();
     if (result.winner !== 'draw') {
       const winner = result.winner === this.color(0) ? 0 : 1;
@@ -189,15 +196,24 @@ export class Duel {
       return { ok: false, reason: 'illegal-move' };
     }
 
-    // Fair bounded lag compensation (<= 150ms) on timed games after opening move
-    if (roundSec > 0 && this.state.moves.length > 1 && typeof data.clientLagMs === 'number') {
-      const comp = Math.max(0, Math.min(MAX_LAG_COMP_MS, Math.round(data.clientLagMs)));
-      const maxClock = roundSec * 1000;
-      this.state.clocks[activeIdx] = Math.min(maxClock, clockBeforeMove + comp);
+    // Fair bounded lag compensation (<= 150ms) + Fischer increment on timed games
+    if (roundSec > 0) {
+      let nextClock = clockBeforeMove;
+      if (this.state.moves.length > 1 && typeof data.clientLagMs === 'number') {
+        const comp = Math.max(0, Math.min(MAX_LAG_COMP_MS, Math.round(data.clientLagMs)));
+        nextClock = Math.min(roundSec * 1000, clockBeforeMove + comp);
+      }
+      const incMs = (this.state.options.increment ?? 0) * 1000;
+      if (incMs > 0) {
+        nextClock += incMs;
+      }
+      this.state.clocks[activeIdx] = nextClock;
     }
 
     this.touch();
     this.state.drawOffer = null;
+    delete this.state.drawOfferId;
+    delete this.state.drawDeclined;
     if (this.game.isCheckmate()) this.finish({ winner: this.color(seat), reason: 'checkmate' });
     else if (this.game.isDraw())
       this.finish({
@@ -211,6 +227,35 @@ export class Duel {
               : 'fifty-move',
       });
     return { ok: true };
+  }
+
+  handleDraw(seat: Seat, action: string, offerId?: number) {
+    const s = this.state;
+    // Older clients send "draw" for both actions and "decline" to withdraw.
+    // New clients identify the exact offer they saw, even after a racing move.
+    if (action === 'offer-draw' || (action === 'draw' && s.drawOffer === null)) {
+      if (s.drawOffer !== null) return false;
+      s.drawOffer = seat;
+      s.drawOfferId = (s.seq ?? 0) + 1;
+      delete s.drawDeclined;
+      return true;
+    }
+    if (s.drawOffer === null || s.drawOfferId === undefined) return false;
+    if (offerId !== s.drawOfferId && !(offerId === undefined && (action === 'draw' || action === 'decline'))) {
+      return false;
+    }
+    if (action === 'draw' || action === 'accept-draw') {
+      if (s.drawOffer === seat) return false;
+      this.finish({ winner: 'draw', reason: 'draw-agreement' });
+      return true;
+    }
+    if (action === 'withdraw-draw' && s.drawOffer !== seat) return false;
+    if (action === 'decline' && s.drawOffer !== seat) {
+      s.drawDeclined = { offerId: s.drawOfferId, by: seat };
+    }
+    s.drawOffer = null;
+    delete s.drawOfferId;
+    return true;
   }
 
   advance(seat: Seat) {
@@ -387,6 +432,7 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
         queued: true,
         rated: entry.options.rated,
         seconds: entry.options.seconds,
+        increment: entry.options.increment,
         series: entry.options.series,
         escalating: entry.options.escalating,
         waitingCount: entry.options.rated ? ratedCount : matchQueue.length - ratedCount,
@@ -424,16 +470,74 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
   function getMetrics(): RoomMetrics {
     let seatedPlayers = 0;
     let spectators = 0;
+    let liveMatches = 0;
     for (const duel of rooms.values()) {
       seatedPlayers += Math.max(0, duel.state.names.length - duel.disconnected.size);
       spectators += duel.spectatorIds.size;
+      if (duel.state.names.length === 2 && !duel.state.result && duel.state.away === null) {
+        liveMatches++;
+      }
     }
     return {
-      activeRooms: rooms.size,
+      activeRooms: liveMatches,
       seatedPlayers,
       spectators,
       queuedPlayers: matchQueue.length,
     };
+  }
+
+  function listLiveRooms(): LiveRoomSummary[] {
+    const list: Array<{ summary: LiveRoomSummary; sortKey: number }> = [];
+    for (const duel of rooms.values()) {
+      const s = duel.state;
+      if (s.names.length !== 2 || s.result || s.away !== null) continue;
+      const r0 = s.ratings?.[0] ?? DEFAULT_RATING;
+      const r1 = s.ratings?.[1] ?? DEFAULT_RATING;
+      list.push({
+        summary: {
+          code: s.code,
+          names: [s.names[0], s.names[1]],
+          champions: [s.champions[0] ?? 4, s.champions[1] ?? 1],
+          ratings: [r0, r1],
+          rated: Boolean(s.rated),
+          seconds: s.options.seconds,
+          increment: s.options.increment,
+          series: s.options.series,
+          round: s.round,
+          wins: [s.wins[0], s.wins[1]],
+          plyCount: s.moves.length,
+          spectators: duel.spectatorIds.size,
+        },
+        sortKey: (r0 + r1) / 2 + duel.spectatorIds.size * 150,
+      });
+    }
+    list.sort((a, b) => b.sortKey - a.sortKey);
+    return list.slice(0, 25).map((item) => item.summary);
+  }
+
+  function getActiveRoomForUser(userId: string): string | null {
+    if (!userId) return null;
+    for (const duel of rooms.values()) {
+      const s = duel.state;
+      if (s.names.length !== 2 || s.result || s.away !== null) continue;
+      if (s.playerIds?.includes(userId)) return s.code;
+    }
+    return null;
+  }
+
+  function hasOpenRoomOwnedBy(code: string, userId: string): boolean {
+    const duel = rooms.get(code.toUpperCase());
+    if (!duel || !userId) return false;
+    return (
+      duel.state.names.length === 1 &&
+      duel.state.away === null &&
+      duel.state.playerIds?.[0] === userId
+    );
+  }
+
+  function hasWaitingRoom(code: string): boolean {
+    const duel = rooms.get(code.toUpperCase());
+    return Boolean(duel && duel.state.names.length === 1 && duel.state.away === null);
   }
 
   function canPairEntries(a: QueueEntry, b: QueueEntry, now: number): boolean {
@@ -443,6 +547,7 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
     if (a.playerId && b.playerId && a.playerId === b.playerId) return false;
     if (a.options.rated !== b.options.rated) return false;
     if (a.options.seconds !== b.options.seconds) return false;
+    if (Number(a.options.increment ?? 0) !== Number(b.options.increment ?? 0)) return false;
     if (a.options.series !== b.options.series) return false;
     if (Boolean(a.options.escalating) !== Boolean(b.options.escalating)) return false;
     const maxGap = Math.max(eloWindowFor(a.joinedAt, now), eloWindowFor(b.joinedAt, now));
@@ -671,10 +776,14 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
           }
           if (
             !options ||
-            ![0, 60, 180, 300].includes(options.seconds) ||
+            ![0, 60, 180, 300, 600].includes(options.seconds) ||
             typeof options.series !== 'boolean'
           )
             return;
+          const inc =
+            options.increment === 2 || options.increment === 3 || options.increment === 5
+              ? options.increment
+              : 0;
           const key = nextRoomCode();
           const duel = new Duel(
             key,
@@ -682,6 +791,7 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
             {
               mode: 'friend',
               seconds: options.seconds,
+              increment: options.seconds > 0 ? inc : 0,
               series: options.series,
               escalating: Boolean(options.series && options.escalating),
               rated: options.rated === true,
@@ -714,11 +824,15 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
         }
         if (
           !options ||
-          ![0, 60, 180, 300].includes(options.seconds) ||
+          ![0, 60, 180, 300, 600].includes(options.seconds) ||
           typeof options.series !== 'boolean'
         ) {
           return;
         }
+        const inc =
+          options.increment === 2 || options.increment === 3 || options.increment === 5
+            ? options.increment
+            : 0;
         removeFromQueue(socket.id);
         const champion = [1, 2, 3, 4, 5, 6].includes(choice) ? choice : 4;
         const verifiedPid = typeof socket.data.userId === 'string' ? socket.data.userId : '';
@@ -728,6 +842,7 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
         const normOpts: MatchOptions = {
           mode: 'friend',
           seconds: options.seconds,
+          increment: options.seconds > 0 ? inc : 0,
           series: options.series,
           escalating: Boolean(options.series && options.escalating),
           rated: options.rated === true,
@@ -834,11 +949,11 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
           }
         } else if (action === 'resign') {
           room.finish({ winner: seat ? room.color(0) : room.color(1), reason: 'resignation' });
-        } else if (action === 'draw') {
-          if (s.drawOffer === null) s.drawOffer = seat;
-          else if (s.drawOffer !== seat) room.finish({ winner: 'draw', reason: 'draw-agreement' });
-        } else if (action === 'decline') {
-          s.drawOffer = null;
+        } else if (['draw', 'offer-draw', 'accept-draw', 'decline', 'withdraw-draw'].includes(action)) {
+          if (!room.handleDraw(seat, action, typeof data === 'number' ? data : undefined)) {
+            ack?.({ ok: false, reason: 'stale-draw-offer', seq: s.seq });
+            return;
+          }
         } else if (
           action === 'emote' &&
           typeof data === 'number' &&
@@ -905,6 +1020,10 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
   return {
     io,
     getMetrics,
+    listLiveRooms,
+    getActiveRoomForUser,
+    hasOpenRoomOwnedBy,
+    hasWaitingRoom,
     async close() {
       clearInterval(queueSweeper);
       clearInterval(ticker);

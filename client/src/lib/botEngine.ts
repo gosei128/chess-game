@@ -1,5 +1,6 @@
 import { Chess, type Move } from 'chess.js';
 import type { MatchOptions, PieceColor, PieceType, PromotionPiece, Square } from '@arcade-chess/shared';
+import { analyzePositionStockfish } from './stockfishClient';
 
 export interface BotMoveDecision {
   from: Square;
@@ -11,6 +12,7 @@ export interface BotProfile {
   difficulty: MatchOptions['difficulty'];
   name: string;
   tagline: string;
+  elo: number;
   champion: number;
 }
 
@@ -19,21 +21,63 @@ export const BOT_PROFILES: Record<MatchOptions['difficulty'], BotProfile> = {
     difficulty: 'Easy',
     name: 'Pawn Pal',
     tagline: 'Playful beginner',
+    elo: 600,
     champion: 4,
   },
   Medium: {
     difficulty: 'Medium',
     name: 'Giga Knight',
     tagline: 'Tactical rival',
+    elo: 1150,
     champion: 1,
   },
   Hard: {
     difficulty: 'Hard',
     name: 'Grand Rook',
     tagline: 'Arcade boss',
+    elo: 1450,
     champion: 3,
   },
+  Master: {
+    difficulty: 'Master',
+    name: 'Iron Bishop',
+    tagline: 'Relentless tactician',
+    elo: 1750,
+    champion: 6,
+  },
+  Grandmaster: {
+    difficulty: 'Grandmaster',
+    name: 'Apex Queen',
+    tagline: 'Stockfish 19 Boss',
+    elo: 2050,
+    champion: 5,
+  },
 };
+
+const DEFEATED_BOTS_KEY = 'arcade-chess:defeated-bots:v1';
+
+export function loadDefeatedBots(): MatchOptions['difficulty'][] {
+  try {
+    const raw = window.localStorage.getItem(DEFEATED_BOTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is MatchOptions['difficulty'] => typeof x === 'string' && x in BOT_PROFILES)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordDefeatedBot(diff: MatchOptions['difficulty']): MatchOptions['difficulty'][] {
+  const next = Array.from(new Set([...loadDefeatedBots(), diff]));
+  try {
+    window.localStorage.setItem(DEFEATED_BOTS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return next;
+}
 
 const PIECE_CP: Record<PieceType, number> = {
   p: 100,
@@ -255,10 +299,11 @@ export function chooseBotMove(
     };
   }
 
-  const depth = difficulty === 'Hard' ? 3 : 2;
-  const useQuiesce = difficulty === 'Hard';
-  const jitter = difficulty === 'Hard' ? 6 : 24;
-  const deadline = performance.now() + (difficulty === 'Hard' ? 180 : 90);
+  const isHighTier = difficulty === 'Hard' || difficulty === 'Master' || difficulty === 'Grandmaster';
+  const depth = isHighTier ? 3 : 2;
+  const useQuiesce = isHighTier;
+  const jitter = difficulty === 'Grandmaster' ? 0 : difficulty === 'Master' ? 2 : difficulty === 'Hard' ? 6 : 24;
+  const deadline = performance.now() + (isHighTier ? 180 : 90);
 
   const ordered = moves.sort((a, b) => moveOrderScore(b) - moveOrderScore(a));
   let bestScore = -Infinity;
@@ -393,13 +438,30 @@ function getBotWorker(): Worker | null {
  * keeping 60fps animations silky smooth during 3-ply Grand Rook searches.
  * Falls back transparently to synchronous `chooseBotMove` if Workers are unavailable.
  */
-export function chooseBotMoveAsync(
+export async function chooseBotMoveAsync(
   fen: string,
   difficulty: MatchOptions['difficulty'] = 'Medium',
 ): Promise<BotMoveDecision | null> {
+  // Master & Grandmaster bots use Stockfish 19 WASM for true high-Elo play (with fast worker fallback)
+  if (difficulty === 'Master' || difficulty === 'Grandmaster') {
+    const sf = await analyzePositionStockfish(fen);
+    if (sf?.bestMove) {
+      const sim = new Chess(fen);
+      const legal = sim
+        .moves({ square: sf.bestMove.from, verbose: true })
+        .find((m) => m.to === sf.bestMove!.to);
+      if (legal) {
+        return {
+          from: legal.from as Square,
+          to: legal.to as Square,
+          promotion: legal.promotion ? 'q' : undefined,
+        };
+      }
+    }
+  }
   const worker = getBotWorker();
   if (!worker) {
-    return Promise.resolve(chooseBotMove(fen, difficulty));
+    return chooseBotMove(fen, difficulty);
   }
   const id = ++botReqId;
   return new Promise<BotMoveDecision | null>((resolve) => {

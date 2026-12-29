@@ -1,4 +1,4 @@
-import type { MoveRecord } from '@arcade-chess/shared';
+import type { MoveRecord, Square } from '@arcade-chess/shared';
 import {
   classifyMoveFromEvals,
   evaluateTerminalPosition,
@@ -7,6 +7,7 @@ import {
   type PositionEval,
   type PvLine,
 } from './moveQuality';
+import type { PositionEval as ReviewPositionEval } from './pgn';
 
 export interface UciTransport {
   send(command: string): void;
@@ -306,4 +307,139 @@ export class StockfishClient {
     }
     this.transport.terminate();
   }
+}
+
+let sharedGradingEngine: StockfishClient | null = null;
+let sharedGradingUsers = 0;
+let sharedGradingIdleTimer: ReturnType<typeof setTimeout> | null = null;
+let sharedGradingBroken = false;
+const GRADING_IDLE_TEARDOWN_MS = 120_000;
+
+/**
+ * Acquires a shared Stockfish 19 WASM worker for live move grading so rounds
+ * and rematches reuse the compiled WASM module and warm FEN cache instead of
+ * spawning and destroying a fresh 1.8 MB worker every match.
+ */
+export function acquireGradingStockfish(): StockfishClient | null {
+  if (sharedGradingBroken || typeof Worker === 'undefined') return null;
+  if (sharedGradingIdleTimer) {
+    clearTimeout(sharedGradingIdleTimer);
+    sharedGradingIdleTimer = null;
+  }
+  if (!sharedGradingEngine) {
+    try {
+      sharedGradingEngine = new StockfishClient(createBrowserStockfishTransport());
+    } catch {
+      sharedGradingBroken = true;
+      return null;
+    }
+  }
+  sharedGradingUsers += 1;
+  return sharedGradingEngine;
+}
+
+export function releaseGradingStockfish(): void {
+  sharedGradingUsers = Math.max(0, sharedGradingUsers - 1);
+  if (sharedGradingUsers === 0 && sharedGradingEngine && !sharedGradingIdleTimer) {
+    sharedGradingIdleTimer = setTimeout(() => {
+      sharedGradingIdleTimer = null;
+      if (sharedGradingUsers === 0 && sharedGradingEngine) {
+        sharedGradingEngine.terminate();
+        sharedGradingEngine = null;
+      }
+    }, GRADING_IDLE_TEARDOWN_MS);
+  }
+}
+
+let sharedReviewEngine: StockfishClient | null = null;
+let sharedEngineBroken = false;
+
+function getSharedReviewEngine(): StockfishClient | null {
+  if (sharedEngineBroken || typeof Worker === 'undefined') return null;
+  if (!sharedReviewEngine) {
+    try {
+      sharedReviewEngine = new StockfishClient(createBrowserStockfishTransport(), {
+        depth: 12,
+        movetimeMs: 160,
+        multiPv: 1,
+        hashMb: 16,
+        maxCacheEntries: 512,
+      });
+    } catch {
+      sharedEngineBroken = true;
+      return null;
+    }
+  }
+  return sharedReviewEngine;
+}
+
+/** Converts a side-to-move Stockfish PositionEval into White-perspective ReviewPositionEval. */
+export function toWhitePerspectiveEval(fen: string, sf: PositionEval): ReviewPositionEval {
+  const turn = fen.split(' ')[1] === 'b' ? 'b' : 'w';
+  const sign = turn === 'w' ? 1 : -1;
+  const top = sf.lines[0];
+  if (!top) return { scoreCp: 0, mateIn: null, bestMove: null };
+
+  const bestUci = top.bestMove;
+  const bestMove =
+    bestUci && bestUci.length >= 4 && bestUci !== '(none)'
+      ? { from: bestUci.slice(0, 2) as Square, to: bestUci.slice(2, 4) as Square }
+      : null;
+
+  if (top.score.type === 'mate') {
+    const signedMate = top.score.value * sign;
+    const scoreCp =
+      signedMate === 0 ? (turn === 'w' ? -99999 : 99999) : signedMate > 0 ? 99999 : -99999;
+    return {
+      scoreCp,
+      mateIn: signedMate === 0 ? (turn === 'w' ? -1 : 1) : signedMate,
+      bestMove,
+    };
+  }
+
+  return {
+    scoreCp: top.score.value * sign,
+    mateIn: null,
+    bestMove,
+  };
+}
+
+/** Evaluates a single FEN using the shared Stockfish 19 WASM worker (returns null if unavailable). */
+export async function analyzePositionStockfish(fen: string): Promise<ReviewPositionEval | null> {
+  const engine = getSharedReviewEngine();
+  if (!engine) return null;
+  try {
+    const res = await engine.evaluatePosition(fen);
+    return toWhitePerspectiveEval(fen, res);
+  } catch {
+    return null;
+  }
+}
+
+/** Refines an array of FENs progressively with Stockfish 19 (used by Post-Game Review). */
+export async function refineGameWithStockfish(
+  fens: string[],
+  baseline: ReviewPositionEval[],
+  onUpdate: (next: ReviewPositionEval[], doneCount: number) => void,
+  isCancelled: () => boolean,
+): Promise<boolean> {
+  const engine = getSharedReviewEngine();
+  if (!engine || fens.length === 0) return false;
+  const working = baseline.slice();
+  let refined = 0;
+  for (let i = 0; i < fens.length; i++) {
+    if (isCancelled()) return false;
+    try {
+      const res = await engine.evaluatePosition(fens[i]);
+      if (isCancelled()) return false;
+      working[i] = toWhitePerspectiveEval(fens[i], res);
+      refined++;
+      if (refined % 3 === 0 || i === fens.length - 1) {
+        onUpdate(working.slice(), refined);
+      }
+    } catch {
+      return refined > 0;
+    }
+  }
+  return refined > 0;
 }

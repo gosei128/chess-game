@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Trophy, Swords } from 'lucide-react';
 
 interface Props {
@@ -7,7 +8,7 @@ interface Props {
   player: number;
   callout?: string;
 }
-export function BestOfThreeBanner({ series, round, rival, player, callout }: Props) {
+export const BestOfThreeBanner = memo(function BestOfThreeBanner({ series, round, rival, player, callout }: Props) {
   const final = rival === 1 && player === 1;
   return (
     <div className={'banner' + (final ? ' final' : '')} aria-live="polite">
@@ -19,4 +20,4 @@ export function BestOfThreeBanner({ series, round, rival, player, callout }: Pro
       {series && <strong data-wins="player" aria-label={'Your wins ' + player}>{player}</strong>}
     </div>
   );
-}
+});

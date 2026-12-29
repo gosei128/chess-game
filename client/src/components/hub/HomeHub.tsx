@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   Box,
@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  FileUp,
   Gift,
   Globe,
   Link,
@@ -16,6 +17,7 @@ import {
   Sparkles,
   Swords,
   Trophy,
+  UserPlus,
   Users,
   Volume2,
   VolumeX,
@@ -25,23 +27,34 @@ import {
 import {
   getPieceAssetPath,
   type AccountProfile,
+  type FriendChallenge,
+  type FriendEntry,
   type GameMode,
   type MatchOptions,
   type PieceColor,
   type PieceType,
 } from '@arcade-chess/shared';
 import type { FriendRoom } from '../../hooks/useFriendRoom';
+import { usePresence } from '../../hooks/usePresence';
 import type { ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
-import { BOT_PROFILES } from '../../lib/botEngine';
+import { BOT_PROFILES, loadDefeatedBots } from '../../lib/botEngine';
 import { getOpeningById } from '../../lib/openingLessons';
 import { BlueGemIcon, GoldCoinIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
 import { InlineRank } from '../hud/RankBadge';
 import { QUEST_DEFS, SHOP_CATALOG, type ProgressionState, type QuestId } from '../../lib/progression';
+import { getElementCenter, type RewardOrigin } from '../../lib/rewardFxBus';
+import { respondFriendChallenge, sendFriendChallenge } from '../../lib/socialClient';
 import type { BoardThemeId } from '@arcade-chess/shared';
 import type { PreferencesProps, Section } from '../hud/TopNavBar';
 import type { AuthModalMode } from '../hud/AuthModal';
+import type { SocialTab } from '../hud/SocialArenaModal';
 import { Dialog } from '../hud/NavOverlays';
+import { ImportAnalysisDialog } from '../arena/ImportAnalysisDialog';
+
+const SocialArenaModal = lazy(() =>
+  import('../hud/SocialArenaModal').then((m) => ({ default: m.SocialArenaModal })),
+);
 
 export const defaults: MatchOptions = {
   mode: 'bot',
@@ -63,7 +76,7 @@ interface Props extends PreferencesProps {
   equippedOpeningId?: string | null;
   onEquipOpening?: (id: string | null) => void;
   onOpenTrapPicker?: () => void;
-  onClaimQuest: (id: QuestId) => void;
+  onClaimQuest: (id: QuestId, origin?: RewardOrigin) => void;
   onOpenSettings: () => void;
   onOpenSection: (section: Section) => void;
   onOpenAuth: (mode: AuthModalMode) => void;
@@ -104,16 +117,25 @@ const PREVIEW_PIECES: Record<string, [PieceColor, PieceType]> = {
   '7,7': ['w', 'r'],
 };
 
-const TIME_OPTIONS: ReadonlyArray<{ seconds: MatchOptions['seconds']; label: string }> = [
-  { seconds: 180, label: '3 min' },
-  { seconds: 300, label: '5 min' },
-  { seconds: 0, label: 'Untimed' },
+const TIME_OPTIONS: ReadonlyArray<{
+  seconds: MatchOptions['seconds'];
+  increment: NonNullable<MatchOptions['increment']>;
+  label: string;
+}> = [
+  { seconds: 180, increment: 0, label: '3 min' },
+  { seconds: 180, increment: 2, label: '3+2' },
+  { seconds: 300, increment: 0, label: '5 min' },
+  { seconds: 300, increment: 3, label: '5+3' },
+  { seconds: 600, increment: 0, label: '10 min' },
+  { seconds: 0, increment: 0, label: 'Untimed' },
 ];
 
 const DIFFICULTIES: ReadonlyArray<{ value: MatchOptions['difficulty']; label: string }> = [
   { value: 'Easy', label: 'Easy' },
   { value: 'Medium', label: 'Medium' },
   { value: 'Hard', label: 'Hard' },
+  { value: 'Master', label: 'Master' },
+  { value: 'Grandmaster', label: 'GM' },
 ];
 
 export function HomeHub({
@@ -145,7 +167,13 @@ export function HomeHub({
   const [code, setCode] = useState(initialCode);
   const [copied, setCopied] = useState('');
   const [preview3d, setPreview3d] = useState(true);
+  const [importOpen, setImportOpen] = useState(false);
+  const [socialModal, setSocialModal] = useState<SocialTab | null>(null);
+  const [challengeStatus, setChallengeStatus] = useState('');
+  const [challengeBusyId, setChallengeBusyId] = useState<string | null>(null);
+  const pendingChallengeRef = useRef<FriendEntry | null>(null);
   const [questPage, setQuestPage] = useState(0);
+  const defeatedBots = useMemo(() => new Set(loadDefeatedBots()), [progression.totalWins]);
 
   const QUESTS_PER_HUB_PAGE = 2;
   const orderedQuests = useMemo(() => {
@@ -167,10 +195,72 @@ export function HomeHub({
 
   const room = friend.room;
   const queued = Boolean(friend.queueStatus?.queued);
+  const { presence, refreshPresence } = usePresence(!room && !queued, account?.id);
   const rated = room?.rated ?? friend.queueStatus?.rated ?? options.rated;
   const matchType = rated ? 'Rated' : 'Normal';
   const name = preferences.nickname.trim() || 'Sam';
   const currentSet = PIECE_SETS.find((s) => s.id === preferences.pieceSet) ?? PIECE_SETS[0];
+
+  // Dispatch direct challenge once the host's waiting room code is created.
+  useEffect(() => {
+    const target = pendingChallengeRef.current;
+    if (!target || !room?.code || room.names.length !== 1) return;
+    pendingChallengeRef.current = null;
+    void sendFriendChallenge(target.id, room.code, room.options).then((res) => {
+      if (res.ok) {
+        setChallengeStatus(`Challenge sent to ${target.nickname}! Waiting for them to accept…`);
+      } else {
+        setChallengeStatus(res.error ?? 'Could not send challenge — share the room code below.');
+      }
+    });
+  }, [room?.code, room?.names.length, room?.options]);
+
+  useEffect(() => {
+    if (!room) setChallengeStatus('');
+  }, [room]);
+
+  function handleSpectateRoom(roomCode: string) {
+    setSocialModal(null);
+    void friend.enter(name, { ...options, mode: 'friend', rated: false }, roomCode);
+  }
+
+  function handleChallengeFriend(target: FriendEntry) {
+    setSocialModal(null);
+    setQuickMatchTab(false);
+    const resolvedColor: PieceColor =
+      sideChoice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : sideChoice;
+    const nextOpts: MatchOptions = {
+      ...options,
+      mode: 'friend',
+      seconds: options.seconds || 300,
+      playerColor: resolvedColor,
+    };
+    setOptions(nextOpts);
+    pendingChallengeRef.current = target;
+    setChallengeStatus(`Opening room for ${target.nickname}…`);
+    void friend.enter(name, nextOpts, null);
+  }
+
+  async function handleRespondChallenge(ch: FriendChallenge, accept: boolean) {
+    setChallengeBusyId(ch.id);
+    const res = await respondFriendChallenge(ch.id, accept);
+    setChallengeBusyId(null);
+    void refreshPresence();
+    if (accept && res.ok && res.challenge) {
+      void friend.enter(
+        name,
+        { ...res.challenge.options, mode: 'friend' },
+        res.challenge.roomCode,
+      );
+    }
+  }
+
+  const incomingChallenges = !room && !queued ? presence?.incomingChallenges ?? [] : [];
+  const pendingSocialAlerts =
+    (presence?.pendingFriendRequests ?? 0) + incomingChallenges.length;
+  const presenceTooltip = presence
+    ? `${presence.online} larpers online · ${presence.playing} playing · ${presence.queued} in queue — Click for Live Matches & Friends`
+    : 'Live Arena & Friends';
 
   useEffect(() => {
     if (!queued) {
@@ -265,7 +355,9 @@ export function HomeHub({
       ? '5m→3m→1m'
       : options.seconds === 0
         ? 'Untimed'
-        : options.seconds / 60 + ' min';
+        : options.increment
+          ? `${options.seconds / 60}+${options.increment}`
+          : options.seconds / 60 + ' min';
   const formatSummary = !options.series
     ? 'Single game'
     : options.escalating
@@ -298,6 +390,18 @@ export function HomeHub({
             </p>
           </div>
           <div className="dash-balances" aria-label="Player balances">
+            <button
+              type="button"
+              className="presence-text-link"
+              onClick={() => setSocialModal(pendingSocialAlerts > 0 ? 'friends' : 'live')}
+              title={presenceTooltip}
+              aria-label={presenceTooltip}
+            >
+              <span>{presence ? `${presence.online} larpers online` : 'Live arena'}</span>
+              {pendingSocialAlerts > 0 && (
+                <em className="presence-alert-badge">{pendingSocialAlerts}</em>
+              )}
+            </button>
             <button
               type="button"
               className={'hud-pill account-pill' + (account?.kind === 'registered' ? ' signed' : '')}
@@ -340,13 +444,20 @@ export function HomeHub({
             <button
               type="button"
               className="hud-pill coins"
+              data-reward-target="coins"
               onClick={onOpenSettings}
               title="Coins"
             >
               <GoldCoinIcon />
               <span>{profile.coins.toLocaleString()}</span>
             </button>
-            <button type="button" className="hud-pill gems" onClick={onOpenSettings} title="Gems">
+            <button
+              type="button"
+              className="hud-pill gems"
+              data-reward-target="gems"
+              onClick={onOpenSettings}
+              title="Gems"
+            >
               <BlueGemIcon />
               <span>{profile.gems.toLocaleString()}</span>
             </button>
@@ -361,6 +472,41 @@ export function HomeHub({
             </button>
           </div>
         </header>
+
+        {incomingChallenges.length > 0 && (
+          <div className="incoming-challenge-bar" role="alert">
+            <div className="incoming-challenge-copy">
+              <Swords />
+              <span>
+                <b>{incomingChallenges[0].fromNickname}</b> ({incomingChallenges[0].fromRating} Elo)
+                challenged you ·{' '}
+                {incomingChallenges[0].options.seconds === 0
+                  ? 'Untimed'
+                  : `${incomingChallenges[0].options.seconds / 60}m${incomingChallenges[0].options.increment ? `+${incomingChallenges[0].options.increment}` : ''}`}{' '}
+                · {incomingChallenges[0].options.rated ? 'Rated' : 'Normal'}
+                {incomingChallenges[0].options.series ? ' · Bo3' : ''}
+              </span>
+            </div>
+            <div className="incoming-challenge-actions">
+              <button
+                type="button"
+                className="primary"
+                disabled={challengeBusyId === incomingChallenges[0].id}
+                onClick={() => void handleRespondChallenge(incomingChallenges[0], true)}
+              >
+                <Check /> Accept
+              </button>
+              <button
+                type="button"
+                className="soft"
+                disabled={challengeBusyId === incomingChallenges[0].id}
+                onClick={() => void handleRespondChallenge(incomingChallenges[0], false)}
+              >
+                <X /> Decline
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Core 2-Column Stage: Live 3D Board Preview + 1-Click Quick-Duel Console */}
         <section className="dash-core">
@@ -442,7 +588,18 @@ export function HomeHub({
 
             <div className="dash-board-foot">
               <span>{setupSummary}</span>
-              <span className="dash-ready-pill">Ready</span>
+              <div className="dash-board-foot-right">
+                <button
+                  type="button"
+                  className="dash-chip"
+                  onClick={() => setImportOpen(true)}
+                  title="Paste any PGN or FEN to analyze with Stockfish 19"
+                >
+                  <FileUp />
+                  PGN / FEN
+                </button>
+                <span className="dash-ready-pill">Ready</span>
+              </div>
             </div>
           </div>
 
@@ -477,6 +634,11 @@ export function HomeHub({
                   >
                     <Icon />
                     {label}
+                    {mode === 'quick' && (presence?.queued ?? 0) > 0 && !queued && (
+                      <em className="queue-count-badge" title={`${presence!.queued} waiting in matchmaking`}>
+                        {presence!.queued}
+                      </em>
+                    )}
                   </button>
                 );
               })}
@@ -517,7 +679,9 @@ export function HomeHub({
                   {copied === 'Code' ? <Check /> : <Copy />}
                 </button>
                 <p role="status" className="dash-room-status">
-                  {friend.offline ? 'Reconnecting…' : 'Waiting for your friend to join…'}
+                  {friend.offline
+                    ? 'Reconnecting…'
+                    : challengeStatus || 'Waiting for your friend to join…'}
                 </p>
                 <button
                   type="button"
@@ -575,19 +739,30 @@ export function HomeHub({
                   )}
                   {options.mode === 'bot' && (
                     <div className="dash-control-group">
-                      <span className="dash-well-lbl">Bot Rival · {botProfile.name}</span>
-                      <div className="dash-chips three">
-                        {DIFFICULTIES.map((d) => (
-                          <button
-                            key={d.value}
-                            type="button"
-                            className="dash-chip"
-                            aria-pressed={options.difficulty === d.value}
-                            onClick={() => setOptions({ ...options, difficulty: d.value })}
-                          >
-                            {BOT_PROFILES[d.value].name}
-                          </button>
-                        ))}
+                      <span className="dash-well-lbl">
+                        Bot Rival · {botProfile.name} ({botProfile.elo} Elo) · {defeatedBots.size}/5 Defeated
+                      </span>
+                      <div className="dash-chips bot-ladder">
+                        {DIFFICULTIES.map((d) => {
+                          const p = BOT_PROFILES[d.value];
+                          const beaten = defeatedBots.has(d.value);
+                          return (
+                            <button
+                              key={d.value}
+                              type="button"
+                              className={'dash-chip bot-chip' + (beaten ? ' beaten' : '')}
+                              aria-pressed={options.difficulty === d.value}
+                              title={`${p.name} · ${p.elo} Elo · ${p.tagline}${beaten ? ' · Defeated!' : ''}`}
+                              onClick={() => setOptions({ ...options, difficulty: d.value })}
+                            >
+                              <span>{p.name}</span>
+                              <small>
+                                {beaten ? '✓ ' : ''}
+                                {p.elo}
+                              </small>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -645,11 +820,16 @@ export function HomeHub({
                       <div className="dash-chips three">
                         {TIME_OPTIONS.map((t) => (
                           <button
-                            key={t.seconds}
+                            key={`${t.seconds}-${t.increment}`}
                             type="button"
                             className="dash-chip"
-                            aria-pressed={options.seconds === t.seconds}
-                            onClick={() => setOptions({ ...options, seconds: t.seconds })}
+                            aria-pressed={
+                              options.seconds === t.seconds &&
+                              (options.increment ?? 0) === t.increment
+                            }
+                            onClick={() =>
+                              setOptions({ ...options, seconds: t.seconds, increment: t.increment })
+                            }
                           >
                             {t.label}
                           </button>
@@ -776,29 +956,42 @@ export function HomeHub({
                   })()}
                 </div>
 
-                <button
-                  type="button"
-                  className="primary dash-play-cta"
-                  disabled={friend.connecting}
-                  onClick={handlePrimaryPlay}
-                >
-                  {quickMatchTab ? (
-                    <>
-                      <Globe />
-                      {friend.connecting ? 'Joining queue…' : `Find ${matchType} Match`}
-                    </>
-                  ) : options.mode === 'friend' ? (
-                    <>
-                      <Users />
-                      {friend.connecting ? 'Creating room…' : `Create ${matchType} Room`}
-                    </>
-                  ) : (
-                    <>
-                      <Swords />
-                      Play Now
-                    </>
+                <div className="dash-cta-row">
+                  <button
+                    type="button"
+                    className="primary dash-play-cta"
+                    disabled={friend.connecting}
+                    onClick={handlePrimaryPlay}
+                  >
+                    {quickMatchTab ? (
+                      <>
+                        <Globe />
+                        {friend.connecting ? 'Joining queue…' : `Find ${matchType} Match`}
+                      </>
+                    ) : options.mode === 'friend' ? (
+                      <>
+                        <Users />
+                        {friend.connecting ? 'Creating room…' : `Create ${matchType} Room`}
+                      </>
+                    ) : (
+                      <>
+                        <Swords />
+                        Play Now
+                      </>
+                    )}
+                  </button>
+                  {options.mode === 'friend' && !quickMatchTab && (
+                    <button
+                      type="button"
+                      className="soft dash-invite-friend-btn"
+                      onClick={() => setSocialModal('friends')}
+                      title="Challenge an online friend directly"
+                    >
+                      <UserPlus />
+                      Friends
+                    </button>
                   )}
-                </button>
+                </div>
               </>
             )}
 
@@ -906,7 +1099,7 @@ export function HomeHub({
                       <button
                         type="button"
                         className="primary dash-quest-claim"
-                        onClick={() => onClaimQuest(q.id)}
+                        onClick={(e) => onClaimQuest(q.id, getElementCenter(e.currentTarget))}
                       >
                         <Gift />
                         Claim
@@ -958,6 +1151,26 @@ export function HomeHub({
           </button>
           <button className="soft" onClick={friend.leave}>Cancel</button>
         </Dialog>
+      )}
+      {importOpen && (
+        <ImportAnalysisDialog
+          preferences={preferences}
+          onClose={() => setImportOpen(false)}
+        />
+      )}
+      {socialModal && (
+        <Suspense fallback={null}>
+          <SocialArenaModal
+            initialTab={socialModal}
+            account={account}
+            presence={presence}
+            onClose={() => setSocialModal(null)}
+            onSpectate={handleSpectateRoom}
+            onChallengeFriend={handleChallengeFriend}
+            onOpenAuth={onOpenAuth}
+            onPresenceDirty={() => void refreshPresence()}
+          />
+        </Suspense>
       )}
     </main>
   );

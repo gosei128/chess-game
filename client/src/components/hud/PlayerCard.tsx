@@ -1,6 +1,8 @@
+import { memo, useCallback, useSyncExternalStore } from 'react';
 import { Timer, Infinity as Unlimited } from 'lucide-react';
 import kingIcon from '../../assets/king-score.webp';
 import { getPieceAssetPath, type PieceColor, type PieceType } from '@arcade-chess/shared';
+import type { ClockSide, MatchClockStore } from '../../hooks/useMatchClock';
 import type { EmoteDef } from '../../lib/arcadeState';
 import { EmoteBubble } from './EmoteBubble';
 
@@ -14,6 +16,8 @@ interface Props {
   shared: boolean;
   clock: number | null;
   clockMs?: number | null;
+  clockStore?: MatchClockStore | null;
+  clockSide?: ClockSide;
   captured: PieceType[];
   advantage: number;
   pieceSet: string;
@@ -33,7 +37,35 @@ function formatClock(seconds: number, ms?: number | null) {
   return [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, '0')).join(':');
 }
 
-export function PlayerCard({
+function LiveClockReadout({
+  store,
+  side,
+}: {
+  store: MatchClockStore;
+  side: ClockSide;
+}) {
+  const subscribe = useCallback(
+    (onChange: () => void) => store.subscribe(side, onChange),
+    [store, side],
+  );
+  const getSnapshot = useCallback(() => store.getSnapshot(side), [store, side]);
+  const ms = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const seconds = Math.ceil(ms / 1000);
+  return (
+    <div
+      className={
+        'time' +
+        (seconds <= 20 ? ' danger' : '') +
+        (ms > 0 && ms < 10_000 ? ' critical' : '')
+      }
+    >
+      <Timer />
+      {formatClock(seconds, ms)}
+    </div>
+  );
+}
+
+export const PlayerCard = memo(function PlayerCard({
   champion,
   name,
   color,
@@ -42,6 +74,8 @@ export function PlayerCard({
   check,
   clock,
   clockMs,
+  clockStore = null,
+  clockSide,
   captured,
   advantage,
   pieceSet,
@@ -66,7 +100,7 @@ export function PlayerCard({
       <div className="pennant">
         <div className="cloth" />
         <i />
-        <img className="champion" src={'/assets/emote-' + champion + '.png'} alt="" />
+        <img className="champion" src={'/assets/emote-' + champion + '.webp'} alt="" decoding="async" />
       </div>
       <div className="identity">
         <div className="identity-head">
@@ -103,11 +137,15 @@ export function PlayerCard({
           ))}
         </div>
       )}
-      <div className={'time' + (clock !== null && clock <= 20 ? ' danger' : '') + (typeof clockMs === 'number' && clockMs > 0 && clockMs < 10_000 ? ' critical' : '')}>
-        <Timer />
-        {clock === null ? <Unlimited aria-label="Untimed" /> : formatClock(clock, clockMs)}
-      </div>
+      {clockStore && clockSide !== undefined ? (
+        <LiveClockReadout store={clockStore} side={clockSide} />
+      ) : (
+        <div className={'time' + (clock !== null && clock <= 20 ? ' danger' : '') + (typeof clockMs === 'number' && clockMs > 0 && clockMs < 10_000 ? ' critical' : '')}>
+          <Timer />
+          {clock === null ? <Unlimited aria-label="Untimed" /> : formatClock(clock, clockMs)}
+        </div>
+      )}
       {reaction && <EmoteBubble key={reactionKey} emote={reaction} />}
     </section>
   );
-}
+});

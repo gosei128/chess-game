@@ -79,8 +79,8 @@ export function SidebarNav({
           type="button"
           className="sb-brand"
           onClick={onHome}
-          title="Chess Arcade"
-          aria-label="Chess Arcade home"
+          title="Chess Larpers"
+          aria-label="Chess Larpers home"
         >
           <ChessArcadeLogo />
         </button>
@@ -161,13 +161,14 @@ export function SidebarNav({
           <button
             type="button"
             className={'sb-profile' + (activeView === 'Profile' ? ' active' : '')}
+            data-reward-target="xp"
             onClick={() => onSection('Profile')}
             title={displayName + ' · ' + eloLabel + ' · Open Profile'}
             aria-label="Open player profile"
           >
             <div className="sb-profile-top">
               <span className="sb-avatar">
-                <img src={`/assets/emote-${preferences.champion ?? account?.champion ?? 4}.png`} alt="" />
+                <img src={`/assets/emote-${preferences.champion ?? account?.champion ?? 4}.webp`} alt="" decoding="async" />
                 <RankBadge rating={account?.rating ?? profile.rating} size={20} />
               </span>
               <div className="sb-profile-meta">
