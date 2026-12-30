@@ -70,6 +70,7 @@ export function createBrowserStockfishTransport(
 
 interface PendingSearch {
   fen: string;
+  cacheKey: string;
   linesByPv: Map<number, PvLine>;
   resolve: (result: PositionEval) => void;
   reject: (err: Error) => void;
@@ -197,7 +198,7 @@ export class StockfishClient {
           depth: lines[0]?.depth ?? 0,
           lines,
         };
-        this.putCache(search.fen, result);
+        this.putCache(search.cacheKey, result);
         search.resolve(result);
       }
     });
@@ -213,7 +214,7 @@ export class StockfishClient {
     this.cache.set(fen, value);
   }
 
-  evaluatePosition(fen: string): Promise<PositionEval> {
+  evaluatePosition(fen: string, depth = this.opts.depth): Promise<PositionEval> {
     if (this.terminated) {
       return Promise.reject(new Error('StockfishClient has been terminated'));
     }
@@ -221,7 +222,8 @@ export class StockfishClient {
     const terminal = evaluateTerminalPosition(fen);
     if (terminal) return Promise.resolve(terminal);
 
-    const cached = this.cache.get(fen);
+    const cacheKey = depth + ':' + fen;
+    const cached = this.cache.get(cacheKey);
     if (cached) return Promise.resolve(cached);
 
     return new Promise<PositionEval>((resolve, reject) => {
@@ -231,7 +233,7 @@ export class StockfishClient {
             reject(new Error('StockfishClient has been terminated'));
             return;
           }
-          const hit = this.cache.get(fen);
+          const hit = this.cache.get(cacheKey);
           if (hit) {
             resolve(hit);
             return;
@@ -259,6 +261,7 @@ export class StockfishClient {
 
             this.activeSearch = {
               fen,
+              cacheKey,
               linesByPv: new Map(),
               resolve: (res) => {
                 resolve(res);
@@ -272,7 +275,7 @@ export class StockfishClient {
             };
 
             this.transport.send(`position fen ${fen}`);
-            this.transport.send(`go depth ${this.opts.depth} movetime ${this.opts.movetimeMs}`);
+            this.transport.send(`go depth ${depth} movetime ${this.opts.movetimeMs}`);
           });
         } catch (err) {
           reject(err instanceof Error ? err : new Error(String(err)));
@@ -405,11 +408,11 @@ export function toWhitePerspectiveEval(fen: string, sf: PositionEval): ReviewPos
 }
 
 /** Evaluates a single FEN using the shared Stockfish 19 WASM worker (returns null if unavailable). */
-export async function analyzePositionStockfish(fen: string): Promise<ReviewPositionEval | null> {
+export async function analyzePositionStockfish(fen: string, depth?: number): Promise<ReviewPositionEval | null> {
   const engine = getSharedReviewEngine();
   if (!engine) return null;
   try {
-    const res = await engine.evaluatePosition(fen);
+    const res = await engine.evaluatePosition(fen, depth);
     return toWhitePerspectiveEval(fen, res);
   } catch {
     return null;

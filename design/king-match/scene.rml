@@ -1,0 +1,12 @@
+<Rive version="1" kind="fragment">
+  <ScriptAsset name="King" file="King.luau" id="0:1"/>
+  <Artboard name="King" width="576" height="540" id="0:2" styleId="0:3">
+    <LayoutComponentStyle id="0:3"/>
+    <ScriptedDrawable name="King" scriptAssetId="0:1">
+      <ScriptInputBoolean name="backdrop" propertyValue="true"/>
+      <ScriptInputNumber name="reaction" propertyValue="0"/>
+      <ScriptInputNumber name="cue" propertyValue="-1"/>
+    </ScriptedDrawable>
+  </Artboard>
+</Rive>
+

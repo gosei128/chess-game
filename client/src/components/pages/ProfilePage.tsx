@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   BarChart3,
-  Bot,
   Check,
   Crown,
   FileUp,
@@ -216,9 +215,9 @@ export function ProfilePage({
     },
     {
       id: 'bot',
-      label: 'Vs. Bot',
+      label: 'Vs. King',
       subtitle: 'Practice Rating',
-      Icon: Bot,
+      Icon: Crown,
       data: account?.poolRatings?.bot,
       fallbackElo: account?.botRating ?? DEFAULT_RATING,
     },

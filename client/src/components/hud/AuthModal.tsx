@@ -146,7 +146,7 @@ export function AuthModal({
             </strong>
           </div>
           <div className="auth-stat">
-            <span>Bot Rating</span>
+            <span>Practice Elo</span>
             <strong>{account.botRating}</strong>
           </div>
           <div className="auth-stat">

@@ -6,6 +6,7 @@ import {
   getPieceAssetPath,
   getRoundSeconds,
   getSeatColor,
+  KING_RATINGS,
   MIN_RATED_PLIES,
   previewElo,
   type FxEvent,
@@ -19,7 +20,8 @@ import { useChessGame, type BoardPieceCell, type LastMoveInfo, type LegalTargetI
 import { MatchClockStore } from '../../hooks/useMatchClock';
 import { useMoveGrades } from '../../hooks/useMoveGrades';
 import { ARCADE_EMOTES, type ArcadeProfile, type EmoteDef } from '../../lib/arcadeState';
-import { BOT_PROFILES, analyzeGameAsync, chooseBotMoveAsync } from '../../lib/botEngine';
+import { analyzeGameAsync, chooseBotMoveAsync } from '../../lib/botEngine';
+import { KingOpponent } from './KingOpponent';
 import { refineGameWithStockfish } from '../../lib/stockfishClient';
 import {
   buildPgn,
@@ -138,7 +140,7 @@ export function SoloArena({
 }: SoloArenaProps) {
   const { room, seat, spectator, offline, pingMs, quality, clockOffsetMs } = friend;
   const shared = options.mode === 'solo';
-  const botProfile = BOT_PROFILES[options.difficulty];
+  const vsKing = !room && options.mode === 'bot';
   const roundSecs = getRoundSeconds(options, round);
   // Strict Fair-Play Guard: Equipped opening traps are ONLY active in unrated Normal play!
   const equippedTrap = !room?.rated ? getOpeningById(equippedOpeningId) : null;
@@ -150,7 +152,7 @@ export function SoloArena({
   const trapCelebratedRef = useRef(false);
   const other: Seat = seat ? 0 : 1;
   const name = room?.names[seat] || preferences.nickname.trim() || 'Sam';
-  const opponent = room?.names[other] || (shared ? 'Player 2' : botProfile.name);
+  const opponent = room?.names[other] || (shared ? 'Player 2' : vsKing ? 'King' : 'Opponent');
   const rivalName = opponent === name ? opponent + ' (rival)' : opponent;
   const {
     state,
@@ -199,6 +201,7 @@ export function SoloArena({
   }, []);
   const ended = useRef(false);
   const checkmateTimerRef = useRef<number | null>(null);
+  const kingMateUntil = useRef(0);
   const lastLowTimeSecRef = useRef<number | null>(null);
   const reducedFxRef = useRef(preferences.reducedFx);
   reducedFxRef.current = preferences.reducedFx;
@@ -250,7 +253,7 @@ export function SoloArena({
   const rewardRef = useRef(reward);
   rewardRef.current = reward;
 
-  const finishBoardEffect = useCallback((skipped = false) => {
+  const completeBoardEffect = useCallback((skipped = false) => {
     if (checkmateTimerRef.current) window.clearTimeout(checkmateTimerRef.current);
     checkmateTimerRef.current = null;
     const currentReward = rewardRef.current;
@@ -265,6 +268,17 @@ export function SoloArena({
       revealResult();
     }
   }, [revealResult]);
+
+  const finishBoardEffect = useCallback((skipped = false) => {
+    // Let King's falling crown land before the result covers the stage.
+    const remaining = kingMateUntil.current - performance.now();
+    if (!skipped && remaining > 0) {
+      if (checkmateTimerRef.current) window.clearTimeout(checkmateTimerRef.current);
+      checkmateTimerRef.current = window.setTimeout(completeBoardEffect, remaining);
+      return;
+    }
+    completeBoardEffect(skipped);
+  }, [completeBoardEffect]);
 
   const handleCheckmateImpact = useCallback(() => setShakeKey((k) => k + 1), []);
   const handleQueuePremove = useCallback((from: Square, to: Square) => setPremove({ from, to }), []);
@@ -363,6 +377,10 @@ export function SoloArena({
         });
       }
 
+      if (vsKing && win && result.reason === 'checkmate' && !emotesMuted &&
+          !reducedFxRef.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        kingMateUntil.current = performance.now() + 2500;
+      }
       if (result.reason === 'checkmate' && checkmateFx?.finisherActive && !reducedFxRef.current) {
         // Also advance if the board animation cannot start (e.g. missing piece art).
         checkmateTimerRef.current = window.setTimeout(finishBoardEffect, 3000);
@@ -693,25 +711,6 @@ export function SoloArena({
     });
   }, [player, spectator, onQuestEvent]);
 
-  // Reactive opponent emotes in Vs. Bot mode on dramatic captures or checks
-  useEffect(() => {
-    if (options.mode !== 'bot' || state.moves.length === 0) return;
-    const latest = state.moves[state.moves.length - 1];
-    if (!latest) return;
-
-    if (latest.color === player && (latest.captured || latest.isCheck)) {
-      const reaction = latest.isCheck
-        ? ARCADE_EMOTES[1] // Shocked King
-        : Math.random() < 0.65
-          ? ARCADE_EMOTES[1]
-          : ARCADE_EMOTES[2]; // Angry Rook
-      const timer = window.setTimeout(() => {
-        triggerEmoteBubble(reaction, 'opponent', false);
-      }, 240);
-      return () => window.clearTimeout(timer);
-    }
-  }, [state.moves, options.mode, triggerEmoteBubble]);
-
   const send = useCallback(
     (e: EmoteDef) => {
       if (emoteCooldown || waiting || result) return;
@@ -923,12 +922,9 @@ export function SoloArena({
     setPanel(null);
   }
   const playerChamp = preferences.champion ?? 4;
-  const botChamp =
-    botProfile.champion === playerChamp ? (botProfile.champion === 1 ? 2 : 1) : botProfile.champion;
   const resolvedPlayerChamp = room?.champions[seat] ?? playerChamp;
-  const resolvedRivalChamp =
-    room?.champions[other] ?? (shared ? (playerChamp === 1 ? 2 : 1) : botChamp);
-  const botElo = botProfile.elo;
+  const resolvedRivalChamp = vsKing ? 'king' : room?.champions[other] ?? (playerChamp === 1 ? 2 : 1);
+  const botElo = KING_RATINGS[options.difficulty];
   const playerElo = room
     ? (room.ratings?.[seat] ?? account?.rating ?? profile.rating)
     : shared
@@ -948,7 +944,7 @@ export function SoloArena({
   const entranceStakesLabel = (() => {
     if (shared) return 'Local pass & play';
     if (room && !room.rated) return 'Normal · No Elo change';
-    const label = room ? (options.series ? 'Rated series' : 'Rated') : 'Bot Elo only';
+    const label = room ? (options.series ? 'Rated series' : 'Rated') : 'Practice Elo only';
     if (playerElo == null || rivalElo == null || !account) return label;
     const games = room ? account.gamesPlayed : account.poolRatings?.bot?.gamesPlayed ?? 0;
     const { win, loss } = previewElo(playerElo, rivalElo, games);
@@ -1094,6 +1090,8 @@ export function SoloArena({
     <main
       ref={arenaRef}
       className="arena"
+      data-king={vsKing && !reviewMode && reviewPly === null ? 'true' : undefined}
+      data-series={options.series ? 'true' : undefined}
       data-review={reviewMode || reviewPly !== null ? 'true' : undefined}
       data-online={room ? 'true' : undefined}
     >
@@ -1172,7 +1170,7 @@ export function SoloArena({
         </section>
       </div>
       <div className="stage">
-        <BestOfThreeBanner
+        {(!vsKing || options.series || reviewMode || reviewPly !== null) && <BestOfThreeBanner
           series={options.series}
           rival={displayedScore[1]}
           player={displayedScore[0]}
@@ -1189,7 +1187,7 @@ export function SoloArena({
                       ? 'SUDDEN DEATH · 1 MIN!'
                       : undefined)
           }
-        />
+        />}
         {room && (
           <div className="arena-status-row">
             <span className="signal-pill">{room.rated ? 'Rated' : 'Normal'}</span>
@@ -1210,6 +1208,17 @@ export function SoloArena({
           </div>
         )}
         <div className="compact">{person(orientation === 'w' ? 'b' : 'w')}</div>
+        {vsKing && !reviewMode && reviewPly === null && (
+          <KingOpponent
+            moves={state.moves}
+            player={player}
+            difficulty={options.difficulty}
+            result={result}
+            reduced={preferences.reducedFx || window.matchMedia('(prefers-reduced-motion: reduce)').matches}
+            paused={paused || showEntrance}
+            muted={emotesMuted}
+          />
+        )}
         <div className={'board-with-eval' + (reviewMode ? ' has-eval' : '')}>
           {reviewMode && (
             <EvalBar
@@ -1402,7 +1411,7 @@ export function SoloArena({
           rivalSubtitle={
             room && rivalElo != null ? (
               <InlineRank rating={rivalElo} />
-            ) : room ? 'Online Rival' : shared ? 'Local Challenger' : botProfile.tagline
+            ) : room ? 'Online Rival' : shared ? 'Local Challenger' : options.difficulty
           }
           roundLabel={
             options.series

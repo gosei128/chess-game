@@ -105,6 +105,15 @@ export type FxEvent =
 
 export type BotDifficulty = 'Easy' | 'Medium' | 'Hard' | 'Master' | 'Grandmaster';
 
+/** Practice ratings shared by the lobby and the isolated bot Elo pool. */
+export const KING_RATINGS: Record<BotDifficulty, number> = {
+  Easy: 950,
+  Medium: 1200,
+  Hard: 1450,
+  Master: 1750,
+  Grandmaster: 2050,
+};
+
 export interface MatchOptions {
   mode: GameMode;
   seconds: 0 | 60 | 180 | 300 | 600;

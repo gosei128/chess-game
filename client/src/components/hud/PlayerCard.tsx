@@ -1,5 +1,5 @@
 import { memo, useCallback, useSyncExternalStore, type CSSProperties } from 'react';
-import { Timer, Infinity as Unlimited } from 'lucide-react';
+import { Crown, Timer, Infinity as Unlimited } from 'lucide-react';
 import kingIcon from '../../assets/king-score.webp';
 import {
   getPieceAssetPath,
@@ -13,7 +13,7 @@ import { EmoteBubble } from './EmoteBubble';
 import { RankBadge, rankAccentColor } from './RankBadge';
 
 interface Props {
-  champion: number;
+  champion: number | 'king';
   name: string;
   color: PieceColor;
   rival: boolean;
@@ -110,11 +110,15 @@ export const PlayerCard = memo(function PlayerCard({
         (championFrame ? ' champion-frame' : '')
       }
     >
-      <div className="pennant">
-        <div className="cloth" />
-        <i />
-        <img className="champion" src={'/assets/emote-' + champion + '.webp'} alt="" decoding="async" />
-      </div>
+      {champion === 'king' ? (
+        <Crown className="king-crest" aria-hidden="true" />
+      ) : (
+        <div className="pennant">
+          <div className="cloth" />
+          <i />
+          <img className="champion" src={'/assets/emote-' + champion + '.webp'} alt="" decoding="async" />
+        </div>
+      )}
       <div className="identity">
         <div className="identity-head">
           <h2 title={name}>{name}</h2>

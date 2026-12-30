@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bot,
+  Crown,
   Box,
   Check,
   ChevronLeft,
@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import {
   getPieceAssetPath,
+  KING_RATINGS,
   type AccountProfile,
   type FriendChallenge,
   type FriendEntry,
@@ -36,7 +37,8 @@ import type { FriendRoom } from '../../hooks/useFriendRoom';
 import { usePresence } from '../../hooks/usePresence';
 import type { ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
-import { BOT_PROFILES, loadDefeatedBots } from '../../lib/botEngine';
+import { loadDefeatedBots } from '../../lib/botEngine';
+import '../../styles/king.css';
 import { getOpeningById } from '../../lib/openingLessons';
 import { BlueGemIcon, GoldCoinIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
 import { InlineRank } from '../hud/RankBadge';
@@ -49,6 +51,7 @@ import type { AuthModalMode } from '../hud/AuthModal';
 import type { SocialTab } from '../hud/SocialArenaModal';
 import { Dialog } from '../hud/NavOverlays';
 import { ImportAnalysisDialog } from '../arena/ImportAnalysisDialog';
+import '../../styles/play-lobby.css';
 
 const SocialArenaModal = lazy(() =>
   import('../hud/SocialArenaModal').then((m) => ({ default: m.SocialArenaModal })),
@@ -115,18 +118,60 @@ const PREVIEW_PIECES: Record<string, [PieceColor, PieceType]> = {
   '7,7': ['w', 'r'],
 };
 
-const TIME_OPTIONS: ReadonlyArray<{
+interface TimeControlPreset {
   seconds: MatchOptions['seconds'];
   increment: NonNullable<MatchOptions['increment']>;
   label: string;
+  sub: string;
+}
+
+const TIME_GROUPS: ReadonlyArray<{
+  id: 'rapid' | 'blitz' | 'bullet';
+  title: string;
+  hint: string;
+  cols: 'two' | 'four';
+  items: ReadonlyArray<TimeControlPreset>;
 }> = [
-  { seconds: 180, increment: 0, label: '3 min' },
-  { seconds: 180, increment: 2, label: '3+2' },
-  { seconds: 300, increment: 0, label: '5 min' },
-  { seconds: 300, increment: 3, label: '5+3' },
-  { seconds: 600, increment: 0, label: '10 min' },
-  { seconds: 0, increment: 0, label: 'Untimed' },
+  {
+    id: 'rapid',
+    title: 'Rapid',
+    hint: 'Relaxed · Best for beginners',
+    cols: 'two',
+    items: [
+      { seconds: 600, increment: 0, label: '10 min', sub: 'Beginner pick' },
+      { seconds: 600, increment: 5, label: '10 | 5', sub: '+5s / move' },
+    ],
+  },
+  {
+    id: 'blitz',
+    title: 'Blitz',
+    hint: 'Fast · 3–5 min quick duels',
+    cols: 'four',
+    items: [
+      { seconds: 300, increment: 0, label: '5 min', sub: 'Popular' },
+      { seconds: 300, increment: 3, label: '5 | 3', sub: '+3s / move' },
+      { seconds: 180, increment: 0, label: '3 min', sub: 'Sharp' },
+      { seconds: 180, increment: 2, label: '3 | 2', sub: '+2s / move' },
+    ],
+  },
+  {
+    id: 'bullet',
+    title: 'Bullet & Casual',
+    hint: '1 min sprint or no clock',
+    cols: 'two',
+    items: [
+      { seconds: 60, increment: 0, label: '1 min', sub: 'Bullet' },
+      { seconds: 0, increment: 0, label: 'Untimed', sub: 'No clock' },
+    ],
+  },
 ];
+
+function getSpeedCategory(seconds: MatchOptions['seconds']): 'Untimed' | 'Bullet' | 'Blitz' | 'Rapid' {
+  if (seconds === 0) return 'Untimed';
+  if (seconds === 60) return 'Bullet';
+  if (seconds <= 300) return 'Blitz';
+  return 'Rapid';
+}
 
 const DIFFICULTIES: ReadonlyArray<{ value: MatchOptions['difficulty']; label: string }> = [
   { value: 'Easy', label: 'Easy' },
@@ -348,30 +393,38 @@ export function HomeHub({
     void friend.enter(name, { ...options, mode: 'friend', rated: false }, code);
   }
 
+  const speedCategory =
+    options.series && options.escalating ? 'Escalating' : getSpeedCategory(options.seconds);
   const timeSummary =
     options.series && options.escalating
       ? '5m→3m→1m'
       : options.seconds === 0
         ? 'Untimed'
         : options.increment
-          ? `${options.seconds / 60}+${options.increment}`
+          ? `${options.seconds / 60} | ${options.increment}`
           : options.seconds / 60 + ' min';
+  const timeBadgeSummary =
+    options.series && options.escalating
+      ? '5m→3m→1m'
+      : options.seconds === 0
+        ? 'Untimed'
+        : `${timeSummary} ${speedCategory}`;
   const formatSummary = !options.series
     ? 'Single game'
     : options.escalating
       ? 'Escalating Bo3'
       : 'Best of 3';
-  const botProfile = BOT_PROFILES[options.difficulty];
+  const kingRating = KING_RATINGS[options.difficulty];
   const sideSummary =
     sideChoice === 'w' ? 'White' : sideChoice === 'b' ? 'Black' : 'Random side';
   const showSideChoice = options.mode === 'bot' || (options.mode === 'friend' && !quickMatchTab);
   const setupSummary = quickMatchTab
-    ? `${timeSummary} · ${formatSummary} · ${matchType} match`
+    ? `${timeBadgeSummary} · ${formatSummary} · ${matchType} match`
     : options.mode === 'bot'
-      ? `${timeSummary} · ${formatSummary} · ${botProfile.name} · ${sideSummary}`
+      ? `${timeBadgeSummary} · ${formatSummary} · King (${options.difficulty}) · ${sideSummary}`
       : options.mode === 'friend'
-        ? `${timeSummary} · ${formatSummary} · ${matchType} room · ${sideSummary}`
-        : `${timeSummary} · ${formatSummary} · Local 2P`;
+        ? `${timeBadgeSummary} · ${formatSummary} · ${matchType} room · ${sideSummary}`
+        : `${timeBadgeSummary} · ${formatSummary} · Local 2P`;
 
   return (
     <main className="dash-page">
@@ -379,9 +432,8 @@ export function HomeHub({
         {/* Compact Dashboard Header */}
         <header className="dash-header">
           <div className="dash-heading">
-            <h1>Play Hub</h1>
-            <p>
-              Welcome back, <b>{name}</b> ·{' '}
+            <h1>Welcome, {name}</h1>
+            <p className="dash-rank-line">
               <InlineRank rating={account?.rating ?? profile.rating} />
               {account ? ` · ${account.rating}${account.provisional ? '?' : ''} Elo` : ''}
               {account?.kind === 'guest' ? ' (Guest)' : ''}
@@ -600,393 +652,460 @@ export function HomeHub({
             </div>
           </div>
 
-          {/* Right: 1-Click Quick-Duel Console */}
+          {/* Right: Play Lobby (Left Mode Rail + Categorized Chess.com Time Grid) */}
           <div className="dash-card dash-console-card">
             <div className="dash-card-head">
-              <h2>Quick Duel</h2>
-              <small>{queued ? 'Searching…' : room ? 'Room Active' : '1-Click Start'}</small>
+              <h2>Play Lobby</h2>
+              <small>
+                {queued ? 'Searching…' : room ? 'Room Active' : timeBadgeSummary}
+              </small>
             </div>
 
-            {/* Mode Selector Tabs */}
-            <div className="dash-mode-tabs four" role="tablist" aria-label="Game mode">
-              {(
-                [
-                  ['bot', Bot, 'Vs. Bot'],
-                  ['quick', Globe, 'Find Match'],
-                  ['friend', Users, 'Friend'],
-                  ['solo', Swords, 'Local 2P'],
-                ] as const
-              ).map(([mode, Icon, label]) => {
-                const selected = mode === 'quick' ? quickMatchTab : !quickMatchTab && options.mode === mode;
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    aria-pressed={selected}
-                    className="dash-chip mode-tab"
-                    disabled={friend.connecting}
-                    onClick={() => selectMode(mode)}
-                  >
-                    <Icon />
-                    {label}
-                    {mode === 'quick' && (presence?.queued ?? 0) > 0 && !queued && (
-                      <em className="queue-count-badge" title={`${presence!.queued} waiting in matchmaking`}>
-                        {presence!.queued}
-                      </em>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-
-            {queued ? (
-              <div className="dash-well dash-room-wait">
-                <p className="dash-well-lbl">{matchType} match · {rated ? 'Ranked PvP' : 'No Elo change'}</p>
-                <div className="queue-radar" role="status">
-                  <Globe className="queue-spin" />
-                  <strong>Finding opponent… {queueElapsed}s</strong>
-                  <small>
-                    {timeSummary} · {formatSummary} · {friend.queueStatus?.waitingCount ?? 1} in queue
-                  </small>
-                </div>
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={() => friend.cancelQueue()}
-                >
-                  <X />
-                  Cancel search
-                </button>
-              </div>
-            ) : room ? (
-              <div className="dash-well dash-room-wait">
-                <p className="dash-well-lbl">
-                  {matchType} room · You play{' '}
-                  {room.options.playerColor === 'b' ? 'Black' : 'White'}
-                </p>
-                <button
-                  type="button"
-                  className="room-code"
-                  onClick={() => copy(room.code, 'Code')}
-                  aria-label={'Copy room code ' + room.code}
-                >
-                  {room.code}
-                  {copied === 'Code' ? <Check /> : <Copy />}
-                </button>
-                <p role="status" className="dash-room-status">
-                  {friend.offline
-                    ? 'Reconnecting…'
-                    : challengeStatus || 'Waiting for your friend to join…'}
-                </p>
-                <button
-                  type="button"
-                  className="primary"
-                  onClick={() =>
-                    copy(location.origin + location.pathname + '?room=' + room.code, 'Link')
-                  }
-                >
-                  <Link />
-                  {copied === 'Link' ? 'Invite link copied!' : 'Copy invite link'}
-                </button>
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={() => {
-                    friend.leave();
-                    setCopied('');
-                  }}
-                >
-                  <X />
-                  Cancel room
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="dash-well" inert={friend.connecting}>
-                  {options.mode === 'friend' && (
-                    <div className="dash-control-group" role="group" aria-label="Match type">
-                      <div className="dash-rating-label">
-                        <span className="dash-well-lbl">Match type</span>
-                        <span aria-live="polite">
-                          {rated ? (options.series ? 'Elo after the series' : 'Affects your rank') : 'No Elo change'}
-                        </span>
-                      </div>
-                      <div className="dash-chips two">
-                        <button
-                          type="button"
-                          className="dash-chip"
-                          aria-pressed={!options.rated}
-                          onClick={() => setOptions({ ...options, rated: false })}
-                        >
-                          <ShieldCheck /> Normal
-                        </button>
-                        <button
-                          type="button"
-                          className="dash-chip"
-                          aria-pressed={Boolean(options.rated)}
-                          onClick={() => setOptions({ ...options, rated: true })}
-                          title={quickMatchTab ? 'Counts toward your PvP rank' : 'At least 4 half-moves, up to 3 rated matches per friend in 24 hours'}
-                        >
-                          <Trophy /> Rated
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  {options.mode === 'bot' && (
-                    <div className="dash-control-group">
-                      <span className="dash-well-lbl">
-                        Bot Rival · {botProfile.name} ({botProfile.elo} Elo) · {defeatedBots.size}/5 Defeated
-                      </span>
-                      <div className="dash-chips bot-ladder">
-                        {DIFFICULTIES.map((d) => {
-                          const p = BOT_PROFILES[d.value];
-                          const beaten = defeatedBots.has(d.value);
-                          return (
-                            <button
-                              key={d.value}
-                              type="button"
-                              className={'dash-chip bot-chip' + (beaten ? ' beaten' : '')}
-                              aria-pressed={options.difficulty === d.value}
-                              title={`${p.name} · ${p.elo} Elo · ${p.tagline}${beaten ? ' · Defeated!' : ''}`}
-                              onClick={() => setOptions({ ...options, difficulty: d.value })}
-                            >
-                              <span>{p.name}</span>
-                              <small>
-                                {beaten ? '✓ ' : ''}
-                                {p.elo}
-                              </small>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {showSideChoice && (
-                    <div className="dash-control-group" role="group" aria-label="Play as color">
-                      <span className="dash-well-lbl">
-                        Play As · {sideChoice === 'w' ? 'White' : sideChoice === 'b' ? 'Black' : 'Random'}
-                      </span>
-                      <div className="dash-chips three">
-                        <button
-                          type="button"
-                          className="dash-chip side-chip"
-                          aria-pressed={sideChoice === 'w'}
-                          onClick={() => setSideChoice('w')}
-                        >
-                          <img
-                            className="side-chip-piece"
-                            src={getPieceAssetPath('w', 'k', preferences.pieceSet)}
-                            alt=""
-                            draggable={false}
-                          />
-                          White
-                        </button>
-                        <button
-                          type="button"
-                          className="dash-chip side-chip"
-                          aria-pressed={sideChoice === 'random'}
-                          onClick={() => setSideChoice('random')}
-                        >
-                          <Shuffle />
-                          Random
-                        </button>
-                        <button
-                          type="button"
-                          className="dash-chip side-chip"
-                          aria-pressed={sideChoice === 'b'}
-                          onClick={() => setSideChoice('b')}
-                        >
-                          <img
-                            className="side-chip-piece"
-                            src={getPieceAssetPath('b', 'k', preferences.pieceSet)}
-                            alt=""
-                            draggable={false}
-                          />
-                          Black
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {!(options.series && options.escalating) && (
-                    <div className="dash-control-group">
-                      <span className="dash-well-lbl">Time per Side</span>
-                      <div className="dash-chips three">
-                        {TIME_OPTIONS.map((t) => (
-                          <button
-                            key={`${t.seconds}-${t.increment}`}
-                            type="button"
-                            className="dash-chip"
-                            aria-pressed={
-                              options.seconds === t.seconds &&
-                              (options.increment ?? 0) === t.increment
-                            }
-                            onClick={() =>
-                              setOptions({ ...options, seconds: t.seconds, increment: t.increment })
-                            }
+            <div className="lobby-split">
+              {/* Left Mode Rail */}
+              <div className="lobby-rail" role="tablist" aria-label="How you play">
+                {(
+                  [
+                    ['bot', Crown, 'Play King', `${options.difficulty} · ${kingRating}`],
+                    ['quick', Globe, 'Find Match', 'Online PvP'],
+                    ['friend', Users, 'Friend Room', 'Invite link'],
+                    ['solo', Swords, 'Local 2P', 'Same device'],
+                  ] as const
+                ).map(([mode, Icon, label, sub]) => {
+                  const selected =
+                    mode === 'quick' ? quickMatchTab : !quickMatchTab && options.mode === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-pressed={selected}
+                      className={'lobby-rail-btn' + (selected ? ' active' : '')}
+                      disabled={friend.connecting}
+                      onClick={() => selectMode(mode)}
+                    >
+                      <span className="lobby-rail-top">
+                        <Icon />
+                        <strong>{label}</strong>
+                        {mode === 'quick' && (presence?.queued ?? 0) > 0 && !queued && (
+                          <em
+                            className="queue-count-badge"
+                            title={`${presence!.queued} waiting in matchmaking`}
                           >
-                            {t.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                            {presence!.queued}
+                          </em>
+                        )}
+                      </span>
+                      <small>{sub}</small>
+                    </button>
+                  );
+                })}
+              </div>
 
-                  <div className="dash-control-group">
-                    <span className="dash-well-lbl">Series Format</span>
-                    <div className="dash-chips three">
-                      <button
-                        type="button"
-                        className="dash-chip"
-                        aria-pressed={options.series && !options.escalating}
-                        onClick={() =>
-                          setOptions({ ...options, series: true, escalating: false })
-                        }
-                      >
-                        Best of 3
-                      </button>
-                      <button
-                        type="button"
-                        className="dash-chip"
-                        aria-pressed={Boolean(options.series && options.escalating)}
-                        onClick={() =>
-                          setOptions({
-                            ...options,
-                            series: true,
-                            escalating: true,
-                            seconds: 300,
-                          })
-                        }
-                        title="Round 1: 5m, Round 2: 3m, Tiebreaker: 1m Sudden Death"
-                      >
-                        5→3→1m
-                      </button>
-                      <button
-                        type="button"
-                        className="dash-chip"
-                        aria-pressed={!options.series}
-                        onClick={() =>
-                          setOptions({ ...options, series: false, escalating: false })
-                        }
-                      >
-                        Single
-                      </button>
+              {/* Right Setup Pane */}
+              <div className="lobby-pane" inert={friend.connecting}>
+                {queued ? (
+                  <div className="dash-room-wait">
+                    <p className="dash-well-lbl">
+                      {matchType} match · {rated ? 'Ranked PvP' : 'No Elo change'}
+                    </p>
+                    <div className="queue-radar" role="status">
+                      <Globe className="queue-spin" />
+                      <strong>Finding opponent… {queueElapsed}s</strong>
+                      <small>
+                        {timeBadgeSummary} · {formatSummary} ·{' '}
+                        {friend.queueStatus?.waitingCount ?? 1} in queue
+                      </small>
                     </div>
+                    <button type="button" className="danger" onClick={() => friend.cancelQueue()}>
+                      <X />
+                      Cancel search
+                    </button>
                   </div>
-
-                  {options.mode === 'solo' && (
-                    <label className="auto dash-auto-flip">
-                      <input
-                        type="checkbox"
-                        checked={preferences.autoFlipSolo}
-                        onChange={(e) => onUpdatePreferences({ autoFlipSolo: e.target.checked })}
-                      />
-                      Flip board after each move
-                    </label>
-                  )}
-
-                  {/* Equipped Opening Trap Strip (Active in Normal Play, Disabled in Rated) */}
-                  {(() => {
-                    const equippedTrap = getOpeningById(equippedOpeningId);
-                    const isRatedSetup = options.mode === 'friend' && Boolean(options.rated);
-                    if (equippedTrap) {
-                      return (
-                        <div className={'hub-trap-strip' + (isRatedSetup ? ' muted' : '')}>
-                          <div className="hub-trap-info">
-                            <img
-                              className="hub-trap-piece"
-                              src={getPieceAssetPath(equippedTrap.side, 'n', preferences.pieceSet)}
-                              alt=""
-                              draggable={false}
-                            />
-                            <div className="hub-trap-copy">
-                              <strong>{equippedTrap.name}</strong>
-                              <small>
-                                {isRatedSetup
-                                  ? 'Disabled in Rated games · Normal play only'
-                                  : `${equippedTrap.side === 'w' ? 'White' : 'Black'} · Active in Normal Play`}
-                              </small>
-                            </div>
-                          </div>
-                          <div className="hub-trap-btns">
-                            {onOpenTrapPicker && (
-                              <button
-                                type="button"
-                                className="dash-chip"
-                                onClick={onOpenTrapPicker}
-                              >
-                                Swap
-                              </button>
-                            )}
-                            {onEquipOpening && (
-                              <button
-                                type="button"
-                                className="dash-chip"
-                                onClick={() => onEquipOpening(null)}
-                                aria-label="Unequip trap"
-                                title="Unequip trap"
-                              >
-                                <X />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    }
-                    if (!onOpenTrapPicker) return null;
-                    return (
-                      <button
-                        type="button"
-                        className="hub-trap-empty"
-                        onClick={onOpenTrapPicker}
-                      >
-                        <span>Equip an Opening Trap for Normal Play</span>
-                        <ChevronRight />
-                      </button>
-                    );
-                  })()}
-                </div>
-
-                <div className="dash-cta-row">
-                  <button
-                    type="button"
-                    className="primary dash-play-cta"
-                    disabled={friend.connecting}
-                    onClick={handlePrimaryPlay}
-                  >
-                    {quickMatchTab ? (
-                      <>
-                        <Globe />
-                        {friend.connecting ? 'Joining queue…' : `Find ${matchType} Match`}
-                      </>
-                    ) : options.mode === 'friend' ? (
-                      <>
-                        <Users />
-                        {friend.connecting ? 'Creating room…' : `Create ${matchType} Room`}
-                      </>
-                    ) : (
-                      <>
-                        <Swords />
-                        Play Now
-                      </>
-                    )}
-                  </button>
-                  {options.mode === 'friend' && !quickMatchTab && (
+                ) : room ? (
+                  <div className="dash-room-wait">
+                    <p className="dash-well-lbl">
+                      {matchType} room · You play{' '}
+                      {room.options.playerColor === 'b' ? 'Black' : 'White'}
+                    </p>
                     <button
                       type="button"
-                      className="soft dash-invite-friend-btn"
-                      onClick={() => setSocialModal('friends')}
-                      title="Challenge an online friend directly"
+                      className="room-code"
+                      onClick={() => copy(room.code, 'Code')}
+                      aria-label={'Copy room code ' + room.code}
                     >
-                      <UserPlus />
-                      Friends
+                      {room.code}
+                      {copied === 'Code' ? <Check /> : <Copy />}
                     </button>
+                    <p role="status" className="dash-room-status">
+                      {friend.offline
+                        ? 'Reconnecting…'
+                        : challengeStatus || 'Waiting for your friend to join…'}
+                    </p>
+                    <button
+                      type="button"
+                      className="primary"
+                      onClick={() =>
+                        copy(location.origin + location.pathname + '?room=' + room.code, 'Link')
+                      }
+                    >
+                      <Link />
+                      {copied === 'Link' ? 'Invite link copied!' : 'Copy invite link'}
+                    </button>
+                    <button
+                      type="button"
+                      className="danger"
+                      onClick={() => {
+                        friend.leave();
+                        setCopied('');
+                      }}
+                    >
+                      <X />
+                      Cancel room
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {/* Mode-Specific Controls */}
+                    {options.mode === 'bot' && (
+                      <div className="dash-control-group king-setup" role="group" aria-label="King difficulty">
+                        <div className="king-setup-head">
+                          <img src="/king/portrait.webp" alt="" />
+                          <div>
+                            <strong>King</strong>
+                            <span>{options.difficulty} · {kingRating} Elo</span>
+                          </div>
+                          <small><Trophy size={14} /> {defeatedBots.size}/{DIFFICULTIES.length} levels won</small>
+                        </div>
+                        <span className="dash-well-lbl">Difficulty</span>
+                        <div className="dash-chips bot-ladder">
+                          {DIFFICULTIES.map((d) => {
+                            const elo = KING_RATINGS[d.value];
+                            const beaten = defeatedBots.has(d.value);
+                            return (
+                              <button
+                                key={d.value}
+                                type="button"
+                                className={'dash-chip bot-chip' + (beaten ? ' beaten' : '')}
+                                aria-pressed={options.difficulty === d.value}
+                                aria-label={`${d.value} · ${elo} Elo${beaten ? ' · Won' : ''}`}
+                                title={`${d.value} · ${elo} Elo${beaten ? ' · Won' : ''}`}
+                                onClick={() => setOptions({ ...options, difficulty: d.value })}
+                              >
+                                <span>{d.label}</span>
+                                <small>
+                                  {beaten ? '✓ ' : ''}
+                                  {elo}
+                                </small>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {options.mode === 'friend' && (
+                      <div className="dash-control-group" role="group" aria-label="Match type">
+                        <div className="dash-rating-label">
+                          <span className="dash-well-lbl">Match Type</span>
+                          <span aria-live="polite">
+                            {rated
+                              ? options.series
+                                ? 'Elo after the series'
+                                : 'Affects your rank'
+                              : 'No Elo change'}
+                          </span>
+                        </div>
+                        <div className="dash-chips two">
+                          <button
+                            type="button"
+                            className="dash-chip"
+                            aria-pressed={!options.rated}
+                            onClick={() => setOptions({ ...options, rated: false })}
+                          >
+                            <ShieldCheck /> Normal
+                          </button>
+                          <button
+                            type="button"
+                            className="dash-chip"
+                            aria-pressed={Boolean(options.rated)}
+                            onClick={() => setOptions({ ...options, rated: true })}
+                            title={
+                              quickMatchTab
+                                ? 'Counts toward your PvP rank'
+                                : 'At least 4 half-moves, up to 3 rated matches per friend in 24 hours'
+                            }
+                          >
+                            <Trophy /> Rated
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {options.mode === 'solo' && (
+                      <label className="auto dash-auto-flip">
+                        <input
+                          type="checkbox"
+                          checked={preferences.autoFlipSolo}
+                          onChange={(e) => onUpdatePreferences({ autoFlipSolo: e.target.checked })}
+                        />
+                        Flip board automatically after each move
+                      </label>
+                    )}
+
+                    {/* Categorized Chess.com Time Control Grid */}
+                    {options.series && options.escalating ? (
+                      <div className="lobby-escalating-note" role="status">
+                        <div className="lobby-time-head">
+                          <span className="speed-tier-tag blitz">Escalating Bo3</span>
+                          <small>Round 1: 5m · Round 2: 3m · Tiebreak: 1m</small>
+                        </div>
+                        <p>
+                          Speed ramps up from Blitz to Bullet if the match goes to a deciding third
+                          round.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="lobby-time-grid" role="group" aria-label="Game speed">
+                        {TIME_GROUPS.map((group) => (
+                          <div key={group.id} className="lobby-time-row">
+                            <div className="lobby-time-head">
+                              <span className={'speed-tier-tag ' + group.id}>{group.title}</span>
+                              <small>{group.hint}</small>
+                            </div>
+                            <div className={'lobby-time-btns ' + group.cols}>
+                              {group.items.map((t) => {
+                                const active =
+                                  options.seconds === t.seconds &&
+                                  (options.increment ?? 0) === t.increment;
+                                return (
+                                  <button
+                                    key={`${t.seconds}-${t.increment}`}
+                                    type="button"
+                                    className="lobby-tc-btn"
+                                    aria-pressed={active}
+                                    onClick={() =>
+                                      setOptions({
+                                        ...options,
+                                        seconds: t.seconds,
+                                        increment: t.increment,
+                                      })
+                                    }
+                                  >
+                                    <span>{t.label}</span>
+                                    <small>{t.sub}</small>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Compact Series Format & Side Controls */}
+                    <div className="lobby-meta-grid">
+                      <div className="dash-control-group">
+                        <span className="dash-well-lbl">Series Format</span>
+                        <div className="dash-chips three">
+                          <button
+                            type="button"
+                            className="dash-chip lobby-compact-chip"
+                            aria-pressed={!options.series}
+                            onClick={() =>
+                              setOptions({ ...options, series: false, escalating: false })
+                            }
+                          >
+                            Single
+                          </button>
+                          <button
+                            type="button"
+                            className="dash-chip lobby-compact-chip"
+                            aria-pressed={options.series && !options.escalating}
+                            onClick={() =>
+                              setOptions({ ...options, series: true, escalating: false })
+                            }
+                          >
+                            Best of 3
+                          </button>
+                          <button
+                            type="button"
+                            className="dash-chip lobby-compact-chip"
+                            aria-pressed={Boolean(options.series && options.escalating)}
+                            onClick={() =>
+                              setOptions({
+                                ...options,
+                                series: true,
+                                escalating: true,
+                                seconds: 300,
+                                increment: 0,
+                              })
+                            }
+                            title="Round 1: 5m, Round 2: 3m, Tiebreaker: 1m Sudden Death"
+                          >
+                            5→3→1m
+                          </button>
+                        </div>
+                      </div>
+
+                      {showSideChoice && (
+                        <div className="dash-control-group" role="group" aria-label="Play as color">
+                          <span className="dash-well-lbl">Play As</span>
+                          <div className="dash-chips three">
+                            <button
+                              type="button"
+                              className="dash-chip side-chip lobby-compact-chip"
+                              aria-pressed={sideChoice === 'w'}
+                              onClick={() => setSideChoice('w')}
+                            >
+                              <img
+                                className="side-chip-piece"
+                                src={getPieceAssetPath('w', 'k', preferences.pieceSet)}
+                                alt=""
+                                draggable={false}
+                              />
+                              White
+                            </button>
+                            <button
+                              type="button"
+                              className="dash-chip side-chip lobby-compact-chip"
+                              aria-pressed={sideChoice === 'random'}
+                              onClick={() => setSideChoice('random')}
+                            >
+                              <Shuffle />
+                              Random
+                            </button>
+                            <button
+                              type="button"
+                              className="dash-chip side-chip lobby-compact-chip"
+                              aria-pressed={sideChoice === 'b'}
+                              onClick={() => setSideChoice('b')}
+                            >
+                              <img
+                                className="side-chip-piece"
+                                src={getPieceAssetPath('b', 'k', preferences.pieceSet)}
+                                alt=""
+                                draggable={false}
+                              />
+                              Black
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Equipped Opening Trap Strip (Active in Normal Play, Disabled in Rated) */}
+                    {(() => {
+                      const equippedTrap = getOpeningById(equippedOpeningId);
+                      const isRatedSetup = options.mode === 'friend' && Boolean(options.rated);
+                      if (equippedTrap) {
+                        return (
+                          <div className={'hub-trap-strip' + (isRatedSetup ? ' muted' : '')}>
+                            <div className="hub-trap-info">
+                              <img
+                                className="hub-trap-piece"
+                                src={getPieceAssetPath(equippedTrap.side, 'n', preferences.pieceSet)}
+                                alt=""
+                                draggable={false}
+                              />
+                              <div className="hub-trap-copy">
+                                <strong>{equippedTrap.name}</strong>
+                                <small>
+                                  {isRatedSetup
+                                    ? 'Disabled in Rated games · Normal play only'
+                                    : `${equippedTrap.side === 'w' ? 'White' : 'Black'} · Active in Normal Play`}
+                                </small>
+                              </div>
+                            </div>
+                            <div className="hub-trap-btns">
+                              {onOpenTrapPicker && (
+                                <button
+                                  type="button"
+                                  className="dash-chip"
+                                  onClick={onOpenTrapPicker}
+                                >
+                                  Swap
+                                </button>
+                              )}
+                              {onEquipOpening && (
+                                <button
+                                  type="button"
+                                  className="dash-chip"
+                                  onClick={() => onEquipOpening(null)}
+                                  aria-label="Unequip trap"
+                                  title="Unequip trap"
+                                >
+                                  <X />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      }
+                      if (!onOpenTrapPicker) return null;
+                      return (
+                        <button
+                          type="button"
+                          className="hub-trap-empty"
+                          onClick={onOpenTrapPicker}
+                        >
+                          <span>Equip an Opening Trap for Normal Play</span>
+                          <ChevronRight />
+                        </button>
+                      );
+                    })()}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {!queued && !room && (
+              <div className="dash-cta-row">
+                <button
+                  type="button"
+                  className="primary dash-play-cta"
+                  disabled={friend.connecting}
+                  onClick={handlePrimaryPlay}
+                >
+                  {quickMatchTab ? (
+                    <>
+                      <Globe />
+                      {friend.connecting
+                        ? 'Joining queue…'
+                        : `Find ${timeBadgeSummary} ${matchType} Match`}
+                    </>
+                  ) : options.mode === 'friend' ? (
+                    <>
+                      <Users />
+                      {friend.connecting
+                        ? 'Creating room…'
+                        : `Create ${timeBadgeSummary} Room`}
+                    </>
+                  ) : options.mode === 'bot' ? (
+                    <>
+                      <Swords />
+                      {`Play King · ${timeBadgeSummary}`}
+                    </>
+                  ) : (
+                    <>
+                      <Swords />
+                      {`Start Local 2P · ${timeBadgeSummary}`}
+                    </>
                   )}
-                </div>
-              </>
+                </button>
+                {options.mode === 'friend' && !quickMatchTab && (
+                  <button
+                    type="button"
+                    className="soft dash-invite-friend-btn"
+                    onClick={() => setSocialModal('friends')}
+                    title="Challenge an online friend directly"
+                  >
+                    <UserPlus />
+                    Friends
+                  </button>
+                )}
+              </div>
             )}
 
             {friend.problem && (

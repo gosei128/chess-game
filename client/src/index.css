@@ -1779,7 +1779,7 @@ button.king-stomp::before {
   animation: enter 0.22s ease-out;
 }
 .dash-shell {
-  width: min(100%, 1120px);
+  width: min(100%, 1180px);
   display: grid;
   gap: 22px;
   align-content: start;
@@ -1791,16 +1791,29 @@ button.king-stomp::before {
   justify-content: space-between;
   gap: 14px;
 }
+.dash-heading {
+  min-width: 0;
+}
 .dash-heading h1 {
-  font: 400 clamp(28px, 2.8vw, 38px) / 1.06 var(--font-display);
+  font: 400 clamp(24px, 2.4vw, 34px) / 1.08 var(--font-display);
   letter-spacing: 0.015em;
   text-shadow: 0 3px 0 var(--ink);
 }
 .dash-heading p {
-  margin-top: 6px;
+  margin-top: 5px;
   font-size: 14.5px;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--muted);
+}
+.dash-rank-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.dash-rank-line .inline-rank {
+  color: #ffffff;
+  font-weight: 700;
 }
 .dash-heading b {
   color: #ffffff;
@@ -1818,7 +1831,7 @@ button.king-stomp::before {
 
 .dash-core {
   display: grid;
-  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.12fr);
+  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.32fr);
   gap: 20px;
   align-items: stretch;
 }
@@ -2071,8 +2084,8 @@ button.king-stomp::before {
 }
 .dash-play-cta {
   margin-top: auto;
-  min-height: 56px;
-  font-size: 20px;
+  min-height: 54px;
+  font-size: 19px;
 }
 .dash-room-wait {
   text-align: center;

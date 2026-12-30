@@ -1,0 +1,10 @@
+<Rive version="1" kind="fragment">
+  <ScriptAsset name="KingCoach" file="KingCoach.luau" id="0:1"/>
+  <Artboard name="KingCoach" width="800" height="520" id="0:2" styleId="0:3">
+    <LayoutComponentStyle id="0:3"/>
+    <ScriptedDrawable name="Plum King Coach" scriptAssetId="0:1">
+      <ScriptInputNumber name="mood" propertyValue="0"/>
+      <ScriptInputBoolean name="showBoard" propertyValue="true"/>
+    </ScriptedDrawable>
+  </Artboard>
+</Rive>

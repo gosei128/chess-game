@@ -1,0 +1,1617 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Play Hub &amp; Time Controls Canvas · Chess Larpers</title>
+  <link rel="icon" type="image/webp" href="/assets/emote-4.webp" />
+  <style>
+    @font-face {
+      font-family: 'Lilita One';
+      font-style: normal;
+      font-weight: 400 900;
+      font-display: swap;
+      src: url('/fonts/lilita-one-latin.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Plus Jakarta Sans';
+      font-style: normal;
+      font-weight: 400 800;
+      font-display: swap;
+      src: url('/fonts/plus-jakarta-sans-latin.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'JetBrains Mono';
+      font-style: normal;
+      font-weight: 500 800;
+      font-display: swap;
+      src: url('/fonts/jetbrains-mono-latin.woff2') format('woff2');
+    }
+
+    :root {
+      --font-display: 'Lilita One', 'Plus Jakarta Sans', sans-serif;
+      --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+      --deep: #121c44;
+      --ink: #090f24;
+      --panel: #24376d;
+      --raised: #354d8b;
+      --muted: #c2cef0;
+      --gold: #ffd565;
+      --gold-hi: #ffdd57;
+      --gold-mid: #ffa818;
+      --gold-edge: #9e4b08;
+      --gold-shadow: #7a3b00;
+      --blue-hi: #4b8bff;
+      --blue-mid: #245ec7;
+      --blue-edge: #153987;
+      --lime: #b9fb80;
+      --lime-hi: #b8ff75;
+      --lime-mid: #65d42c;
+      --lime-edge: #2f7a12;
+      --rapid: #46e59a;
+      --blitz: #ffd565;
+      --bullet: #ff8577;
+      --casual: #98b8ff;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #0d1533;
+      color: #f9fbff;
+      font-family: var(--font-sans);
+      font-synthesis: none;
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+    button {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    /* ================= TOP HEADER ================= */
+    .topbar {
+      flex: none;
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      padding: 10px 16px;
+      background: linear-gradient(180deg, #19285d 0%, #10193d 100%);
+      border-bottom: 2.5px solid var(--ink);
+      box-shadow: 0 6px 20px rgba(4, 8, 22, 0.45);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-crest {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 2px solid var(--ink);
+      background:
+        radial-gradient(circle at 50% 25%, rgba(255, 213, 101, 0.35), transparent 65%),
+        linear-gradient(180deg, #324f9c, #18285e);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 2.5px 0 var(--ink);
+    }
+    .brand-crest img {
+      width: 28px;
+      height: auto;
+      display: block;
+    }
+    .brand h1 {
+      margin: 0;
+      font: 400 18px / 1.05 var(--font-display);
+      letter-spacing: 0.02em;
+    }
+    .brand h1 span { color: var(--gold); }
+    .brand small {
+      display: block;
+      margin-top: 2px;
+      font: 600 11px / 1 var(--font-mono);
+      color: var(--muted);
+    }
+
+    .seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 10px;
+      background: rgba(9, 15, 36, 0.55);
+      border: 1.5px solid rgba(255, 255, 255, 0.1);
+    }
+    .seg button {
+      border: 1.5px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 11px;
+      border-radius: 7px;
+      font: 600 12.5px / 1 var(--font-sans);
+      white-space: nowrap;
+      transition: 120ms ease;
+    }
+    .seg button:hover { color: #fff; background: rgba(255, 255, 255, 0.07); }
+    .seg button.active {
+      background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+      color: #211304;
+      border-color: var(--ink);
+      font-weight: 700;
+      box-shadow: 0 2px 0 var(--gold-edge);
+    }
+
+    /* ================= SUBBAR (SPEED CHEAT SHEET + ZOOM) ================= */
+    .subbar {
+      flex: none;
+      z-index: 35;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
+      padding: 8px 16px;
+      background: rgba(15, 24, 59, 0.94);
+      border-bottom: 1.5px solid rgba(255, 255, 255, 0.08);
+    }
+    .cheat-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+    }
+    .cheat-title {
+      font: 700 11px / 1 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-right: 2px;
+    }
+    .speed-legend {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      background: #101b42;
+      white-space: nowrap;
+    }
+    .speed-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex: none;
+    }
+    .speed-legend b { font-weight: 700; color: #fff; }
+    .speed-legend span { color: var(--muted); }
+
+    .zoom-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .mini-btn {
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.07);
+      color: #eef4ff;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font: 600 12px / 1 var(--font-sans);
+      white-space: nowrap;
+    }
+    .mini-btn:hover { background: rgba(255, 255, 255, 0.15); }
+    .zoom-val {
+      font: 700 12px / 1 var(--font-mono);
+      color: var(--gold);
+      min-width: 42px;
+      text-align: center;
+    }
+
+    /* ================= WORKSPACE ================= */
+    .workspace {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      background-color: #0d1533;
+      background-image: radial-gradient(rgba(194, 206, 240, 0.13) 1.35px, transparent 1.35px);
+      background-size: 24px 24px;
+      cursor: grab;
+      user-select: none;
+    }
+    .workspace.panning { cursor: grabbing; }
+    .workspace.compare-mode {
+      overflow-y: auto;
+      overflow-x: hidden;
+      cursor: default;
+      user-select: auto;
+      padding: 24px 24px 64px;
+    }
+    .canvas-world {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
+      gap: 24px;
+      max-width: 1460px;
+      margin: 0 auto;
+      align-items: start;
+    }
+
+    /* ================= ARTBOARD WRAPPER ================= */
+    .artboard {
+      width: 660px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 18px;
+      border-radius: 24px;
+      border: 2.5px solid rgba(194, 206, 240, 0.22);
+      background: rgba(18, 28, 68, 0.72);
+      box-shadow: 0 22px 48px rgba(4, 8, 24, 0.52);
+      user-select: text;
+    }
+    .canvas-world .artboard {
+      position: absolute;
+    }
+    .compare-grid .artboard {
+      width: 100%;
+    }
+    .artboard.starred {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 2px rgba(255, 213, 101, 0.3), 0 22px 48px rgba(4, 8, 24, 0.55);
+    }
+
+    .ab-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: grab;
+    }
+    .compare-grid .ab-head { cursor: default; }
+    .ab-title-wrap {
+      display: grid;
+      gap: 4px;
+    }
+    .ab-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font: 700 11px / 1 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+    }
+    .ab-badge {
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: rgba(70, 229, 154, 0.16);
+      border: 1px solid rgba(70, 229, 154, 0.45);
+      color: var(--rapid);
+      font-size: 10px;
+    }
+    .ab-title {
+      margin: 0;
+      font: 400 22px / 1.08 var(--font-display);
+      letter-spacing: 0.015em;
+      color: #fff;
+      text-shadow: 0 2px 0 var(--ink);
+    }
+    .ab-desc {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+    .pick-btn {
+      flex: none;
+      border: 2px solid var(--ink);
+      background: linear-gradient(180deg, #253b7d, #152454);
+      color: #eef4ff;
+      padding: 7px 12px;
+      border-radius: 10px;
+      font: 700 12px / 1 var(--font-sans);
+      box-shadow: 0 3px 0 var(--ink);
+      white-space: nowrap;
+    }
+    .pick-btn:hover { filter: brightness(1.1); }
+    .artboard.starred .pick-btn {
+      background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+      color: #261504;
+      box-shadow: 0 3px 0 var(--gold-edge);
+    }
+
+    .ab-notes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .ab-note {
+      padding: 9px 11px;
+      border-radius: 11px;
+      background: #101a40;
+      border: 1.5px solid rgba(255, 255, 255, 0.08);
+      color: var(--muted);
+    }
+    .ab-note b {
+      display: block;
+      font: 700 10.5px / 1 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #eef4ff;
+      margin-bottom: 4px;
+    }
+    .ab-note.pro b { color: var(--rapid); }
+    .ab-note.trade b { color: var(--gold); }
+
+    /* ================= SHARED GAME UI MOCKUP PRIMITIVES ================= */
+    .hub-surface {
+      border-radius: 20px;
+      border: 3px solid var(--ink);
+      padding: 18px;
+      background: linear-gradient(180deg, #2d468c 0%, #1c2e63 100%);
+      box-shadow:
+        inset 0 3px 0 rgba(255, 255, 255, 0.2),
+        inset 0 -4px 0 rgba(10, 16, 38, 0.45),
+        0 6px 0 #101a3e,
+        0 9px 0 var(--ink);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .surface-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .surface-head h3 {
+      margin: 0;
+      font: 400 20px / 1.08 var(--font-display);
+      letter-spacing: 0.015em;
+      text-shadow: 0 2px 0 var(--ink);
+    }
+    .surface-tag {
+      font: 700 11px / 1 var(--font-mono);
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .cta-gold {
+      width: 100%;
+      min-height: 52px;
+      padding: 11px 16px;
+      border-radius: 14px;
+      border: 2.5px solid var(--ink);
+      background: linear-gradient(180deg, var(--gold-hi) 0%, var(--gold-mid) 100%);
+      color: #fffef5;
+      font: 400 19px / 1.08 var(--font-display);
+      letter-spacing: 0.02em;
+      text-shadow: 0 2px 0 var(--gold-shadow);
+      box-shadow:
+        inset 0 2px 0 rgba(255, 255, 255, 0.45),
+        inset 0 -4px 0 rgba(168, 78, 0, 0.42),
+        0 5px 0 var(--gold-edge),
+        0 7.5px 0 var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      transition: transform 80ms, filter 110ms;
+    }
+    .cta-gold:hover { filter: brightness(1.06); transform: translateY(-1px); }
+    .cta-gold:active { transform: translateY(3px); }
+
+    .well {
+      padding: 13px;
+      border-radius: 14px;
+      border: 2.5px solid var(--ink);
+      background: linear-gradient(180deg, #1b2d63 0%, #13204a 100%);
+      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.1), 0 3.5px 0 var(--ink);
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .lbl {
+      font: 700 11px / 1 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .tier-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 7px;
+      border-radius: 6px;
+      font: 700 10px / 1 var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      border: 1.5px solid var(--ink);
+    }
+    .tier-rapid  { background: #144038; color: #7ef7bc; }
+    .tier-blitz  { background: #473612; color: #ffe072; }
+    .tier-bullet { background: #4c1b29; color: #ff9c92; }
+    .tier-casual { background: #1a2d61; color: #b7ceff; }
+
+    /* ================= OPTION A: CHESS.COM CLASSIC DROPDOWN + MODE CARDS ================= */
+    .a-time-trigger {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 13px;
+      border: 2.5px solid var(--ink);
+      background: linear-gradient(180deg, #1a2b61, #111d45);
+      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.12), 0 3.5px 0 var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+    }
+    .a-time-trigger:hover { border-color: var(--gold); }
+    .a-time-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .a-time-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 2px solid var(--ink);
+      background: #0c1534;
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    .a-time-main {
+      display: grid;
+      gap: 3px;
+    }
+    .a-time-main strong {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font: 400 17px / 1 var(--font-display);
+      letter-spacing: 0.015em;
+      color: #fff;
+    }
+    .a-time-main small {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .a-dropdown {
+      padding: 12px;
+      border-radius: 14px;
+      border: 2.5px solid var(--gold);
+      background: #0f193d;
+      display: grid;
+      gap: 10px;
+    }
+    .a-group {
+      display: grid;
+      gap: 6px;
+    }
+    .a-group-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .a-group-head span {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .a-chips {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .tc-btn {
+      padding: 8px 6px;
+      border-radius: 10px;
+      border: 2px solid var(--ink);
+      background: linear-gradient(180deg, #243875, #172554);
+      color: #eef4ff;
+      font: 700 12.5px / 1.1 var(--font-mono);
+      box-shadow: 0 2.5px 0 var(--ink);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .tc-btn small {
+      font: 600 9.5px / 1 var(--font-sans);
+      color: var(--muted);
+    }
+    .tc-btn:hover { filter: brightness(1.1); }
+    .tc-btn.active {
+      background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+      color: #211203;
+      box-shadow: 0 2.5px 0 var(--gold-edge);
+    }
+    .tc-btn.active small { color: #542d04; }
+
+    .a-modes {
+      display: grid;
+      gap: 8px;
+    }
+    .a-mode-row {
+      width: 100%;
+      padding: 11px 13px;
+      border-radius: 13px;
+      border: 2px solid var(--ink);
+      background: linear-gradient(180deg, #21346b, #152350);
+      box-shadow: 0 3px 0 var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      transition: 110ms ease;
+    }
+    .a-mode-row:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .a-mode-row.active {
+      border-color: var(--gold);
+      background: linear-gradient(180deg, #2d4891, #1c316b);
+    }
+    .a-mode-ico {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 2px solid var(--ink);
+      background: #101b42;
+      display: grid;
+      place-items: center;
+      flex: none;
+      color: var(--gold);
+    }
+    .a-mode-copy {
+      flex: 1;
+      min-width: 0;
+    }
+    .a-mode-copy strong {
+      display: block;
+      font: 400 16px / 1.1 var(--font-display);
+      letter-spacing: 0.015em;
+    }
+    .a-mode-copy small {
+      display: block;
+      margin-top: 2px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .mini-settings-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      padding-top: 4px;
+    }
+    .inline-pill {
+      padding: 6px 10px;
+      border-radius: 9px;
+      border: 1.5px solid rgba(194, 206, 240, 0.22);
+      background: #101b42;
+      color: #dbe6ff;
+      font: 600 12px / 1 var(--font-sans);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .inline-pill:hover { border-color: var(--gold); }
+    .inline-pill b { color: var(--gold); font-weight: 700; }
+
+    /* ================= OPTION B: 3 ICONIC SPEED CARDS (10m / 5m / 3m) ================= */
+    .b-opp-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .b-opp-btn {
+      padding: 9px 6px;
+      border-radius: 12px;
+      border: 2px solid var(--ink);
+      background: linear-gradient(180deg, #21346b, #14214d);
+      box-shadow: 0 3px 0 var(--ink);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      text-align: center;
+    }
+    .b-opp-btn strong {
+      font: 400 14px / 1.05 var(--font-display);
+      letter-spacing: 0.015em;
+    }
+    .b-opp-btn small { font-size: 10.5px; color: var(--muted); }
+    .b-opp-btn.active {
+      background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+      color: #211304;
+      box-shadow: 0 3px 0 var(--gold-edge);
+    }
+    .b-opp-btn.active small { color: #5c3104; }
+
+    .b-speed-cards {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .b-speed-card {
+      position: relative;
+      padding: 14px 10px 12px;
+      border-radius: 15px;
+      border: 2.5px solid var(--ink);
+      background: linear-gradient(180deg, #223773, #13204a);
+      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.14), 0 4px 0 var(--ink);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 6px;
+      transition: 120ms ease;
+    }
+    .b-speed-card:hover { transform: translateY(-2px); filter: brightness(1.06); }
+    .b-speed-card.active {
+      border-color: var(--gold);
+      background: linear-gradient(180deg, #324f9e, #1d316b);
+      box-shadow: 0 0 0 2px rgba(255, 213, 101, 0.28), 0 4px 0 var(--ink);
+    }
+    .b-rec {
+      position: absolute;
+      top: -10px;
+      padding: 3px 8px;
+      border-radius: 99px;
+      border: 1.5px solid var(--ink);
+      font: 700 9.5px / 1 var(--font-mono);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .b-rec.beg { background: var(--lime); color: #103312; }
+    .b-rec.pop { background: var(--gold); color: #2a1702; }
+    .b-mins {
+      font: 400 28px / 1 var(--font-display);
+      letter-spacing: 0.01em;
+      color: #fff;
+      text-shadow: 0 2px 0 var(--ink);
+      margin-top: 4px;
+    }
+    .b-speed-card p {
+      margin: 0;
+      font-size: 11.5px;
+      line-height: 1.35;
+      color: var(--muted);
+    }
+
+    .b-more-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .b-extra-btn {
+      padding: 5px 9px;
+      border-radius: 8px;
+      border: 1.5px solid rgba(194, 206, 240, 0.2);
+      background: #101b42;
+      color: #dbe6ff;
+      font: 700 11.5px / 1 var(--font-mono);
+    }
+    .b-extra-btn.active {
+      background: var(--gold);
+      color: #211304;
+      border-color: var(--ink);
+    }
+
+    /* ================= OPTION C: GUIDED 3-STEP WIZARD ================= */
+    .c-step {
+      display: grid;
+      gap: 8px;
+    }
+    .c-step-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .c-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      border: 1.5px solid var(--ink);
+      background: var(--gold);
+      color: #211203;
+      font: 800 12px / 1 var(--font-mono);
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+    .c-step-head strong {
+      font: 400 15.5px / 1.1 var(--font-display);
+      letter-spacing: 0.015em;
+    }
+    .c-modes-2x2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .c-mode-card {
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 2px solid var(--ink);
+      background: linear-gradient(180deg, #21346b, #14224e);
+      box-shadow: 0 3px 0 var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+    }
+    .c-mode-card.active {
+      border-color: var(--gold);
+      background: linear-gradient(180deg, #2e4a96, #1b2f66);
+    }
+    .c-mode-card img {
+      width: 34px;
+      height: 34px;
+      object-fit: contain;
+      flex: none;
+    }
+    .c-mode-card strong {
+      display: block;
+      font: 400 15px / 1.1 var(--font-display);
+    }
+    .c-mode-card small {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .c-spectrum {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .c-pace-btn {
+      padding: 9px 6px;
+      border-radius: 11px;
+      border: 2px solid var(--ink);
+      background: #101b42;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      text-align: center;
+    }
+    .c-pace-btn strong { font: 400 16px / 1 var(--font-display); }
+    .c-pace-btn span { font: 700 10px / 1 var(--font-mono); text-transform: uppercase; }
+    .c-pace-btn.active {
+      background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+      color: #211203;
+      box-shadow: 0 3px 0 var(--gold-edge);
+    }
+    .c-pace-btn.active span { color: #542d04 !important; }
+
+    .c-guide-box {
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: #0e183a;
+      border: 1.5px solid rgba(194, 206, 240, 0.18);
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: #dce6ff;
+    }
+    .c-guide-box b { color: var(--gold); }
+
+    .c-collapse-btn {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 11px;
+      border: 1.5px dashed rgba(194, 206, 240, 0.28);
+      background: rgba(16, 27, 66, 0.65);
+      color: var(--muted);
+      font: 600 12px / 1 var(--font-sans);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .c-collapse-btn:hover { color: #fff; border-color: var(--gold); }
+
+    /* ================= OPTION D: SPLIT MODE RAIL + CATEGORIZED TIME GRID ================= */
+    .d-split {
+      display: grid;
+      grid-template-columns: 162px 1fr;
+      gap: 12px;
+      align-items: stretch;
+    }
+    .d-rail {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px;
+      border-radius: 14px;
+      border: 2.5px solid var(--ink);
+      background: #101a40;
+    }
+    .d-rail-btn {
+      padding: 10px 10px;
+      border-radius: 10px;
+      border: 2px solid transparent;
+      background: transparent;
+      color: #c7d4f5;
+      text-align: left;
+      display: grid;
+      gap: 2px;
+    }
+    .d-rail-btn:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+    .d-rail-btn.active {
+      background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+      color: #211203;
+      border-color: var(--ink);
+      box-shadow: 0 2.5px 0 var(--gold-edge);
+    }
+    .d-rail-btn strong { font: 400 14.5px / 1.05 var(--font-display); letter-spacing: 0.015em; }
+    .d-rail-btn small { font-size: 10.5px; opacity: 0.85; }
+
+    .d-pane {
+      padding: 12px;
+      border-radius: 14px;
+      border: 2.5px solid var(--ink);
+      background: #13204a;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .d-row {
+      display: grid;
+      gap: 5px;
+    }
+    .d-row-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .d-row-head small { font-size: 11px; color: var(--muted); }
+    .d-row-btns {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .d-row-btns.two {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .canvas-hint {
+      position: fixed;
+      left: 16px;
+      bottom: 14px;
+      z-index: 30;
+      padding: 7px 12px;
+      border-radius: 10px;
+      background: rgba(16, 25, 61, 0.9);
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      color: var(--muted);
+      font: 600 11.5px / 1.2 var(--font-sans);
+      pointer-events: none;
+    }
+    .canvas-hint b { color: var(--gold); }
+
+    @media (max-width: 720px) {
+      .compare-grid { grid-template-columns: 1fr; }
+      .d-split { grid-template-columns: 1fr; }
+      .ab-notes { grid-template-columns: 1fr; }
+      .b-speed-cards { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-crest">
+        <img src="/assets/chess-larpers-charge.svg" alt="" />
+      </div>
+      <div>
+        <h1>Play Hub <span>Design Canvas</span></h1>
+        <small>4 INTERACTIVE OPTIONS · CHESS.COM TIME CONTROLS + ORGANIZED PLAY</small>
+      </div>
+    </div>
+
+    <div class="seg" role="group" aria-label="View mode">
+      <button id="btnCanvas" class="active" type="button">Canvas Board (Pan &amp; Zoom)</button>
+      <button id="btnCompare" type="button">Side-by-Side Compare</button>
+    </div>
+  </header>
+
+  <div class="subbar">
+    <div class="cheat-strip">
+      <span class="cheat-title">Beginner Speed Guide:</span>
+      <span class="speed-legend"><i class="speed-dot" style="background:var(--rapid)"></i><b>Rapid</b><span>10 min+ · Relaxed, best for learning</span></span>
+      <span class="speed-legend"><i class="speed-dot" style="background:var(--blitz)"></i><b>Blitz</b><span>3–5 min · Fast tactical games</span></span>
+      <span class="speed-legend"><i class="speed-dot" style="background:var(--bullet)"></i><b>Bullet</b><span>1 min · Ultra-fast instincts</span></span>
+      <span class="speed-legend"><i class="speed-dot" style="background:var(--casual)"></i><b>Untimed</b><span>No clock · Zero pressure</span></span>
+    </div>
+
+    <div class="zoom-bar" id="zoomBar">
+      <button class="mini-btn" id="btnOut" type="button">−</button>
+      <span class="zoom-val" id="zoomVal">68%</span>
+      <button class="mini-btn" id="btnIn" type="button">+</button>
+      <button class="mini-btn" id="btnFit" type="button">Fit All 4</button>
+      <button class="mini-btn" id="btn100" type="button">100%</button>
+    </div>
+  </div>
+
+  <main id="workspace" class="workspace">
+    <div id="canvasWorld" class="canvas-world"></div>
+    <div id="compareGrid" class="compare-grid" hidden></div>
+  </main>
+
+  <div id="canvasHint" class="canvas-hint">
+    <b>Click any option</b> to test live · <b>Drag background</b> to pan · <b>Scroll</b> to zoom
+  </div>
+
+  <script>
+    const TIME_CONTROLS = [
+      { id: '10-0', label: '10 min', short: '10 min', sub: 'No bonus',  cat: 'Rapid',   catClass: 'tier-rapid',  desc: 'Relaxed pace — plenty of time to spot tactics and learn.', badge: 'Beginner Pick' },
+      { id: '10-5', label: '10 | 5', short: '10 + 5s', sub: '+5s/move', cat: 'Rapid',   catClass: 'tier-rapid',  desc: '10 minutes plus 5 extra seconds after every move.' },
+      { id: '5-0',  label: '5 min',  short: '5 min',  sub: 'Classic',   cat: 'Blitz',   catClass: 'tier-blitz',  desc: 'Fast, punchy 5-minute game — the classic quick chess pace.', badge: 'Most Popular' },
+      { id: '5-3',  label: '5 | 3',  short: '5 + 3s', sub: '+3s/move',  cat: 'Blitz',   catClass: 'tier-blitz',  desc: '5 minutes plus 3 seconds per move so endgames stay fair.' },
+      { id: '3-0',  label: '3 min',  short: '3 min',  sub: 'Sharp',     cat: 'Blitz',   catClass: 'tier-blitz',  desc: 'High-energy 3-minute blitz — quick decisions every turn.' },
+      { id: '3-2',  label: '3 | 2',  short: '3 + 2s', sub: '+2s/move',  cat: 'Blitz',   catClass: 'tier-blitz',  desc: '3 minutes plus 2 seconds per move — tournament blitz favorite.' },
+      { id: '1-0',  label: '1 min',  short: '1 min',  sub: 'Turbo',     cat: 'Bullet',  catClass: 'tier-bullet', desc: 'Ultra-fast 60-second sprint — pure instinct and mouse speed.' },
+      { id: '0-0',  label: 'Untimed',short: 'No Clock',sub: 'Relaxed',  cat: 'Untimed', catClass: 'tier-casual', desc: 'No timer at all — take all the time you need to think.' },
+    ];
+
+    const BOTS = [
+      { id: 'Easy', name: 'Pawn Pal', elo: 600, img: '/assets/emote-4.webp' },
+      { id: 'Medium', name: 'Giga Knight', elo: 1150, img: '/assets/emote-1.webp' },
+      { id: 'Hard', name: 'Grand Rook', elo: 1450, img: '/assets/emote-3.webp' },
+      { id: 'Master', name: 'Iron Bishop', elo: 1750, img: '/assets/emote-6.webp' },
+      { id: 'Grandmaster', name: 'Apex Queen', elo: 2050, img: '/assets/emote-5.webp' },
+    ];
+
+    const FORMATS = ['Single Game', 'Best of 3', '5→3→1m Escalating'];
+    const SIDES = ['Random', 'White', 'Black'];
+
+    const appState = {
+      view: 'canvas',
+      scale: 0.68,
+      tx: 28,
+      ty: 24,
+      picked: null,
+      optA: { mode: 'online', tc: '10-0', dropdownOpen: true, bot: 'Medium', format: 0, side: 0, rated: true },
+      optB: { mode: 'online', tc: '10-0', bot: 'Medium', format: 0, side: 0, showMore: false },
+      optC: { mode: 'bot', tc: '10-0', bot: 'Medium', format: 0, side: 0, extrasOpen: false },
+      optD: { mode: 'online', tc: '5-0', bot: 'Medium', format: 1, side: 1, rated: true },
+    };
+
+    const POSITIONS = {
+      A: { x: 40,  y: 36 },
+      B: { x: 740, y: 36 },
+      C: { x: 40,  y: 1140 },
+      D: { x: 740, y: 1140 },
+    };
+
+    const ICON_CLOCK = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+    const ICON_GLOBE = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`;
+    const ICON_BOT   = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg>`;
+    const ICON_USERS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
+    const ICON_SWORDS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/></svg>`;
+    const ICON_CHEV  = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
+
+    function getTc(id) {
+      return TIME_CONTROLS.find((t) => t.id === id) || TIME_CONTROLS[0];
+    }
+    function getBot(id) {
+      return BOTS.find((b) => b.id === id) || BOTS[1];
+    }
+
+    function renderOptionA() {
+      const s = appState.optA;
+      const tc = getTc(s.tc);
+      const bot = getBot(s.bot);
+      const groups = [
+        { cat: 'Rapid',   cls: 'tier-rapid',  hint: 'Relaxed · Best for beginners', ids: ['10-0', '10-5'] },
+        { cat: 'Blitz',   cls: 'tier-blitz',  hint: 'Fast · Classic quick chess',   ids: ['5-0', '5-3', '3-0', '3-2'] },
+        { cat: 'Bullet',  cls: 'tier-bullet', hint: 'Ultra-fast · 1 min sprint',    ids: ['1-0', '0-0'] },
+      ];
+      return `
+        <div class="hub-surface">
+          <div class="surface-head">
+            <h3>Play Chess</h3>
+            <span class="surface-tag">Chess.com Dropdown Pattern</span>
+          </div>
+
+          <!-- Big Chess.com-style Time Control Dropdown Trigger -->
+          <button type="button" class="a-time-trigger" data-action="a-toggle-dd">
+            <span class="a-time-left">
+              <span class="a-time-icon" style="color:var(--gold)">${ICON_CLOCK}</span>
+              <span class="a-time-main">
+                <strong>${tc.label} <span class="tier-pill ${tc.catClass}">${tc.cat}</span></strong>
+                <small>${tc.desc}</small>
+              </span>
+            </span>
+            <span style="color:var(--muted);transform:${s.dropdownOpen ? 'rotate(180deg)' : 'none'};transition:140ms;">${ICON_CHEV}</span>
+          </button>
+
+          ${s.dropdownOpen ? `
+            <div class="a-dropdown">
+              ${groups.map((g) => `
+                <div class="a-group">
+                  <div class="a-group-head">
+                    <span class="tier-pill ${g.cls}">${g.cat === 'Bullet' ? 'Bullet & Casual' : g.cat}</span>
+                    <span>${g.hint}</span>
+                  </div>
+                  <div class="a-chips">
+                    ${g.ids.map((id) => {
+                      const item = getTc(id);
+                      return `<button type="button" class="tc-btn ${s.tc === id ? 'active' : ''}" data-action="a-tc" data-val="${id}">
+                        <span>${item.label}</span>
+                        <small>${item.sub}</small>
+                      </button>`;
+                    }).join('')}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          <button type="button" class="cta-gold">
+            ${ICON_SWORDS}
+            ${s.mode === 'online' ? `Play ${tc.label} (${tc.cat})` : s.mode === 'bot' ? `Play ${bot.name} · ${tc.label}` : s.mode === 'friend' ? `Create ${tc.label} Friend Room` : `Start Local 2P · ${tc.label}`}
+          </button>
+
+          <!-- Clean Play Mode List (like Chess.com) -->
+          <div class="a-modes">
+            ${[
+              ['online', ICON_GLOBE, 'Play Online', 'Match with a real player near your rank'],
+              ['bot',    ICON_BOT,   `Play a Bot · ${bot.name} (${bot.elo})`, 'Practice offline against 5 arcade rivals'],
+              ['friend', ICON_USERS, 'Play a Friend', 'Create a 6-letter room code or invite link'],
+              ['solo',   ICON_SWORDS,'Local Pass & Play', 'Share one screen with a friend beside you'],
+            ].map(([id, ico, title, sub]) => `
+              <button type="button" class="a-mode-row ${s.mode === id ? 'active' : ''}" data-action="a-mode" data-val="${id}">
+                <span class="a-mode-ico">${ico}</span>
+                <span class="a-mode-copy">
+                  <strong>${title}</strong>
+                  <small>${sub}</small>
+                </span>
+                <span class="tier-pill ${s.mode === id ? 'tier-rapid' : 'tier-casual'}">${s.mode === id ? 'Selected' : 'Pick'}</span>
+              </button>
+            `).join('')}
+          </div>
+
+          <div class="mini-settings-bar">
+            <button type="button" class="inline-pill" data-action="a-cycle-format">Format: <b>${FORMATS[s.format]}</b></button>
+            <button type="button" class="inline-pill" data-action="a-cycle-side">Side: <b>${SIDES[s.side]}</b></button>
+            ${s.mode === 'bot' ? `<button type="button" class="inline-pill" data-action="a-cycle-bot">Bot: <b>${bot.name} (${bot.elo})</b></button>` : ''}
+            ${s.mode === 'online' ? `<button type="button" class="inline-pill" data-action="a-toggle-rated">Type: <b>${s.rated ? 'Rated' : 'Normal'}</b></button>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderOptionB() {
+      const s = appState.optB;
+      const tc = getTc(s.tc);
+      const bot = getBot(s.bot);
+      const featured = ['10-0', '5-0', '3-0'];
+      const extras = ['10-5', '5-3', '3-2', '1-0', '0-0'];
+      return `
+        <div class="hub-surface">
+          <div class="surface-head">
+            <h3>Start a Match</h3>
+            <span class="surface-tag">3 Iconic Speed Cards</span>
+          </div>
+
+          <!-- Step 1: Opponent -->
+          <div class="b-opp-grid">
+            ${[
+              ['online', 'Online', 'Real rivals'],
+              ['bot',    'Vs. Bot', `${bot.elo} Elo`],
+              ['friend', 'Friend', 'Room code'],
+              ['solo',   'Local 2P', 'Same device'],
+            ].map(([id, title, sub]) => `
+              <button type="button" class="b-opp-btn ${s.mode === id ? 'active' : ''}" data-action="b-mode" data-val="${id}">
+                <strong>${title}</strong>
+                <small>${sub}</small>
+              </button>
+            `).join('')}
+          </div>
+
+          <!-- Step 2: Big Featured 10m / 5m / 3m Cards -->
+          <div class="well">
+            <span class="lbl">Choose Your Game Speed</span>
+            <div class="b-speed-cards">
+              ${featured.map((id) => {
+                const item = getTc(id);
+                const badgeHtml = id === '10-0'
+                  ? `<span class="b-rec beg">Best for Beginners</span>`
+                  : id === '5-0'
+                    ? `<span class="b-rec pop">Most Popular</span>`
+                    : '';
+                return `
+                  <button type="button" class="b-speed-card ${s.tc === id ? 'active' : ''}" data-action="b-tc" data-val="${id}">
+                    ${badgeHtml}
+                    <span class="b-mins">${item.label}</span>
+                    <span class="tier-pill ${item.catClass}">${item.cat}</span>
+                    <p>${id === '10-0' ? 'Relaxed pace with time to think.' : id === '5-0' ? 'Fast & balanced quick duel.' : 'Sharp, rapid-fire blitz chess.'}</p>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="b-more-row">
+              <span class="lbl" style="margin-right:4px;">More:</span>
+              ${extras.map((id) => {
+                const item = getTc(id);
+                const pillText = item.id === '0-0' ? 'No Clock' : `${item.label} · ${item.cat}`;
+                return `<button type="button" class="b-extra-btn ${s.tc === id ? 'active' : ''}" data-action="b-tc" data-val="${id}" title="${item.cat} — ${item.desc}">
+                  ${pillText}
+                </button>`;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Step 3: Compact Settings + Smart CTA -->
+          <div class="mini-settings-bar">
+            ${s.mode === 'bot' ? `<button type="button" class="inline-pill" data-action="b-cycle-bot">Bot Rival: <b>${bot.name} (${bot.elo})</b></button>` : ''}
+            <button type="button" class="inline-pill" data-action="b-cycle-format">Format: <b>${FORMATS[s.format]}</b></button>
+            <button type="button" class="inline-pill" data-action="b-cycle-side">Play As: <b>${SIDES[s.side]}</b></button>
+          </div>
+
+          <button type="button" class="cta-gold">
+            ${ICON_SWORDS}
+            Play ${tc.label} ${tc.cat}
+          </button>
+        </div>
+      `;
+    }
+
+    function renderOptionC() {
+      const s = appState.optC;
+      const tc = getTc(s.tc);
+      const bot = getBot(s.bot);
+      const paces = [
+        { id: '0-0',  title: 'No Clock', cat: 'Untimed', color: 'var(--casual)' },
+        { id: '10-0', title: '10 min',   cat: 'Rapid',   color: 'var(--rapid)' },
+        { id: '5-0',  title: '5 min',    cat: 'Blitz',   color: 'var(--blitz)' },
+        { id: '3-0',  title: '3 min',    cat: 'Blitz',   color: 'var(--blitz)' },
+      ];
+      return `
+        <div class="hub-surface">
+          <div class="surface-head">
+            <h3>Match Setup</h3>
+            <span class="surface-tag">Guided 1 · 2 · 3 Flow</span>
+          </div>
+
+          <!-- Step 1 -->
+          <div class="c-step">
+            <div class="c-step-head"><span class="c-num">1</span><strong>Who are you playing?</strong></div>
+            <div class="c-modes-2x2">
+              ${[
+                ['bot',    bot.img,            'Play a Bot',      `${bot.name} · ${bot.elo} Elo`],
+                ['online', '/assets/emote-2.webp', 'Play Online', 'Find a player at your rank'],
+                ['friend', '/assets/emote-6.webp', 'Play a Friend','Share a 6-char room code'],
+                ['solo',   '/assets/emote-4.webp', 'Local 2P',    'Pass & play on this screen'],
+              ].map(([id, img, title, sub]) => `
+                <button type="button" class="c-mode-card ${s.mode === id ? 'active' : ''}" data-action="c-mode" data-val="${id}">
+                  <img src="${img}" alt="" />
+                  <span><strong>${title}</strong><small>${sub}</small></span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Step 2 -->
+          <div class="c-step">
+            <div class="c-step-head"><span class="c-num">2</span><strong>Pick your pace (Slow → Fast)</strong></div>
+            <div class="c-spectrum">
+              ${paces.map((p) => `
+                <button type="button" class="c-pace-btn ${s.tc === p.id ? 'active' : ''}" data-action="c-tc" data-val="${p.id}">
+                  <strong>${p.title}</strong>
+                  <span style="color:${p.color}">${p.cat}</span>
+                </button>
+              `).join('')}
+            </div>
+            <div class="c-guide-box">
+              <b>${tc.cat} (${tc.label}):</b> ${tc.desc}
+              <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
+                ${['10-5', '5-3', '3-2', '1-0'].map((id) => {
+                  const item = getTc(id);
+                  return `<button type="button" class="b-extra-btn ${s.tc === id ? 'active' : ''}" data-action="c-tc" data-val="${id}">${item.label} (${item.cat})</button>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 3 Collapsible -->
+          <div class="c-step">
+            <button type="button" class="c-collapse-btn" data-action="c-toggle-extras">
+              <span><b>3. Optional Rules</b> · ${FORMATS[s.format]} · ${SIDES[s.side]}${s.mode === 'bot' ? ` · ${bot.name}` : ''}</span>
+              <span>${s.extrasOpen ? 'Hide ▲' : 'Customize ▼'}</span>
+            </button>
+            ${s.extrasOpen ? `
+              <div class="mini-settings-bar">
+                <button type="button" class="inline-pill" data-action="c-cycle-format">Format: <b>${FORMATS[s.format]}</b></button>
+                <button type="button" class="inline-pill" data-action="c-cycle-side">Side: <b>${SIDES[s.side]}</b></button>
+                ${s.mode === 'bot' ? `<button type="button" class="inline-pill" data-action="c-cycle-bot">Bot: <b>${bot.name} (${bot.elo})</b></button>` : ''}
+              </div>
+            ` : ''}
+          </div>
+
+          <button type="button" class="cta-gold">
+            ${ICON_SWORDS}
+            Start ${tc.label} ${tc.cat} Match
+          </button>
+        </div>
+      `;
+    }
+
+    function renderOptionD() {
+      const s = appState.optD;
+      const tc = getTc(s.tc);
+      const bot = getBot(s.bot);
+      return `
+        <div class="hub-surface">
+          <div class="surface-head">
+            <h3>Play Lobby</h3>
+            <span class="surface-tag">Mode Rail + Categorized Time Grid</span>
+          </div>
+
+          <div class="d-split">
+            <div class="d-rail">
+              ${[
+                ['online', 'Play Online', 'Ranked / Normal'],
+                ['bot',    'Play Bots',   '5 Arcade Rivals'],
+                ['friend', 'Friend Room', 'Invite Link'],
+                ['solo',   'Local 2P',    'Same Device'],
+              ].map(([id, title, sub]) => `
+                <button type="button" class="d-rail-btn ${s.mode === id ? 'active' : ''}" data-action="d-mode" data-val="${id}">
+                  <strong>${title}</strong>
+                  <small>${sub}</small>
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="d-pane">
+              <div class="d-row">
+                <div class="d-row-head">
+                  <span class="tier-pill tier-rapid">Rapid</span>
+                  <small>Relaxed · Great for beginners</small>
+                </div>
+                <div class="d-row-btns two">
+                  ${['10-0', '10-5'].map((id) => {
+                    const item = getTc(id);
+                    return `<button type="button" class="tc-btn ${s.tc === id ? 'active' : ''}" data-action="d-tc" data-val="${id}">
+                      <span>${item.label}</span><small>${item.sub}</small>
+                    </button>`;
+                  }).join('')}
+                </div>
+              </div>
+
+              <div class="d-row">
+                <div class="d-row-head">
+                  <span class="tier-pill tier-blitz">Blitz</span>
+                  <small>Fast · 3–5 min action</small>
+                </div>
+                <div class="d-row-btns">
+                  ${['5-0', '5-3', '3-0', '3-2'].map((id) => {
+                    const item = getTc(id);
+                    return `<button type="button" class="tc-btn ${s.tc === id ? 'active' : ''}" data-action="d-tc" data-val="${id}">
+                      <span>${item.label}</span><small>${item.sub}</small>
+                    </button>`;
+                  }).join('')}
+                </div>
+              </div>
+
+              <div class="d-row">
+                <div class="d-row-head">
+                  <span class="tier-pill tier-bullet">Bullet &amp; Untimed</span>
+                  <small>1 min turbo or no clock</small>
+                </div>
+                <div class="d-row-btns two">
+                  ${['1-0', '0-0'].map((id) => {
+                    const item = getTc(id);
+                    return `<button type="button" class="tc-btn ${s.tc === id ? 'active' : ''}" data-action="d-tc" data-val="${id}">
+                      <span>${item.label}</span><small>${item.cat}</small>
+                    </button>`;
+                  }).join('')}
+                </div>
+              </div>
+
+              <div class="mini-settings-bar" style="margin-top:auto;">
+                ${s.mode === 'bot' ? `<button type="button" class="inline-pill" data-action="d-cycle-bot">Bot: <b>${bot.name}</b></button>` : ''}
+                ${s.mode === 'online' ? `<button type="button" class="inline-pill" data-action="d-toggle-rated"><b>${s.rated ? 'Rated' : 'Normal'}</b></button>` : ''}
+                <button type="button" class="inline-pill" data-action="d-cycle-format"><b>${FORMATS[s.format]}</b></button>
+                <button type="button" class="inline-pill" data-action="d-cycle-side"><b>${SIDES[s.side]}</b></button>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="cta-gold">
+            ${ICON_SWORDS}
+            ${s.mode === 'online' ? `Find ${tc.label} ${tc.cat} Match` : s.mode === 'bot' ? `Challenge ${bot.name} (${tc.label})` : s.mode === 'friend' ? `Create ${tc.label} Room` : `Play Local · ${tc.label}`}
+          </button>
+        </div>
+      `;
+    }
+
+    const OPTIONS = [
+      {
+        id: 'A',
+        kicker: 'Option A · Closest to Chess.com',
+        badge: 'Recommended',
+        title: 'Chess.com Classic Dropdown + Mode Rows',
+        desc: 'Shows 1 clean time control button (e.g. "10 min · Rapid") that expands into categorized Rapid / Blitz / Bullet groups, paired with clear play mode rows underneath.',
+        pro: 'Zero clutter at rest — beginners immediately see "10 min Rapid · Relaxed pace" and clean mode cards.',
+        trade: 'Requires 1 extra click to open the time picker when changing speed.',
+        render: renderOptionA,
+      },
+      {
+        id: 'B',
+        kicker: 'Option B · Instant Speed Cards',
+        badge: 'Beginner Favorite',
+        title: '3 Iconic Speed Cards (10 min · 5 min · 3 min)',
+        desc: 'Puts Chess.com’s 3 most iconic time controls front and center as big labeled cards with "Best for Beginners" & "Most Popular" badges, plus extra speeds tucked below.',
+        pro: '1-click switching between 10m Rapid, 5m Blitz, and 3m Blitz — explains each speed right on the card.',
+        trade: 'Slightly taller card area; increments (+2/+3) and 1m Bullet live in a smaller secondary row.',
+        render: renderOptionB,
+      },
+      {
+        id: 'C',
+        kicker: 'Option C · Guided Flow',
+        badge: 'Zero Overwhelm',
+        title: 'Guided 1 → 2 → 3 Match Setup',
+        desc: 'Walks players through (1) Opponent, (2) Slow-to-Fast Pace Bar with a live plain-English explanation box, and (3) collapsible Optional Rules (Best of 3, Side, Bot).',
+        pro: 'Clearest mental model for total beginners — hides Best of 3 / Side / Traps until you want them.',
+        trade: 'Power users who frequently switch Best of 3 or Side need to expand step 3.',
+        render: renderOptionC,
+      },
+      {
+        id: 'D',
+        kicker: 'Option D · Split Lobby',
+        badge: 'Fast & Structured',
+        title: 'Left Mode Rail + Permanent Categorized Grid',
+        desc: 'Separates "How You Play" (left rail) from "How Fast You Play" (always-visible Rapid / Blitz / Bullet rows on the right) with context-only settings below.',
+        pro: 'Every speed category is visible at a glance with 1-click selection and clean visual separation.',
+        trade: 'Denser on narrow phones (the left rail stacks above the time grid on mobile).',
+        render: renderOptionD,
+      },
+    ];
+
+    const workspace = document.getElementById('workspace');
+    const canvasWorld = document.getElementById('canvasWorld');
+    const compareGrid = document.getElementById('compareGrid');
+    const zoomVal = document.getElementById('zoomVal');
+    const zoomBar = document.getElementById('zoomBar');
+    const canvasHint = document.getElementById('canvasHint');
+
+    function buildArtboard(opt, forCanvas) {
+      const el = document.createElement('section');
+      el.className = 'artboard' + (appState.picked === opt.id ? ' starred' : '');
+      el.dataset.opt = opt.id;
+      if (forCanvas) {
+        el.style.left = POSITIONS[opt.id].x + 'px';
+        el.style.top = POSITIONS[opt.id].y + 'px';
+      }
+      el.innerHTML = `
+        <div class="ab-head" data-drag="${opt.id}">
+          <div class="ab-title-wrap">
+            <div class="ab-kicker">${opt.kicker} <span class="ab-badge">${opt.badge}</span></div>
+            <h2 class="ab-title">${opt.title}</h2>
+            <p class="ab-desc">${opt.desc}</p>
+          </div>
+          <button type="button" class="pick-btn" data-action="pick" data-val="${opt.id}">
+            ${appState.picked === opt.id ? '★ Shortlisted' : '☆ Shortlist'}
+          </button>
+        </div>
+        ${opt.render()}
+        <div class="ab-notes">
+          <div class="ab-note pro"><b>Why it works</b>${opt.pro}</div>
+          <div class="ab-note trade"><b>Trade-off</b>${opt.trade}</div>
+        </div>
+      `;
+      return el;
+    }
+
+    function render() {
+      canvasWorld.innerHTML = '';
+      compareGrid.innerHTML = '';
+      for (const opt of OPTIONS) {
+        canvasWorld.appendChild(buildArtboard(opt, true));
+        compareGrid.appendChild(buildArtboard(opt, false));
+      }
+      applyTransform();
+    }
+
+    function applyTransform() {
+      canvasWorld.style.transform = `translate(${appState.tx}px, ${appState.ty}px) scale(${appState.scale})`;
+      zoomVal.textContent = Math.round(appState.scale * 100) + '%';
+    }
+
+    function fitAll() {
+      const rect = workspace.getBoundingClientRect();
+      const worldW = 1440;
+      const worldH = 2060;
+      const s = Math.min((rect.width - 48) / worldW, (rect.height - 48) / worldH, 1);
+      appState.scale = Math.max(0.28, Math.min(1, s));
+      appState.tx = Math.round((rect.width - worldW * appState.scale) / 2);
+      appState.ty = Math.round(Math.max(18, (rect.height - worldH * appState.scale) / 2));
+      applyTransform();
+    }
+
+    function zoomBy(factor, cx, cy) {
+      const rect = workspace.getBoundingClientRect();
+      const px = cx ?? rect.width / 2;
+      const py = cy ?? rect.height / 2;
+      const next = Math.max(0.32, Math.min(1.4, appState.scale * factor));
+      const ratio = next / appState.scale;
+      appState.tx = px - (px - appState.tx) * ratio;
+      appState.ty = py - (py - appState.ty) * ratio;
+      appState.scale = next;
+      applyTransform();
+    }
+
+    // Interactive widget state delegation
+    workspace.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const act = btn.dataset.action;
+      const val = btn.dataset.val;
+      const cycleBot = (cur) => BOTS[(BOTS.findIndex((b) => b.id === cur) + 1) % BOTS.length].id;
+
+      if (act === 'pick') appState.picked = appState.picked === val ? null : val;
+      else if (act === 'a-toggle-dd') appState.optA.dropdownOpen = !appState.optA.dropdownOpen;
+      else if (act === 'a-tc') { appState.optA.tc = val; appState.optA.dropdownOpen = false; }
+      else if (act === 'a-mode') appState.optA.mode = val;
+      else if (act === 'a-cycle-format') appState.optA.format = (appState.optA.format + 1) % FORMATS.length;
+      else if (act === 'a-cycle-side') appState.optA.side = (appState.optA.side + 1) % SIDES.length;
+      else if (act === 'a-cycle-bot') appState.optA.bot = cycleBot(appState.optA.bot);
+      else if (act === 'a-toggle-rated') appState.optA.rated = !appState.optA.rated;
+
+      else if (act === 'b-mode') appState.optB.mode = val;
+      else if (act === 'b-tc') appState.optB.tc = val;
+      else if (act === 'b-cycle-format') appState.optB.format = (appState.optB.format + 1) % FORMATS.length;
+      else if (act === 'b-cycle-side') appState.optB.side = (appState.optB.side + 1) % SIDES.length;
+      else if (act === 'b-cycle-bot') appState.optB.bot = cycleBot(appState.optB.bot);
+
+      else if (act === 'c-mode') appState.optC.mode = val;
+      else if (act === 'c-tc') appState.optC.tc = val;
+      else if (act === 'c-toggle-extras') appState.optC.extrasOpen = !appState.optC.extrasOpen;
+      else if (act === 'c-cycle-format') appState.optC.format = (appState.optC.format + 1) % FORMATS.length;
+      else if (act === 'c-cycle-side') appState.optC.side = (appState.optC.side + 1) % SIDES.length;
+      else if (act === 'c-cycle-bot') appState.optC.bot = cycleBot(appState.optC.bot);
+
+      else if (act === 'd-mode') appState.optD.mode = val;
+      else if (act === 'd-tc') appState.optD.tc = val;
+      else if (act === 'd-cycle-format') appState.optD.format = (appState.optD.format + 1) % FORMATS.length;
+      else if (act === 'd-cycle-side') appState.optD.side = (appState.optD.side + 1) % SIDES.length;
+      else if (act === 'd-cycle-bot') appState.optD.bot = cycleBot(appState.optD.bot);
+      else if (act === 'd-toggle-rated') appState.optD.rated = !appState.optD.rated;
+
+      render();
+    });
+
+    // View mode switching
+    document.getElementById('btnCanvas').addEventListener('click', () => {
+      appState.view = 'canvas';
+      workspace.classList.remove('compare-mode');
+      canvasWorld.hidden = false;
+      compareGrid.hidden = true;
+      zoomBar.hidden = false;
+      canvasHint.hidden = false;
+      document.getElementById('btnCanvas').classList.add('active');
+      document.getElementById('btnCompare').classList.remove('active');
+    });
+    document.getElementById('btnCompare').addEventListener('click', () => {
+      appState.view = 'compare';
+      workspace.classList.add('compare-mode');
+      canvasWorld.hidden = true;
+      compareGrid.hidden = false;
+      zoomBar.hidden = true;
+      canvasHint.hidden = true;
+      document.getElementById('btnCompare').classList.add('active');
+      document.getElementById('btnCanvas').classList.remove('active');
+    });
+
+    document.getElementById('btnIn').addEventListener('click', () => zoomBy(1.16));
+    document.getElementById('btnOut').addEventListener('click', () => zoomBy(1 / 1.16));
+    document.getElementById('btnFit').addEventListener('click', fitAll);
+    document.getElementById('btn100').addEventListener('click', () => {
+      appState.scale = 0.88;
+      appState.tx = 28;
+      appState.ty = 20;
+      applyTransform();
+    });
+
+    workspace.addEventListener('wheel', (e) => {
+      if (appState.view !== 'canvas') return;
+      e.preventDefault();
+      const rect = workspace.getBoundingClientRect();
+      zoomBy(e.deltaY < 0 ? 1.09 : 1 / 1.09, e.clientX - rect.left, e.clientY - rect.top);
+    }, { passive: false });
+
+    // Panning & Artboard Dragging
+    let dragMode = null;
+    let dragOptId = null;
+    let dragEl = null;
+    let sx = 0, sy = 0, ox = 0, oy = 0, topZ = 10;
+
+    workspace.addEventListener('pointerdown', (e) => {
+      if (appState.view !== 'canvas' || e.button !== 0) return;
+      if (e.target.closest('button')) return;
+      const handle = e.target.closest('[data-drag]');
+      if (handle) {
+        dragMode = 'card';
+        dragOptId = handle.dataset.drag;
+        dragEl = handle.closest('.artboard');
+        dragEl.style.zIndex = String(++topZ);
+        sx = e.clientX; sy = e.clientY;
+        ox = POSITIONS[dragOptId].x; oy = POSITIONS[dragOptId].y;
+        workspace.setPointerCapture(e.pointerId);
+        return;
+      }
+      if (!e.target.closest('.hub-surface')) {
+        dragMode = 'pan';
+        sx = e.clientX; sy = e.clientY;
+        ox = appState.tx; oy = appState.ty;
+        workspace.classList.add('panning');
+        workspace.setPointerCapture(e.pointerId);
+      }
+    });
+
+    workspace.addEventListener('pointermove', (e) => {
+      if (!dragMode) return;
+      const dx = e.clientX - sx;
+      const dy = e.clientY - sy;
+      if (dragMode === 'pan') {
+        appState.tx = ox + dx;
+        appState.ty = oy + dy;
+        applyTransform();
+      } else if (dragMode === 'card' && dragEl) {
+        POSITIONS[dragOptId].x = Math.round(ox + dx / appState.scale);
+        POSITIONS[dragOptId].y = Math.round(oy + dy / appState.scale);
+        dragEl.style.left = POSITIONS[dragOptId].x + 'px';
+        dragEl.style.top = POSITIONS[dragOptId].y + 'px';
+      }
+    });
+
+    workspace.addEventListener('pointerup', () => {
+      dragMode = null;
+      dragOptId = null;
+      dragEl = null;
+      workspace.classList.remove('panning');
+    });
+
+    render();
+    requestAnimationFrame(() => fitAll());
+  </script>
+</body>
+</html>

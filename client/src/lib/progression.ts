@@ -156,7 +156,7 @@ export const QUEST_DEFS: readonly QuestDef[] = [
   {
     id: 'arena-victor',
     title: 'Arena victor',
-    desc: 'Win 2 matches against bots or friends.',
+    desc: 'Win 2 matches against King or friends.',
     target: 2,
     xp: 150,
     coins: 120,

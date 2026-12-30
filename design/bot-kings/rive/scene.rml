@@ -1,0 +1,9 @@
+<Rive version="1" kind="fragment">
+  <ScriptAsset name="Pip" file="Pip.luau" id="0:1"/>
+  <Artboard name="Pip" width="800" height="800" id="0:2" styleId="0:3">
+    <LayoutComponentStyle id="0:3"/>
+    <ScriptedDrawable name="Show the king" scriptAssetId="0:1">
+      <ScriptInputBoolean name="backdrop" propertyValue="true"/>
+    </ScriptedDrawable>
+  </Artboard>
+</Rive>

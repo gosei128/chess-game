@@ -1,4 +1,5 @@
 import { Chess, type Move } from 'chess.js';
+import { KING_RATINGS } from '@arcade-chess/shared';
 import type { MatchOptions, PieceColor, PieceType, PromotionPiece, Square } from '@arcade-chess/shared';
 import { analyzePositionStockfish } from './stockfishClient';
 
@@ -8,52 +9,7 @@ export interface BotMoveDecision {
   promotion?: PromotionPiece;
 }
 
-export interface BotProfile {
-  difficulty: MatchOptions['difficulty'];
-  name: string;
-  tagline: string;
-  elo: number;
-  champion: number;
-}
-
-export const BOT_PROFILES: Record<MatchOptions['difficulty'], BotProfile> = {
-  Easy: {
-    difficulty: 'Easy',
-    name: 'Pawn Pal',
-    tagline: 'Playful beginner',
-    elo: 600,
-    champion: 4,
-  },
-  Medium: {
-    difficulty: 'Medium',
-    name: 'Giga Knight',
-    tagline: 'Tactical rival',
-    elo: 1150,
-    champion: 1,
-  },
-  Hard: {
-    difficulty: 'Hard',
-    name: 'Grand Rook',
-    tagline: 'Arcade boss',
-    elo: 1450,
-    champion: 3,
-  },
-  Master: {
-    difficulty: 'Master',
-    name: 'Iron Bishop',
-    tagline: 'Relentless tactician',
-    elo: 1750,
-    champion: 6,
-  },
-  Grandmaster: {
-    difficulty: 'Grandmaster',
-    name: 'Apex Queen',
-    tagline: 'Stockfish 19 Boss',
-    elo: 2050,
-    champion: 5,
-  },
-};
-
+// Keep existing players' level wins when upgrading from the opponent ladder.
 const DEFEATED_BOTS_KEY = 'arcade-chess:defeated-bots:v1';
 
 export function loadDefeatedBots(): MatchOptions['difficulty'][] {
@@ -62,7 +18,7 @@ export function loadDefeatedBots(): MatchOptions['difficulty'][] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
-      ? parsed.filter((x): x is MatchOptions['difficulty'] => typeof x === 'string' && x in BOT_PROFILES)
+      ? parsed.filter((x): x is MatchOptions['difficulty'] => typeof x === 'string' && Object.hasOwn(KING_RATINGS, x))
       : [];
   } catch {
     return [];
@@ -274,9 +230,9 @@ function alphabeta(
 
 /**
  * Pure-rules local chess bot with three distinct personalities:
- * - Easy (Pawn Pal): casual play with occasional tactical captures
- * - Medium (Giga Knight): 2-ply alpha-beta search with light variety
- * - Hard (Grand Rook): 3-ply alpha-beta + capture quiescence (time-boxed <= 180ms)
+ * - Easy: casual play with occasional tactical captures
+ * - Medium: 2-ply alpha-beta search with light variety
+ * - Hard: 3-ply alpha-beta + capture quiescence (time-boxed <= 180ms)
  */
 export function chooseBotMove(
   fen: string,
@@ -319,7 +275,7 @@ export function chooseBotMove(
     if (val > bestScore) bestScore = val;
   }
 
-  const margin = difficulty === 'Hard' ? 8 : 26;
+  const margin = difficulty === 'Grandmaster' ? 0 : difficulty === 'Master' ? 3 : difficulty === 'Hard' ? 8 : 26;
   const topCandidates = scored.filter((s) => s.score >= bestScore - margin);
   const chosen = topCandidates[Math.floor(Math.random() * topCandidates.length)]?.move ?? ordered[0];
 
@@ -435,16 +391,16 @@ function getBotWorker(): Worker | null {
 
 /**
  * Computes the bot's move off the main UI thread via a dedicated Web Worker,
- * keeping 60fps animations silky smooth during 3-ply Grand Rook searches.
+ * keeping the board responsive during deeper searches.
  * Falls back transparently to synchronous `chooseBotMove` if Workers are unavailable.
  */
 export async function chooseBotMoveAsync(
   fen: string,
   difficulty: MatchOptions['difficulty'] = 'Medium',
 ): Promise<BotMoveDecision | null> {
-  // Master & Grandmaster bots use Stockfish 19 WASM for true high-Elo play (with fast worker fallback)
+  // Share the engine but give Master a shallower search than Grandmaster.
   if (difficulty === 'Master' || difficulty === 'Grandmaster') {
-    const sf = await analyzePositionStockfish(fen);
+    const sf = await analyzePositionStockfish(fen, difficulty === 'Master' ? 7 : undefined);
     if (sf?.bestMove) {
       const sim = new Chess(fen);
       const legal = sim

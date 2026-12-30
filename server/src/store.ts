@@ -4,6 +4,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import {
   computeEloDelta,
+  KING_RATINGS,
   DEFAULT_RATING,
   MIN_RATED_PLIES,
   MIN_RATING,
@@ -1291,16 +1292,7 @@ export class AccountStore {
     if (!user || user.is_seed) return null;
 
     const now = Date.now();
-    const botRating =
-      difficulty === 'Grandmaster'
-        ? 2050
-        : difficulty === 'Master'
-          ? 1750
-          : difficulty === 'Hard'
-            ? 1450
-            : difficulty === 'Medium'
-              ? 1200
-              : 950;
+    const botRating = KING_RATINGS[difficulty];
     const score: 0 | 0.5 | 1 = outcome === 'win' ? 1 : outcome === 'draw' ? 0.5 : 0;
 
     let coinsAwarded = 0;

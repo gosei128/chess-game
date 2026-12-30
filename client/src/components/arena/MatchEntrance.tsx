@@ -11,7 +11,7 @@ export interface MatchEntranceProps {
   playerStreak?: number;
   playerSubtitle?: ReactNode;
   rivalName: string;
-  rivalChampion: number;
+  rivalChampion: number | 'king';
   rivalColor: PieceColor;
   rivalRating?: number;
   rivalSubtitle?: ReactNode;
@@ -99,7 +99,7 @@ export function MatchEntrance({
         {/* Top-Left Crimson Slash Plate: Opponent */}
         <div className="clash-plate rival">
           <div className="clash-emblem">
-            <img src={`/assets/emote-${rivalChampion}.webp`} alt="" draggable={false} decoding="async" />
+            <img src={rivalChampion === 'king' ? '/king/portrait.webp' : `/assets/emote-${rivalChampion}.webp`} alt="" draggable={false} decoding="async" />
           </div>
           <div className="clash-copy">
             <h2>{rivalName}</h2>
