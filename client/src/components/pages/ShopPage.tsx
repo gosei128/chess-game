@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, LockKeyhole, Sparkles } from 'lucide-react';
+import { Check, LockKeyhole } from 'lucide-react';
 import {
   getPieceAssetPath,
   type BoardThemeId,
@@ -105,7 +105,6 @@ export function ShopPage({
 
         {notice && (
           <div className="shop-toast" role="status">
-            <Sparkles />
             <span>{notice}</span>
           </div>
         )}

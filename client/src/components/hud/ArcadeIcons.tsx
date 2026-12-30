@@ -2,79 +2,20 @@
 
 export function ChessArcadeLogo() {
   return (
-    <div className="flex items-center gap-2.5 select-none">
-      {/* Crowned Cartoon Pawn Mascot */}
-      <svg
-        width="38"
-        height="40"
-        viewBox="0 0 42 44"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="shrink-0 drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]"
-        aria-hidden="true"
-      >
-        {/* Sparkles */}
-        <path d="M5 10L6.5 13L9.5 14.5L6.5 16L5 19L3.5 16L0.5 14.5L3.5 13L5 10Z" fill="#FFE066" />
-        <path d="M37 15L38 17L40 18L38 19L37 21L36 19L34 18L36 17L37 15Z" fill="#52C8FA" />
-        <circle cx="34" cy="7" r="1.5" fill="#FFE066" />
-
-        {/* Gold Crown */}
-        <path
-          d="M13 13L11.5 5.5L17 9L21 3.5L25 9L30.5 5.5L29 13H13Z"
-          fill="#F9C63E"
-          stroke="#141E2E"
-          strokeWidth="2.2"
-          strokeLinejoin="round"
+    <div className="sb-logo">
+      <span className="sb-logo-crest" aria-hidden="true">
+        <img
+          src="/assets/chess-larpers-charge.svg"
+          alt=""
+          width="42"
+          height="28"
+          className="sb-logo-knight"
         />
-        <circle cx="21" cy="10.2" r="1.5" fill="#E53C38" />
-
-        {/* Pawn Head */}
-        <circle
-          cx="21"
-          cy="19"
-          r="6.2"
-          fill="#F7EED8"
-          stroke="#141E2E"
-          strokeWidth="2.2"
-        />
-        {/* Cute eyes */}
-        <circle cx="19" cy="18.6" r="1.1" fill="#141E2E" />
-        <circle cx="23" cy="18.6" r="1.1" fill="#141E2E" />
-        <path d="M19.4 21.4C20.3 22.3 21.7 22.3 22.6 21.4" stroke="#141E2E" strokeWidth="1.5" strokeLinecap="round" />
-
-        {/* Pawn Collar */}
-        <rect
-          x="14.5"
-          y="24.5"
-          width="13"
-          height="3.4"
-          rx="1.7"
-          fill="#F2E2BF"
-          stroke="#141E2E"
-          strokeWidth="2"
-        />
-
-        {/* Pawn Body & Base */}
-        <path
-          d="M15.8 28L12.5 36.5H29.5L26.2 28H15.8Z"
-          fill="#F7EED8"
-          stroke="#141E2E"
-          strokeWidth="2.2"
-          strokeLinejoin="round"
-        />
-        <rect
-          x="10.5"
-          y="36"
-          width="21"
-          height="4.5"
-          rx="2.2"
-          fill="#EBD8B2"
-          stroke="#141E2E"
-          strokeWidth="2.2"
-        />
-      </svg>
-
-      <span>Chess <b>Larpers</b></span>
+      </span>
+      <span className="sb-logo-wordmark">
+        <span className="sb-logo-top">CHESS</span>
+        <b className="sb-logo-bottom">LARPERS</b>
+      </span>
     </div>
   );
 }

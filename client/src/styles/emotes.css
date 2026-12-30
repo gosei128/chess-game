@@ -138,8 +138,8 @@
 .bubble .emote-callout {
   position: relative;
   z-index: 2;
-  font: 700 20px/1 var(--font-display);
-  letter-spacing: -0.02em;
+  font: 400 21px/1.05 var(--font-display);
+  letter-spacing: 0.02em;
   display: inline-block;
   transform-origin: left center;
 }

@@ -52,7 +52,8 @@ dialog.dialog-hof .sheet {
 
 .hof-header h2 {
   margin: 0;
-  font: 800 24px / 1.05 var(--font-display);
+  font: 400 26px / 1.06 var(--font-display);
+  letter-spacing: 0.015em;
   color: #ffffff;
   text-shadow: 0 2.5px 0 var(--ink);
 }
@@ -276,7 +277,8 @@ dialog.dialog-hof .sheet {
 }
 
 .hof-pillar-name {
-  font: 800 12.5px / 1.05 var(--font-display);
+  font: 400 13.5px / 1.08 var(--font-display);
+  letter-spacing: 0.02em;
   color: #ffffff;
   text-shadow: 0 2px 0 var(--ink);
   text-transform: capitalize;
@@ -347,7 +349,8 @@ dialog.dialog-hof .sheet {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 800 15px / 1.1 var(--font-display);
+  font: 400 16.5px / 1.1 var(--font-display);
+  letter-spacing: 0.02em;
   color: #ffffff;
   text-transform: capitalize;
 }

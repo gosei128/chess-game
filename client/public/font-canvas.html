@@ -1,0 +1,1672 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Font Canvas · Chess Larpers</title>
+  <link rel="icon" type="image/webp" href="/assets/emote-4.webp" />
+  <link rel="stylesheet" href="/fonts/candidates/fonts.css" />
+  <style>
+    /* Existing project fonts in /fonts/ */
+    @font-face {
+      font-family: 'Fredoka';
+      font-style: normal;
+      font-weight: 500 700;
+      font-display: swap;
+      src: url('/fonts/fredoka-latin.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Rubik';
+      font-style: normal;
+      font-weight: 400 900;
+      font-display: swap;
+      src: url('/fonts/rubik-latin.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Chivo Mono';
+      font-style: normal;
+      font-weight: 500 700;
+      font-display: swap;
+      src: url('/fonts/chivo-mono-latin.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Bricolage Grotesque';
+      font-style: normal;
+      font-weight: 400 800;
+      font-display: swap;
+      src: url('/fonts/bricolage-grotesque-latin.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Public Sans';
+      font-style: normal;
+      font-weight: 400 800;
+      font-display: swap;
+      src: url('/fonts/public-sans-latin.woff2') format('woff2');
+    }
+
+    :root {
+      --deep: #121c44;
+      --ink: #090f24;
+      --panel: #24376d;
+      --raised: #354d8b;
+      --muted: #c2cef0;
+      --gold: #ffd565;
+      --gold-hi: #ffdd57;
+      --gold-mid: #ffa818;
+      --gold-edge: #9e4b08;
+      --gold-shadow: #7a3b00;
+      --blue-hi: #4b8bff;
+      --blue-mid: #245ec7;
+      --blue-edge: #153987;
+      --red-hi: #ff5e77;
+      --red-mid: #d42649;
+      --red-edge: #8c1632;
+      --lime: #b9fb80;
+      --cream: #fff1d6;
+      --jade: #609888;
+
+      --canvas-bg: #0e1635;
+      --canvas-dot: rgba(194, 206, 240, 0.14);
+      --card-bg: linear-gradient(180deg, #21346a 0%, #172552 100%);
+      --card-border: #090f24;
+      --card-ink: #f9fbff;
+      --card-muted: #b7c6ee;
+      --card-well: #0d173b;
+      --ui-sans: 'Rubik', system-ui, sans-serif;
+      --ui-display: 'Fredoka', 'Rubik', sans-serif;
+      --ui-mono: 'Chivo Mono', monospace;
+
+      /* Live pairing preview tokens */
+      --pair-display: 'Fredoka', sans-serif;
+      --pair-body: 'Rubik', sans-serif;
+      --pair-mono: 'Chivo Mono', monospace;
+      --sample-size: 38px;
+    }
+
+    body[data-surface='midnight'] {
+      --canvas-bg: #090b12;
+      --canvas-dot: rgba(255, 255, 255, 0.09);
+      --card-bg: linear-gradient(180deg, #161b29 0%, #111521 100%);
+      --card-border: #252c40;
+      --card-ink: #f5f7ff;
+      --card-muted: #98a4c2;
+      --card-well: #0b0e17;
+    }
+
+    body[data-surface='cream'] {
+      --canvas-bg: #ede0c6;
+      --canvas-dot: rgba(58, 42, 24, 0.14);
+      --card-bg: linear-gradient(180deg, #fff8eb 0%, #f6ead4 100%);
+      --card-border: #402e20;
+      --card-ink: #1e1828;
+      --card-muted: #5d5169;
+      --card-well: #e9d9bd;
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--canvas-bg);
+      color: #f9fbff;
+      font-family: var(--ui-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+
+    /* ================= TOP TOOLBAR ================= */
+    .topbar {
+      position: relative;
+      flex: none;
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: linear-gradient(180deg, #19285d 0%, #10193d 100%);
+      border-bottom: 2.5px solid var(--ink);
+      box-shadow: 0 6px 20px rgba(4, 8, 22, 0.45);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+    .brand-badge {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+      border: 2px solid var(--ink);
+      display: grid;
+      place-items: center;
+      color: #3b2205;
+      font: 700 15px/1 var(--ui-display);
+      box-shadow: 0 2px 0 var(--gold-edge);
+    }
+    .brand h1 {
+      margin: 0;
+      font: 700 17px/1.1 var(--ui-display);
+      letter-spacing: -0.02em;
+    }
+    .brand h1 span { color: var(--gold); }
+    .brand small {
+      display: block;
+      font: 600 11px/1 var(--ui-mono);
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .sample-input {
+      flex: 1 1 200px;
+      max-width: 280px;
+      background: #0b1434;
+      color: #fff;
+      border: 2px solid var(--ink);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font: 600 13.5px/1.2 var(--ui-sans);
+      box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.5);
+    }
+    .sample-input:focus {
+      outline: none;
+      border-color: var(--gold);
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(9, 15, 36, 0.45);
+      border: 1.5px solid rgba(255, 255, 255, 0.08);
+      padding: 3px;
+      border-radius: 10px;
+    }
+    .pill {
+      appearance: none;
+      border: 1.5px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      padding: 5px 10px;
+      border-radius: 7px;
+      font: 600 12px/1.1 var(--ui-sans);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: 120ms ease;
+    }
+    .pill:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+    }
+    .pill.active {
+      background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+      color: #1c1428;
+      border-color: var(--ink);
+      font-weight: 700;
+      box-shadow: 0 2px 0 var(--gold-edge);
+    }
+    .pill.secondary.active {
+      background: linear-gradient(180deg, var(--blue-hi), var(--blue-mid));
+      color: #fff;
+      border-color: var(--ink);
+      box-shadow: 0 2px 0 var(--blue-edge);
+    }
+
+    .size-ctrl {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font: 600 11.5px/1 var(--ui-mono);
+      color: var(--muted);
+      padding: 0 6px;
+    }
+    .size-ctrl input[type='range'] {
+      width: 78px;
+      accent-color: var(--gold);
+      cursor: pointer;
+    }
+
+    .pair-toggle-btn {
+      margin-left: auto;
+      appearance: none;
+      border: 2px solid var(--ink);
+      background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+      color: #261606;
+      padding: 7px 13px;
+      border-radius: 10px;
+      font: 700 13px/1 var(--ui-display);
+      cursor: pointer;
+      box-shadow: 0 3px 0 var(--gold-edge), 0 4.5px 0 var(--ink);
+      transition: transform 80ms;
+      white-space: nowrap;
+    }
+    .pair-toggle-btn:hover { filter: brightness(1.06); }
+    .pair-toggle-btn:active { transform: translateY(2px); }
+
+    /* ================= FILTER SUBBAR ================= */
+    .subbar {
+      position: relative;
+      flex: none;
+      z-index: 35;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 14px;
+      background: rgba(14, 22, 53, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1.5px solid rgba(255, 255, 255, 0.08);
+      overflow-x: auto;
+    }
+    .filter-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+    }
+    .filter-chip {
+      appearance: none;
+      border: 1.5px solid rgba(194, 206, 240, 0.18);
+      background: rgba(36, 55, 109, 0.45);
+      color: #d6e1ff;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font: 600 12px/1 var(--ui-sans);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: 120ms ease;
+    }
+    .filter-chip:hover {
+      background: rgba(53, 77, 139, 0.75);
+      color: #fff;
+    }
+    .filter-chip.active {
+      background: var(--gold);
+      color: #16182c;
+      border-color: var(--ink);
+      font-weight: 700;
+    }
+    .canvas-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex: none;
+    }
+    .zoom-readout {
+      font: 700 12px/1 var(--ui-mono);
+      color: var(--gold);
+      min-width: 44px;
+      text-align: center;
+    }
+    .mini-btn {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.07);
+      color: #eef3ff;
+      padding: 5px 9px;
+      border-radius: 7px;
+      font: 600 12px/1 var(--ui-sans);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .mini-btn:hover { background: rgba(255, 255, 255, 0.15); }
+
+    /* ================= WORKSPACE VIEWPORT ================= */
+    .stage-shell {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .workspace {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background-color: var(--canvas-bg);
+      background-image: radial-gradient(var(--canvas-dot) 1.35px, transparent 1.35px);
+      background-size: 24px 24px;
+      cursor: grab;
+      user-select: none;
+    }
+    .workspace.panning { cursor: grabbing; }
+    .workspace.grid-mode {
+      overflow-y: auto;
+      overflow-x: hidden;
+      cursor: default;
+      user-select: auto;
+      padding: 24px 24px 90px;
+      transition: padding-right 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    body.drawer-open .workspace.grid-mode {
+      padding-right: 464px;
+    }
+
+    /* Spatial Canvas World */
+    .canvas-world {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+    .zone-frame {
+      position: absolute;
+      border: 2px dashed rgba(194, 206, 240, 0.22);
+      border-radius: 24px;
+      background: rgba(255, 255, 255, 0.02);
+      pointer-events: none;
+    }
+    body[data-surface='cream'] .zone-frame {
+      border-color: rgba(64, 46, 32, 0.22);
+      background: rgba(64, 46, 32, 0.03);
+    }
+    .zone-label {
+      position: absolute;
+      top: -15px;
+      left: 20px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: #172556;
+      border: 2px solid var(--ink);
+      color: var(--gold);
+      font: 700 12px/1 var(--ui-mono);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      box-shadow: 0 3px 0 var(--ink);
+    }
+
+    /* Grid Mode Container */
+    .grid-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(410px, 1fr));
+      gap: 20px;
+      max-width: 1760px;
+      margin: 0 auto;
+    }
+
+    /* ================= FONT ARTBOARD CARD ================= */
+    .font-card {
+      width: 420px;
+      background: var(--card-bg);
+      color: var(--card-ink);
+      border: 2.5px solid var(--card-border);
+      border-radius: 18px;
+      box-shadow:
+        inset 0 2px 0 rgba(255, 255, 255, 0.12),
+        0 8px 0 rgba(9, 15, 36, 0.65),
+        0 18px 34px rgba(4, 8, 22, 0.35);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: box-shadow 140ms ease, border-color 140ms ease;
+    }
+    .canvas-world .font-card {
+      position: absolute;
+    }
+    .grid-container .font-card {
+      width: 100%;
+    }
+    .font-card.is-selected-any {
+      border-color: var(--gold);
+      box-shadow:
+        0 0 0 2px var(--gold),
+        0 10px 0 rgba(9, 15, 36, 0.72),
+        0 20px 38px rgba(4, 8, 22, 0.48);
+    }
+    .font-card.hidden-card {
+      opacity: 0.16;
+      filter: grayscale(0.6);
+      pointer-events: none;
+    }
+    .workspace.grid-mode .font-card.hidden-card {
+      display: none;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 11px 14px;
+      background: rgba(9, 15, 36, 0.34);
+      border-bottom: 1.5px solid rgba(255, 255, 255, 0.08);
+      cursor: grab;
+    }
+    body[data-surface='cream'] .card-head {
+      background: rgba(64, 46, 32, 0.08);
+      border-bottom-color: rgba(64, 46, 32, 0.14);
+    }
+    .workspace.grid-mode .card-head { cursor: default; }
+    .card-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .card-name {
+      font: 700 14.5px/1.1 var(--ui-sans);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .role-badge {
+      font: 700 10px/1 var(--ui-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 3px 7px;
+      border-radius: 6px;
+      border: 1.5px solid var(--ink);
+      flex: none;
+    }
+    .role-display { background: #ffd565; color: #2b1a04; }
+    .role-body    { background: #74b2ff; color: #091d42; }
+    .role-mono    { background: #b9fb80; color: #12331f; }
+    .role-current { background: #ff8aa0; color: #360714; }
+
+    .star-btn {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--card-muted);
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      font-size: 14px;
+      flex: none;
+    }
+    .star-btn.starred {
+      background: var(--gold);
+      color: #291802;
+      border-color: var(--ink);
+    }
+
+    .card-body {
+      padding: 15px 15px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      user-select: text;
+    }
+
+    /* Hero sample */
+    .hero-sample {
+      font-size: var(--sample-size);
+      line-height: 1.06;
+      letter-spacing: -0.015em;
+      word-break: break-word;
+      text-shadow: 0 3px 0 rgba(9, 15, 36, 0.55);
+      min-height: 48px;
+    }
+    body[data-surface='cream'] .hero-sample {
+      text-shadow: none;
+    }
+
+    /* Real Chess Larpers mini UI strip inside each card */
+    .game-strip {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--card-well);
+      border: 1.5px solid rgba(255, 255, 255, 0.07);
+    }
+    body[data-surface='cream'] .game-strip {
+      border-color: rgba(64, 46, 32, 0.16);
+    }
+    .mock-cta {
+      padding: 7px 13px;
+      border-radius: 10px;
+      border: 2px solid var(--ink);
+      background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+      color: #fffef5;
+      text-shadow: 0 1.5px 0 var(--gold-shadow);
+      font-size: 15px;
+      line-height: 1.1;
+      box-shadow: 0 3.5px 0 var(--gold-edge), 0 5px 0 var(--ink);
+      white-space: nowrap;
+    }
+    .mock-ribbon {
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 2px solid var(--ink);
+      background: linear-gradient(180deg, #ff7a8a, #dd2e54);
+      color: #fff;
+      text-shadow: 0 1.5px 0 #6e0e24;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      box-shadow: 0 3px 0 #8c1632;
+      white-space: nowrap;
+    }
+    .mock-clock {
+      margin-left: auto;
+      padding: 5px 9px;
+      border-radius: 8px;
+      border: 2px solid var(--ink);
+      background: var(--lime);
+      color: #163729;
+      font-size: 15px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 2.5px 0 #2f7a12;
+    }
+
+    .copy-sample {
+      font-size: 14px;
+      line-height: 1.42;
+      color: var(--card-muted);
+      margin: 0;
+    }
+
+    .glyph-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed rgba(194, 206, 240, 0.16);
+      font-size: 13px;
+      color: var(--card-ink);
+      opacity: 0.85;
+      font-variant-numeric: tabular-nums;
+    }
+    body[data-surface='cream'] .glyph-strip {
+      border-top-color: rgba(64, 46, 32, 0.18);
+    }
+
+    .note-line {
+      font: 500 11.5px/1.35 var(--ui-sans);
+      color: var(--card-muted);
+      margin: 0;
+    }
+
+    .card-actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 10px 14px 12px;
+      background: rgba(9, 15, 36, 0.24);
+      border-top: 1.5px solid rgba(255, 255, 255, 0.06);
+    }
+    body[data-surface='cream'] .card-actions {
+      background: rgba(64, 46, 32, 0.06);
+      border-top-color: rgba(64, 46, 32, 0.12);
+    }
+    .assign-btn {
+      appearance: none;
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--card-ink);
+      padding: 6px 8px;
+      border-radius: 8px;
+      font: 600 11.5px/1 var(--ui-sans);
+      cursor: pointer;
+      transition: 110ms ease;
+    }
+    body[data-surface='cream'] .assign-btn {
+      border-color: rgba(64, 46, 32, 0.24);
+      background: rgba(255, 255, 255, 0.5);
+    }
+    .assign-btn:hover {
+      background: rgba(255, 213, 101, 0.2);
+      border-color: var(--gold);
+    }
+    .assign-btn.active-slot {
+      background: var(--gold);
+      color: #1c1324;
+      border-color: var(--ink);
+      font-weight: 700;
+    }
+
+    /* ================= PAIRING SANDBOX DRAWER ================= */
+    .drawer {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(440px, 100vw);
+      z-index: 45;
+      background: linear-gradient(180deg, #1a2a61 0%, #101a3e 100%);
+      border-left: 2.5px solid var(--ink);
+      box-shadow: -12px 0 36px rgba(4, 8, 22, 0.58);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(0);
+      transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .drawer.closed {
+      transform: translateX(105%);
+      pointer-events: none;
+    }
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 16px;
+      border-bottom: 2px solid rgba(9, 15, 36, 0.7);
+    }
+    .drawer-head h2 {
+      margin: 0;
+      font: 700 16px/1.1 var(--ui-display);
+      color: var(--gold);
+    }
+    .drawer-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .slot-readouts {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .slot-box {
+      background: #0d173b;
+      border: 2px solid var(--ink);
+      border-radius: 11px;
+      padding: 8px 9px;
+    }
+    .slot-box small {
+      display: block;
+      font: 700 10px/1 var(--ui-mono);
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .slot-box strong {
+      display: block;
+      font: 700 12.5px/1.2 var(--ui-sans);
+      color: var(--gold);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .presets-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .preset-btn {
+      appearance: none;
+      border: 1.5px solid rgba(194, 206, 240, 0.22);
+      background: rgba(53, 77, 139, 0.4);
+      color: #eef3ff;
+      padding: 5px 9px;
+      border-radius: 8px;
+      font: 600 11.5px/1.1 var(--ui-sans);
+      cursor: pointer;
+    }
+    .preset-btn:hover {
+      border-color: var(--gold);
+      background: rgba(53, 77, 139, 0.78);
+    }
+
+    /* Live Arena Mockup Card */
+    .arena-mock {
+      border-radius: 18px;
+      border: 2.5px solid var(--ink);
+      padding: 16px;
+      background: radial-gradient(ellipse at 50% 35%, #3f58a8 0%, #233c7a 55%, #142252 100%);
+      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.14), 0 8px 0 var(--ink);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .arena-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .arena-brand {
+      font-family: var(--pair-display);
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      text-shadow: 0 2.5px 0 var(--ink);
+    }
+    .arena-brand b { color: var(--gold); }
+    .arena-xp {
+      font-family: var(--pair-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      background: #0d173b;
+      border: 2px solid var(--ink);
+      padding: 4px 8px;
+      border-radius: 8px;
+      color: var(--gold);
+    }
+    .arena-ribbon {
+      align-self: center;
+      font-family: var(--pair-display);
+      font-size: 15px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 6px 18px;
+      border-radius: 10px;
+      border: 2.5px solid var(--ink);
+      background: linear-gradient(180deg, #ffea7a, #ffad1f);
+      color: #fffef5;
+      text-shadow: 0 2px 0 var(--gold-shadow);
+      box-shadow: 0 4px 0 var(--gold-edge), 0 6px 0 var(--ink);
+    }
+    .arena-match-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .player-tile {
+      background: rgba(13, 23, 59, 0.72);
+      border: 2px solid var(--ink);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .player-tile.rival { border-top: 4px solid #dd355d; }
+    .player-tile.you   { border-top: 4px solid #2762ce; }
+    .player-name {
+      font-family: var(--pair-display);
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+    .player-sub {
+      font-family: var(--pair-body);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .player-clock {
+      font-family: var(--pair-mono);
+      font-size: 20px;
+      font-weight: 700;
+      padding: 6px 9px;
+      border-radius: 8px;
+      border: 2px solid var(--ink);
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .player-clock.active {
+      background: var(--lime);
+      color: #163729;
+    }
+    .player-clock.idle {
+      background: #1a2b61;
+      color: #d0dcf8;
+    }
+    .mini-board {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      border: 3px solid #6b4426;
+      border-radius: 10px;
+      overflow: hidden;
+      height: 52px;
+      box-shadow: 0 5px 0 var(--ink);
+    }
+    .sq-l { background: var(--cream); color: #547d70; }
+    .sq-d { background: var(--jade); color: var(--cream); }
+    .sq {
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      padding: 2px 4px;
+      font-family: var(--pair-body);
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .moves-bar {
+      background: #0d173b;
+      border: 2px solid var(--ink);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-family: var(--pair-mono);
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .move-hi {
+      background: var(--gold);
+      color: var(--deep);
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-weight: 700;
+    }
+    .arena-btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .cta-gold, .cta-blue {
+      font-family: var(--pair-display);
+      font-size: 15px;
+      font-weight: 700;
+      padding: 10px 10px;
+      border-radius: 12px;
+      border: 2.5px solid var(--ink);
+      color: #fff;
+      text-align: center;
+    }
+    .cta-gold {
+      background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+      text-shadow: 0 2px 0 var(--gold-shadow);
+      box-shadow: 0 4px 0 var(--gold-edge), 0 6px 0 var(--ink);
+    }
+    .cta-blue {
+      background: linear-gradient(180deg, var(--blue-hi), var(--blue-mid));
+      text-shadow: 0 2px 0 #102a69;
+      box-shadow: 0 4px 0 var(--blue-edge), 0 6px 0 var(--ink);
+    }
+    .arena-quest {
+      background: #132451;
+      border: 2px solid var(--ink);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .arena-quest h4 {
+      margin: 0 0 3px;
+      font-family: var(--pair-display);
+      font-size: 14.5px;
+    }
+    .arena-quest p {
+      margin: 0;
+      font-family: var(--pair-body);
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: var(--muted);
+    }
+
+    .css-export {
+      background: #090f24;
+      border: 1.5px solid rgba(194, 206, 240, 0.2);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font: 600 11.5px/1.45 var(--ui-mono);
+      color: #b9fb80;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+    .copy-btn {
+      width: 100%;
+      appearance: none;
+      border: 2px solid var(--ink);
+      background: linear-gradient(180deg, var(--blue-hi), var(--blue-mid));
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 11px;
+      font: 700 14px/1 var(--ui-display);
+      cursor: pointer;
+      box-shadow: 0 4px 0 var(--blue-edge), 0 6px 0 var(--ink);
+    }
+    .copy-btn:hover { filter: brightness(1.08); }
+
+    /* Helper hint pill at bottom-left */
+    .canvas-hint {
+      position: fixed;
+      left: 14px;
+      bottom: 14px;
+      z-index: 30;
+      padding: 7px 12px;
+      border-radius: 10px;
+      background: rgba(16, 25, 61, 0.88);
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      color: var(--muted);
+      font: 600 11.5px/1.2 var(--ui-sans);
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+    }
+    .canvas-hint b { color: var(--gold); }
+
+    @media (max-width: 960px) {
+      body.drawer-open .workspace.grid-mode { padding-right: 24px; }
+      .grid-container { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body data-surface="indigo" class="drawer-open">
+  <!-- TOP TOOLBAR -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">Aa</div>
+      <div>
+        <h1>Font <span>Canvas</span></h1>
+        <small>22 LOCAL FONTS · CHESS LARPERS</small>
+      </div>
+    </div>
+
+    <input
+      id="sampleInput"
+      class="sample-input"
+      type="text"
+      value="CHESS LARPERS"
+      placeholder="Type custom preview text..."
+      aria-label="Custom specimen text"
+    />
+
+    <div class="toolbar-group" role="group" aria-label="View mode">
+      <button id="btnCanvasMode" class="pill active" type="button">Canvas Board</button>
+      <button id="btnGridMode" class="pill" type="button">Specimen Grid</button>
+    </div>
+
+    <div class="toolbar-group" role="group" aria-label="Surface theme">
+      <button class="pill secondary active" data-surface-btn="indigo" type="button">Indigo</button>
+      <button class="pill secondary" data-surface-btn="cream" type="button">Cream</button>
+      <button class="pill secondary" data-surface-btn="midnight" type="button">Midnight</button>
+    </div>
+
+    <label class="size-ctrl">
+      Size
+      <input id="sizeSlider" type="range" min="24" max="58" value="38" />
+      <span id="sizeVal">38px</span>
+    </label>
+
+    <button id="btnToggleDrawer" class="pair-toggle-btn" type="button">Pairing Studio</button>
+  </header>
+
+  <!-- CATEGORY & ZOOM SUBBAR -->
+  <div class="subbar">
+    <div class="filter-row" id="filterRow">
+      <button class="filter-chip active" data-filter="all" type="button">All (22)</button>
+      <button class="filter-chip" data-filter="baseline" type="button">Current Project (5)</button>
+      <button class="filter-chip" data-filter="arcade" type="button">Arcade &amp; Chunky (6)</button>
+      <button class="filter-chip" data-filter="larp" type="button">LARP &amp; Heraldic (5)</button>
+      <button class="filter-chip" data-filter="ui" type="button">Modern UI Body (4)</button>
+      <button class="filter-chip" data-filter="mono" type="button">Clocks &amp; Mono (2)</button>
+      <button class="filter-chip" data-filter="starred" type="button">★ Shortlist (<span id="starCount">0</span>)</button>
+    </div>
+
+    <div class="canvas-controls" id="canvasControls">
+      <button class="mini-btn" id="btnZoomOut" type="button" title="Zoom out">−</button>
+      <span class="zoom-readout" id="zoomReadout">72%</span>
+      <button class="mini-btn" id="btnZoomIn" type="button" title="Zoom in">+</button>
+      <button class="mini-btn" id="btnFit" type="button">Fit All</button>
+      <button class="mini-btn" id="btnResetLayout" type="button">Reset Layout</button>
+    </div>
+  </div>
+
+  <!-- MAIN WORKSPACE + DRAWER -->
+  <div class="stage-shell">
+  <main id="workspace" class="workspace">
+    <div id="canvasWorld" class="canvas-world"></div>
+    <div id="gridContainer" class="grid-container" hidden></div>
+  </main>
+
+  <div id="canvasHint" class="canvas-hint">
+    <b>Drag background</b> to pan · <b>Drag card header</b> to arrange · <b>Scroll</b> to zoom
+  </div>
+
+  <!-- PAIRING STUDIO DRAWER -->
+  <aside id="drawer" class="drawer">
+    <div class="drawer-head">
+      <h2>Live Pairing Studio</h2>
+      <button id="btnCloseDrawer" class="mini-btn" type="button">Hide</button>
+    </div>
+    <div class="drawer-scroll">
+      <div class="slot-readouts">
+        <div class="slot-box"><small>Display</small><strong id="slotDisplay">Fredoka</strong></div>
+        <div class="slot-box"><small>UI Body</small><strong id="slotBody">Rubik</strong></div>
+        <div class="slot-box"><small>Clock / Mono</small><strong id="slotMono">Chivo Mono</strong></div>
+      </div>
+
+      <div>
+        <div style="font:700 11px/1 var(--ui-mono);color:var(--muted);text-transform:uppercase;margin-bottom:7px;">Quick Presets</div>
+        <div class="presets-wrap" id="presetBar"></div>
+      </div>
+
+      <!-- Realistic Chess Larpers Mockup -->
+      <div class="arena-mock">
+        <div class="arena-top">
+          <div class="arena-brand">CHESS <b>LARPERS</b></div>
+          <div class="arena-xp">LVL 14 · 1,420 XP</div>
+        </div>
+        <div class="arena-ribbon">FINAL ROUND · 1 – 1</div>
+        <div class="arena-match-row">
+          <div class="player-tile rival">
+            <div class="player-name">Sir Blunderlot</div>
+            <div class="player-sub">1380 ELO · Black</div>
+            <div class="player-clock idle">03:19</div>
+          </div>
+          <div class="player-tile you">
+            <div class="player-name">Grandmaster You</div>
+            <div class="player-sub">1425 ELO · White</div>
+            <div class="player-clock active">04:32</div>
+          </div>
+        </div>
+        <div class="mini-board" aria-hidden="true">
+          <div class="sq sq-l">a</div><div class="sq sq-d">b</div><div class="sq sq-l">c</div><div class="sq sq-d">d</div>
+          <div class="sq sq-l">e</div><div class="sq sq-d">f</div><div class="sq sq-l">g</div><div class="sq sq-d">h</div>
+        </div>
+        <div class="moves-bar">
+          <span>1. e4 e5</span>
+          <span>2. Nf3 Nc6</span>
+          <span class="move-hi">3. Bb5!!</span>
+        </div>
+        <div class="arena-btns">
+          <div class="cta-gold">PLAY A BOT</div>
+          <div class="cta-blue">FRIEND ROOM</div>
+        </div>
+        <div class="arena-quest">
+          <h4>Daily Quest: Knight Fork</h4>
+          <p>Win a rapid best-of-three match without losing your queen before move 15.</p>
+        </div>
+      </div>
+
+      <div>
+        <div style="font:700 11px/1 var(--ui-mono);color:var(--muted);text-transform:uppercase;margin-bottom:6px;">CSS Variables Ready to Paste</div>
+        <pre id="cssExport" class="css-export"></pre>
+      </div>
+      <button id="btnCopyCss" class="copy-btn" type="button">Copy CSS Tokens</button>
+    </div>
+  </aside>
+  </div>
+
+  <script>
+    const ZONES = [
+      { id: 'baseline', title: '01 · Current Project Fonts',   x: 40,   y: 40,   cols: 3 },
+      { id: 'arcade',   title: '02 · Arcade & Chunky Display', x: 40,   y: 1050, cols: 3 },
+      { id: 'larp',     title: '03 · LARP & Heraldic Display', x: 1460, y: 40,   cols: 3 },
+      { id: 'ui',       title: '04 · Modern UI & Body Sans',   x: 1460, y: 1050, cols: 2 },
+      { id: 'mono',     title: '05 · Clocks & Notation Mono',  x: 2420, y: 1050, cols: 1 },
+    ];
+
+    const FONTS = [
+      // 01 · Current Project Baseline
+      {
+        id: 'fredoka', name: 'Fredoka', css: "'Fredoka', sans-serif", zone: 'baseline',
+        role: 'display', weight: 700, badge: 'Current Display',
+        note: 'Current active display font in client/src/index.css. Friendly rounded arcade silhouette.',
+      },
+      {
+        id: 'bricolage', name: 'Bricolage Grotesque', css: "'Bricolage Grotesque', sans-serif", zone: 'baseline',
+        role: 'display', weight: 700, badge: 'In /fonts/ (Unused)',
+        note: 'Already bundled in client/public/fonts/. Playful, quirky ink-trap personality.',
+      },
+      {
+        id: 'rubik', name: 'Rubik', css: "'Rubik', sans-serif", zone: 'baseline',
+        role: 'body', weight: 600, badge: 'Current Body',
+        note: 'Current UI body font. Softly rounded corners pair naturally with Fredoka.',
+      },
+      {
+        id: 'public-sans', name: 'Public Sans', css: "'Public Sans', sans-serif", zone: 'baseline',
+        role: 'body', weight: 600, badge: 'In /fonts/ (Unused)',
+        note: 'Already bundled in client/public/fonts/. Ultra-clean neutral workhorse sans.',
+      },
+      {
+        id: 'chivo-mono', name: 'Chivo Mono', css: "'Chivo Mono', monospace", zone: 'baseline',
+        role: 'mono', weight: 700, badge: 'Current Mono',
+        note: 'Current clock & move-list monospace. Compact tabular numerals.',
+      },
+
+      // 02 · Arcade & Chunky Display
+      {
+        id: 'lilita-one', name: 'Lilita One', css: "'Lilita One', sans-serif", zone: 'arcade',
+        role: 'display', weight: 400, badge: 'Arcade',
+        note: 'Juicy Supercell / Clash Royale poster weight — pops huge on chunky 3D gold buttons.',
+      },
+      {
+        id: 'titan-one', name: 'Titan One', css: "'Titan One', sans-serif", zone: 'arcade',
+        role: 'display', weight: 400, badge: 'Arcade',
+        note: 'Maximum brawler bulk with playful slanted counters. Great for CHECKMATE banners.',
+      },
+      {
+        id: 'bungee', name: 'Bungee', css: "'Bungee', sans-serif", zone: 'arcade',
+        role: 'display', weight: 400, badge: 'Arcade',
+        note: 'All-caps marquee signage feel — strong geometric punch for tournament ribbons.',
+      },
+      {
+        id: 'luckiest-guy', name: 'Luckiest Guy', css: "'Luckiest Guy', cursive", zone: 'arcade',
+        role: 'display', weight: 400, badge: 'Arcade',
+        note: 'Comic-book tilted energy — loud, mischievous cartoon title vibe.',
+      },
+      {
+        id: 'baloo-2', name: 'Baloo 2', css: "'Baloo 2', sans-serif", zone: 'arcade',
+        role: 'display', weight: 800, badge: 'Arcade',
+        note: 'Plumper, bouncier sibling to Fredoka with crisp ExtraBold weight.',
+      },
+      {
+        id: 'silkscreen', name: 'Silkscreen', css: "'Silkscreen', monospace", zone: 'arcade',
+        role: 'display', weight: 700, badge: 'Pixel',
+        note: 'Crisp retro arcade pixel display — fun for scores, badges, or an 8-bit theme.',
+      },
+
+      // 03 · LARP & Heraldic Display
+      {
+        id: 'cinzel', name: 'Cinzel', css: "'Cinzel', serif", zone: 'larp',
+        role: 'display', weight: 800, badge: 'Heraldic',
+        note: 'Chiseled royal Roman capitals — elevates "Chess Larpers" to gilded arena crest.',
+      },
+      {
+        id: 'fraunces', name: 'Fraunces', css: "'Fraunces', serif", zone: 'larp',
+        role: 'display', weight: 800, badge: 'Wonky Royal',
+        note: 'Soft, plump, expressive "wonky" serif — bridges playful arcade and regal chess.',
+      },
+      {
+        id: 'almendra', name: 'Almendra', css: "'Almendra', serif", zone: 'larp',
+        role: 'display', weight: 700, badge: 'Fantasy',
+        note: 'Calligraphic tabletop-RPG display — unmistakable LARP guildbook flavor.',
+      },
+      {
+        id: 'medievalsharp', name: 'MedievalSharp', css: "'MedievalSharp', cursive", zone: 'larp',
+        role: 'display', weight: 400, badge: 'Medieval',
+        note: 'Pointed Gothic strokes — bold theatrical knight-tournament banner style.',
+      },
+      {
+        id: 'uncial-antiqua', name: 'Uncial Antiqua', css: "'Uncial Antiqua', cursive", zone: 'larp',
+        role: 'display', weight: 400, badge: 'Tavern',
+        note: 'Wide illuminated-manuscript lettering — playful ye-olde tavern scoreboard look.',
+      },
+
+      // 04 · Modern UI & Body Sans
+      {
+        id: 'plus-jakarta-sans', name: 'Plus Jakarta Sans', css: "'Plus Jakarta Sans', sans-serif", zone: 'ui',
+        role: 'body', weight: 600, badge: 'UI Body',
+        note: 'Sharp, modern geometric game UI sans with crisp legibility at 12–16px.',
+      },
+      {
+        id: 'space-grotesk', name: 'Space Grotesk', css: "'Space Grotesk', sans-serif", zone: 'ui',
+        role: 'body', weight: 600, badge: 'UI Body',
+        note: 'Quirky tech-arcade grotesk — gives lobbies and tooltips distinct character.',
+      },
+      {
+        id: 'outfit', name: 'Outfit', css: "'Outfit', sans-serif", zone: 'ui',
+        role: 'body', weight: 600, badge: 'UI Body',
+        note: 'Clean geometric proportions — pairs effortlessly with Cinzel or Lilita One.',
+      },
+      {
+        id: 'nunito', name: 'Nunito', css: "'Nunito', sans-serif", zone: 'ui',
+        role: 'body', weight: 700, badge: 'UI Body',
+        note: 'Warm, rounded body sans — super friendly companion for Fraunces or Baloo 2.',
+      },
+
+      // 05 · Clocks & Notation Mono
+      {
+        id: 'jetbrains-mono', name: 'JetBrains Mono', css: "'JetBrains Mono', monospace", zone: 'mono',
+        role: 'mono', weight: 700, badge: 'Mono',
+        note: 'Tall x-height and slashed zero — ultra-scannable blitz clocks & move lists.',
+      },
+      {
+        id: 'space-mono', name: 'Space Mono', css: "'Space Mono', monospace", zone: 'mono',
+        role: 'mono', weight: 700, badge: 'Mono',
+        note: 'Retro-arcade geometric mono with chunky punctuation for room codes & timers.',
+      },
+    ];
+
+    const PRESETS = [
+      { label: 'Current App',      display: 'fredoka',        body: 'rubik',             mono: 'chivo-mono' },
+      { label: 'Supercell Arcade', display: 'lilita-one',     body: 'plus-jakarta-sans', mono: 'jetbrains-mono' },
+      { label: 'Wonky Royal',      display: 'fraunces',       body: 'nunito',            mono: 'chivo-mono' },
+      { label: 'Gilded LARP',      display: 'cinzel',         body: 'outfit',            mono: 'jetbrains-mono' },
+      { label: 'Tavern Guild',     display: 'almendra',       body: 'space-grotesk',     mono: 'space-mono' },
+      { label: 'Brawler Arcade',   display: 'titan-one',      body: 'outfit',            mono: 'space-mono' },
+      { label: 'Pixel Duel',       display: 'silkscreen',     body: 'space-grotesk',     mono: 'jetbrains-mono' },
+    ];
+
+    const CARD_W = 420;
+    const CARD_H = 430;
+    const GAP_X = 28;
+    const GAP_Y = 28;
+    const PAD = 28;
+
+    const state = {
+      mode: 'canvas', // 'canvas' | 'grid'
+      filter: 'all',
+      sampleText: 'CHESS LARPERS',
+      sampleSize: 38,
+      scale: 0.72,
+      tx: 32,
+      ty: 28,
+      pairing: {
+        display: 'fredoka',
+        body: 'rubik',
+        mono: 'chivo-mono',
+      },
+      starred: new Set(JSON.parse(localStorage.getItem('font-canvas:stars') || '[]')),
+      positions: {},
+    };
+
+    function computeDefaultLayout() {
+      const zoneBoxes = [];
+      const positions = {};
+      for (const z of ZONES) {
+        const items = FONTS.filter((f) => f.zone === z.id);
+        const rows = Math.ceil(items.length / z.cols);
+        const width = PAD * 2 + z.cols * CARD_W + (z.cols - 1) * GAP_X;
+        const height = PAD * 2 + 12 + rows * CARD_H + (rows - 1) * GAP_Y;
+        zoneBoxes.push({ ...z, width, height });
+        items.forEach((f, idx) => {
+          const col = idx % z.cols;
+          const row = Math.floor(idx / z.cols);
+          positions[f.id] = {
+            x: z.x + PAD + col * (CARD_W + GAP_X),
+            y: z.y + PAD + 12 + row * (CARD_H + GAP_Y),
+          };
+        });
+      }
+      return { zoneBoxes, positions };
+    }
+
+    const defaultLayout = computeDefaultLayout();
+    state.positions = structuredClone(defaultLayout.positions);
+
+    const workspace = document.getElementById('workspace');
+    const canvasWorld = document.getElementById('canvasWorld');
+    const gridContainer = document.getElementById('gridContainer');
+    const sampleInput = document.getElementById('sampleInput');
+    const sizeSlider = document.getElementById('sizeSlider');
+    const sizeVal = document.getElementById('sizeVal');
+    const zoomReadout = document.getElementById('zoomReadout');
+    const canvasControls = document.getElementById('canvasControls');
+    const canvasHint = document.getElementById('canvasHint');
+    const drawer = document.getElementById('drawer');
+    const starCountEl = document.getElementById('starCount');
+
+    function getFont(id) {
+      return FONTS.find((f) => f.id === id) || FONTS[0];
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function createCardElement(f) {
+      const card = document.createElement('article');
+      card.className = 'font-card';
+      card.dataset.id = f.id;
+      card.dataset.zone = f.zone;
+
+      const roleClass = f.zone === 'baseline' ? 'role-current' : `role-${f.role}`;
+      card.innerHTML = `
+        <div class="card-head" data-drag-handle="${f.id}">
+          <div class="card-title-wrap">
+            <span class="card-name">${escapeHtml(f.name)}</span>
+            <span class="role-badge ${roleClass}">${escapeHtml(f.badge)}</span>
+          </div>
+          <button class="star-btn ${state.starred.has(f.id) ? 'starred' : ''}" data-star="${f.id}" type="button" title="Shortlist font">★</button>
+        </div>
+        <div class="card-body">
+          <div class="hero-sample" data-hero style="font-family:${f.css};font-weight:${f.weight};">${escapeHtml(state.sampleText)}</div>
+          <div class="game-strip">
+            <span class="mock-cta" style="font-family:${f.css};font-weight:${f.weight};">PLAY A BOT</span>
+            <span class="mock-ribbon" style="font-family:${f.css};font-weight:${f.weight};">FINAL ROUND</span>
+            <span class="mock-clock" style="font-family:${f.css};font-weight:${f.weight};">04:32</span>
+          </div>
+          <p class="copy-sample" style="font-family:${f.css};">
+            Outplay your rivals across three rapid rounds to claim the Crown Duel pennant. 1. e4 e5 2. Nf3 Nc6
+          </p>
+          <div class="glyph-strip" style="font-family:${f.css};font-weight:${f.weight};">
+            <span>Aa Bb Gg Kk Qq Rr</span>
+            <span>0123456789 !?#</span>
+          </div>
+          <p class="note-line">${escapeHtml(f.note)}</p>
+        </div>
+        <div class="card-actions">
+          <button class="assign-btn" data-assign="display" data-font="${f.id}" type="button">Set Display</button>
+          <button class="assign-btn" data-assign="body" data-font="${f.id}" type="button">Set Body</button>
+          <button class="assign-btn" data-assign="mono" data-font="${f.id}" type="button">Set Mono</button>
+        </div>
+      `;
+      return card;
+    }
+
+    function renderAll() {
+      canvasWorld.innerHTML = '';
+      gridContainer.innerHTML = '';
+
+      // Zone frames on canvas
+      for (const zb of defaultLayout.zoneBoxes) {
+        const frame = document.createElement('div');
+        frame.className = 'zone-frame';
+        frame.style.left = zb.x + 'px';
+        frame.style.top = zb.y + 'px';
+        frame.style.width = zb.width + 'px';
+        frame.style.height = zb.height + 'px';
+        frame.innerHTML = `<div class="zone-label">${escapeHtml(zb.title)}</div>`;
+        canvasWorld.appendChild(frame);
+      }
+
+      for (const f of FONTS) {
+        const canvasCard = createCardElement(f);
+        const pos = state.positions[f.id];
+        canvasCard.style.left = pos.x + 'px';
+        canvasCard.style.top = pos.y + 'px';
+        canvasWorld.appendChild(canvasCard);
+
+        const gridCard = createCardElement(f);
+        gridContainer.appendChild(gridCard);
+      }
+
+      applyTransform();
+      syncPairingUI();
+      syncFilters();
+      syncStars();
+    }
+
+    function applyTransform() {
+      canvasWorld.style.transform = `translate(${state.tx}px, ${state.ty}px) scale(${state.scale})`;
+      zoomReadout.textContent = Math.round(state.scale * 100) + '%';
+    }
+
+    function syncPairingUI() {
+      const d = getFont(state.pairing.display);
+      const b = getFont(state.pairing.body);
+      const m = getFont(state.pairing.mono);
+
+      document.documentElement.style.setProperty('--pair-display', d.css);
+      document.documentElement.style.setProperty('--pair-body', b.css);
+      document.documentElement.style.setProperty('--pair-mono', m.css);
+
+      document.getElementById('slotDisplay').textContent = d.name;
+      document.getElementById('slotBody').textContent = b.name;
+      document.getElementById('slotMono').textContent = m.name;
+
+      document.getElementById('cssExport').textContent =
+`:root {
+  --font-display: ${d.css};
+  --font-sans: ${b.css};
+  --font-mono: ${m.css};
+}`;
+
+      document.querySelectorAll('.assign-btn').forEach((btn) => {
+        const slot = btn.dataset.assign;
+        const fid = btn.dataset.font;
+        btn.classList.toggle('active-slot', state.pairing[slot] === fid);
+      });
+
+      document.querySelectorAll('.font-card').forEach((card) => {
+        const fid = card.dataset.id;
+        const selected =
+          state.pairing.display === fid ||
+          state.pairing.body === fid ||
+          state.pairing.mono === fid;
+        card.classList.toggle('is-selected-any', selected);
+      });
+    }
+
+    function syncFilters() {
+      document.querySelectorAll('.font-card').forEach((card) => {
+        const fid = card.dataset.id;
+        const zone = card.dataset.zone;
+        let visible = true;
+        if (state.filter === 'starred') visible = state.starred.has(fid);
+        else if (state.filter !== 'all') visible = zone === state.filter;
+        card.classList.toggle('hidden-card', !visible);
+      });
+    }
+
+    function syncStars() {
+      starCountEl.textContent = String(state.starred.size);
+      localStorage.setItem('font-canvas:stars', JSON.stringify([...state.starred]));
+      document.querySelectorAll('[data-star]').forEach((btn) => {
+        btn.classList.toggle('starred', state.starred.has(btn.dataset.star));
+      });
+    }
+
+    function fitAllToViewport() {
+      const rect = workspace.getBoundingClientRect();
+      const drawerW = drawer.classList.contains('closed') ? 0 : drawer.getBoundingClientRect().width;
+      const availW = Math.max(300, rect.width - drawerW - 48);
+      const availH = Math.max(260, rect.height - 56);
+      const worldW = 2940;
+      const worldH = 2060;
+      const s = Math.min(availW / worldW, availH / worldH, 1);
+      state.scale = Math.max(0.2, Math.min(1.2, s));
+      state.tx = Math.round(24 + (availW - worldW * state.scale) / 2);
+      state.ty = Math.round(24 + (availH - worldH * state.scale) / 2);
+      applyTransform();
+    }
+
+    function focusZone(zoneId) {
+      if (state.mode !== 'canvas') return;
+      const zb = defaultLayout.zoneBoxes.find((z) => z.id === zoneId);
+      if (!zb) {
+        fitAllToViewport();
+        return;
+      }
+      const rect = workspace.getBoundingClientRect();
+      const drawerW = drawer.classList.contains('closed') ? 0 : drawer.getBoundingClientRect().width;
+      const availW = Math.max(320, rect.width - drawerW - 48);
+      const availH = Math.max(300, rect.height - 48);
+      const s = Math.min(availW / zb.width, availH / zb.height, 0.92);
+      state.scale = Math.max(0.45, Math.min(1.0, s));
+      state.tx = Math.round((availW - zb.width * state.scale) / 2 - zb.x * state.scale) + 24;
+      state.ty = Math.round((availH - zb.height * state.scale) / 2 - zb.y * state.scale) + 24;
+      applyTransform();
+    }
+
+    // Build preset buttons
+    const presetBar = document.getElementById('presetBar');
+    for (const p of PRESETS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'preset-btn';
+      b.textContent = p.label;
+      b.addEventListener('click', () => {
+        state.pairing = { display: p.display, body: p.body, mono: p.mono };
+        syncPairingUI();
+      });
+      presetBar.appendChild(b);
+    }
+
+    // Toolbar controls
+    sampleInput.addEventListener('input', () => {
+      state.sampleText = sampleInput.value.trim() || 'CHESS LARPERS';
+      document.querySelectorAll('[data-hero]').forEach((el) => {
+        el.textContent = state.sampleText;
+      });
+    });
+
+    sizeSlider.addEventListener('input', () => {
+      state.sampleSize = Number(sizeSlider.value);
+      sizeVal.textContent = state.sampleSize + 'px';
+      document.documentElement.style.setProperty('--sample-size', state.sampleSize + 'px');
+    });
+
+    document.getElementById('btnCanvasMode').addEventListener('click', () => {
+      state.mode = 'canvas';
+      workspace.classList.remove('grid-mode');
+      canvasWorld.hidden = false;
+      gridContainer.hidden = true;
+      canvasControls.style.display = 'flex';
+      canvasHint.style.display = 'block';
+      document.getElementById('btnCanvasMode').classList.add('active');
+      document.getElementById('btnGridMode').classList.remove('active');
+    });
+
+    document.getElementById('btnGridMode').addEventListener('click', () => {
+      state.mode = 'grid';
+      workspace.classList.add('grid-mode');
+      canvasWorld.hidden = true;
+      gridContainer.hidden = false;
+      canvasControls.style.display = 'none';
+      canvasHint.style.display = 'none';
+      document.getElementById('btnGridMode').classList.add('active');
+      document.getElementById('btnCanvasMode').classList.remove('active');
+    });
+
+    document.querySelectorAll('[data-surface-btn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.body.dataset.surface = btn.dataset.surfaceBtn;
+        document.querySelectorAll('[data-surface-btn]').forEach((b) => b.classList.toggle('active', b === btn));
+      });
+    });
+
+    document.getElementById('filterRow').addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-filter]');
+      if (!chip) return;
+      state.filter = chip.dataset.filter;
+      document.querySelectorAll('.filter-chip').forEach((c) => c.classList.toggle('active', c === chip));
+      syncFilters();
+      if (state.mode === 'canvas' && state.filter !== 'starred') {
+        focusZone(state.filter);
+      }
+    });
+
+    function setDrawerOpen(open) {
+      drawer.classList.toggle('closed', !open);
+      document.body.classList.toggle('drawer-open', open);
+    }
+
+    // Drawer toggle
+    document.getElementById('btnToggleDrawer').addEventListener('click', () => {
+      setDrawerOpen(drawer.classList.contains('closed'));
+    });
+    document.getElementById('btnCloseDrawer').addEventListener('click', () => {
+      setDrawerOpen(false);
+    });
+
+    // Copy CSS
+    document.getElementById('btnCopyCss').addEventListener('click', async () => {
+      const btn = document.getElementById('btnCopyCss');
+      try {
+        await navigator.clipboard.writeText(document.getElementById('cssExport').textContent);
+        btn.textContent = 'Copied to Clipboard!';
+        setTimeout(() => { btn.textContent = 'Copy CSS Tokens'; }, 1600);
+      } catch {
+        btn.textContent = 'Select & Copy Above';
+      }
+    });
+
+    // Card button delegation (star + assign)
+    workspace.addEventListener('click', (e) => {
+      const starBtn = e.target.closest('[data-star]');
+      if (starBtn) {
+        const fid = starBtn.dataset.star;
+        if (state.starred.has(fid)) state.starred.delete(fid);
+        else state.starred.add(fid);
+        syncStars();
+        if (state.filter === 'starred') syncFilters();
+        return;
+      }
+      const assignBtn = e.target.closest('[data-assign]');
+      if (assignBtn) {
+        state.pairing[assignBtn.dataset.assign] = assignBtn.dataset.font;
+        syncPairingUI();
+        setDrawerOpen(true);
+      }
+    });
+
+    // Zoom controls
+    function zoomBy(factor, cx, cy) {
+      const rect = workspace.getBoundingClientRect();
+      const px = (cx ?? rect.width / 2);
+      const py = (cy ?? rect.height / 2);
+      const next = Math.max(0.2, Math.min(1.6, state.scale * factor));
+      const ratio = next / state.scale;
+      state.tx = px - (px - state.tx) * ratio;
+      state.ty = py - (py - state.ty) * ratio;
+      state.scale = next;
+      applyTransform();
+    }
+
+    document.getElementById('btnZoomIn').addEventListener('click', () => zoomBy(1.16));
+    document.getElementById('btnZoomOut').addEventListener('click', () => zoomBy(1 / 1.16));
+    document.getElementById('btnFit').addEventListener('click', fitAllToViewport);
+    document.getElementById('btnResetLayout').addEventListener('click', () => {
+      state.positions = structuredClone(defaultLayout.positions);
+      renderAll();
+      fitAllToViewport();
+    });
+
+    // Wheel zoom in canvas mode
+    workspace.addEventListener('wheel', (e) => {
+      if (state.mode !== 'canvas') return;
+      e.preventDefault();
+      const rect = workspace.getBoundingClientRect();
+      const factor = e.deltaY < 0 ? 1.09 : 1 / 1.09;
+      zoomBy(factor, e.clientX - rect.left, e.clientY - rect.top);
+    }, { passive: false });
+
+    // Pan canvas & drag individual cards
+    let dragMode = null; // 'pan' | 'card'
+    let dragCardId = null;
+    let dragCardEl = null;
+    let startX = 0;
+    let startY = 0;
+    let origX = 0;
+    let origY = 0;
+    let topZ = 10;
+
+    workspace.addEventListener('pointerdown', (e) => {
+      if (state.mode !== 'canvas' || e.button !== 0) return;
+      if (e.target.closest('button, input')) return;
+
+      const handle = e.target.closest('[data-drag-handle]');
+      if (handle) {
+        dragMode = 'card';
+        dragCardId = handle.dataset.dragHandle;
+        dragCardEl = handle.closest('.font-card');
+        dragCardEl.style.zIndex = String(++topZ);
+        startX = e.clientX;
+        startY = e.clientY;
+        origX = state.positions[dragCardId].x;
+        origY = state.positions[dragCardId].y;
+        workspace.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      if (!e.target.closest('.card-body')) {
+        dragMode = 'pan';
+        startX = e.clientX;
+        startY = e.clientY;
+        origX = state.tx;
+        origY = state.ty;
+        workspace.classList.add('panning');
+        workspace.setPointerCapture(e.pointerId);
+      }
+    });
+
+    workspace.addEventListener('pointermove', (e) => {
+      if (!dragMode) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (dragMode === 'pan') {
+        state.tx = origX + dx;
+        state.ty = origY + dy;
+        applyTransform();
+      } else if (dragMode === 'card' && dragCardEl) {
+        const nx = Math.round(origX + dx / state.scale);
+        const ny = Math.round(origY + dy / state.scale);
+        state.positions[dragCardId] = { x: nx, y: ny };
+        dragCardEl.style.left = nx + 'px';
+        dragCardEl.style.top = ny + 'px';
+      }
+    });
+
+    workspace.addEventListener('pointerup', () => {
+      dragMode = null;
+      dragCardId = null;
+      dragCardEl = null;
+      workspace.classList.remove('panning');
+    });
+
+    // Init
+    renderAll();
+    // Fit on first load so the user sees the whole board cleanly
+    requestAnimationFrame(() => fitAllToViewport());
+  </script>
+</body>
+</html>

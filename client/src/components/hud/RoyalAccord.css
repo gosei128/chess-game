@@ -34,8 +34,8 @@ dialog.royal-accord,
 .royal-accord h2 {
   margin: 4px 0 0;
   color: #fffaf1;
-  font: 700 clamp(27px, 7cqw, 40px)/1.08 var(--font-display);
-  letter-spacing: -0.02em;
+  font: 400 clamp(28px, 7cqw, 42px)/1.08 var(--font-display);
+  letter-spacing: 0.02em;
   text-shadow:
     0 3px #060d26,
     0 4px 12px #040f2966;

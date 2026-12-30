@@ -14,11 +14,9 @@ import {
   Heart,
   Lightbulb,
   RotateCcw,
-  Sparkles,
   Swords,
   Timer,
   Trophy,
-  Zap,
 } from 'lucide-react';
 import {
   findCheckmateAttacker,
@@ -692,7 +690,6 @@ export function PuzzlePage({
                   loadPuzzle(puzzleIdx, false);
                 }}
               >
-                <Sparkles />
                 Practice
               </button>
               <button
@@ -980,7 +977,6 @@ export function PuzzlePage({
                   {mode === 'openings' && 'eco' in activeLesson && (onEquipOpening || onTryOpeningInNormalPlay) && (
                     <div className="opening-equip-bar">
                       <div className="opening-equip-meta">
-                        <Zap />
                         <span>
                           {equippedOpeningId === activeLesson.id
                             ? 'Equipped for Normal Play · Disabled in Rated games'
@@ -1007,9 +1003,7 @@ export function PuzzlePage({
                                 <Check /> Equipped
                               </>
                             ) : (
-                              <>
-                                <Zap /> Equip {activeLesson.style === 'Trap' ? 'Trap' : 'Line'}
-                              </>
+                              <>Equip {activeLesson.style === 'Trap' ? 'Trap' : 'Line'}</>
                             )}
                           </button>
                         )}
@@ -1094,9 +1088,7 @@ export function PuzzlePage({
                             </span>
                           </span>
                           {isEquipped ? (
-                            <span className="opening-equipped-tag">
-                              <Zap /> Equipped
-                            </span>
+                            <span className="opening-equipped-tag">Equipped</span>
                           ) : mastered ? (
                             <Check className="solved-check" aria-label="Mastered" />
                           ) : 'eco' in item ? (

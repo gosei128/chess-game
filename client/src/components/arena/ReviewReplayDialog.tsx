@@ -16,7 +16,6 @@ import {
   RotateCw,
   SkipBack,
   SkipForward,
-  Sparkles,
   Undo2,
   X,
 } from 'lucide-react';
@@ -903,7 +902,6 @@ export function ReviewReplayDialog({
                   onClick={handlePlayBestCounter}
                   title="Play the engine's best counter-move on the board"
                 >
-                  <Sparkles />
                   Play Counter
                 </button>
                 <button

@@ -86,7 +86,6 @@ import {
   Wifi,
   WifiOff,
   X,
-  Zap,
 } from 'lucide-react';
 
 interface SoloArenaProps {
@@ -930,7 +929,11 @@ export function SoloArena({
   const resolvedRivalChamp =
     room?.champions[other] ?? (shared ? (playerChamp === 1 ? 2 : 1) : botChamp);
   const botElo = botProfile.elo;
-  const playerElo = room ? room.ratings?.[seat] : shared ? undefined : account?.botRating;
+  const playerElo = room
+    ? (room.ratings?.[seat] ?? account?.rating ?? profile.rating)
+    : shared
+      ? undefined
+      : (account?.botRating ?? account?.rating ?? profile.rating);
   const rivalElo = room ? room.ratings?.[other] : shared ? undefined : botElo;
 
   const entranceFormatLabel = [
@@ -1120,7 +1123,6 @@ export function SoloArena({
             >
               <div className="arena-trap-head">
                 <span className="arena-trap-title">
-                  <Zap />
                   <b>{trapState.trap.name}</b>
                 </span>
                 {!trapState.completed && !trapState.dodged && (
@@ -1131,7 +1133,7 @@ export function SoloArena({
               </div>
               {trapState.completed ? (
                 <div className="arena-trap-body">
-                  <span>⚡ TRAP SPRUNG! Play out your winning attack!</span>
+                  <span>TRAP SPRUNG! Play out your winning attack!</span>
                 </div>
               ) : trapState.dodged ? (
                 <div className="arena-trap-body">

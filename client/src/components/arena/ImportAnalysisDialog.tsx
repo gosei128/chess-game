@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FileUp, FlaskConical, Sparkles } from 'lucide-react';
+import { FileUp, FlaskConical } from 'lucide-react';
 import type { GameResult, UserPreferences } from '@arcade-chess/shared';
 import type { ArchivedMatch } from '../../lib/matchArchive';
 import { parsePgnOrFen } from '../../lib/pgn';
@@ -99,7 +99,6 @@ export function ImportAnalysisDialog({ preferences, onClose }: ImportAnalysisDia
               setError('');
             }}
           >
-            <Sparkles />
             Sample: Opera Game PGN
           </button>
           <button

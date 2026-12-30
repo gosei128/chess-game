@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Crown, Flame, RefreshCw, ShieldCheck, Swords, Timer, Trophy, UserCheck, UserPlus, Volume2, Zap } from 'lucide-react';
+import { Check, Crown, Flame, RefreshCw, ShieldCheck, Swords, Timer, Trophy, UserCheck, UserPlus, Volume2 } from 'lucide-react';
 import { DEFAULT_RATING, ratingToTier, type AccountProfile, type LeaderboardEntry } from '@arcade-chess/shared';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import type { ProgressionState } from '../../lib/progression';
@@ -127,7 +127,7 @@ export function LeaderboardsPage({
               {tab.id === 'pvp' ? (
                 <Trophy />
               ) : tab.id === 'bullet' ? (
-                <Zap />
+                <Timer />
               ) : tab.id === 'blitz' ? (
                 <Flame />
               ) : (

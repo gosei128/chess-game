@@ -17,36 +17,39 @@ colors:
   player: "#2762ce"
 typography:
   display:
-    fontFamily: "Fredoka, Rubik, sans-serif"
+    fontFamily: "Lilita One, Plus Jakarta Sans, sans-serif"
     fontSize: "clamp(36px, 4.2vw, 63px)"
-    fontWeight: 700
-    lineHeight: 1
-    letterSpacing: "-0.025em"
+    fontWeight: 400
+    lineHeight: 1.06
+    letterSpacing: "0.015em"
   headline:
-    fontFamily: "Fredoka, Rubik, sans-serif"
+    fontFamily: "Lilita One, Plus Jakarta Sans, sans-serif"
     fontSize: "28px"
-    fontWeight: 700
-    lineHeight: 1.1
+    fontWeight: 400
+    lineHeight: 1.08
+    letterSpacing: "0.015em"
   title:
-    fontFamily: "Fredoka, Rubik, sans-serif"
-    fontSize: "18px"
-    fontWeight: 650
-    lineHeight: 1.2
+    fontFamily: "Lilita One, Plus Jakarta Sans, sans-serif"
+    fontSize: "18.5px"
+    fontWeight: 400
+    lineHeight: 1.12
+    letterSpacing: "0.02em"
   body:
-    fontFamily: "Rubik, system-ui, sans-serif"
+    fontFamily: "Plus Jakarta Sans, system-ui, sans-serif"
     fontSize: "16px"
     fontWeight: 500
-    lineHeight: 1.35
+    lineHeight: 1.45
   label:
-    fontFamily: "Rubik, system-ui, sans-serif"
+    fontFamily: "Plus Jakarta Sans, system-ui, sans-serif"
     fontSize: "14px"
-    fontWeight: 500
+    fontWeight: 600
     lineHeight: 1.35
   mono:
-    fontFamily: "Chivo Mono, monospace"
-    fontSize: "clamp(22px, min(2.2vw, 3.6vh), 36px)"
+    fontFamily: "JetBrains Mono, ui-monospace, monospace"
+    fontSize: "clamp(20px, min(2vw, 3.3vh), 30px)"
     fontWeight: 700
     lineHeight: 1
+    letterSpacing: "-0.03em"
 rounded:
   sm: "6px"
   md: "11px"
@@ -153,15 +156,15 @@ Warm gold and timber stand out against cool indigo, with softer colors inside th
 
 ## Typography
 
-Self-hosted Fredoka gives names and actions rounded silhouettes. Rubik carries instructions and labels. Chivo Mono keeps times, moves and room codes aligned. All three families load from /fonts/.
+Self-hosted Lilita One gives names, ribbons, and chunky arcade actions unmistakable poster silhouettes. Plus Jakarta Sans carries instructions, copy, and labels cleanly on deep indigo. JetBrains Mono keeps times, moves, ELO ratings, and room codes razor-sharp with tabular numerals. All three families load from /fonts/.
 
 ### Hierarchy
 
-- **Display** scales with the hub illustration. At phone widths it ranges from 27 to 36px.
-- **Headline** leads sheets. The result grows to 30px and standard phone headings drop to 24px.
-- **Title** sets action text. Mode names grow to 21px above 13px Rubik descriptions.
-- **Body and label** distinguish form values from prompts. Supporting paragraphs use 1.45 line height.
-- **Mono** sets clocks. Notation uses weight 600 at 13–17px. Room codes use 27px bold with 0.1em tracking. Score tiles use Fredoka and board coordinates use Rubik.
+- **Display** scales with the hub and landing hero with slightly open tracking (`0.015em–0.02em`) so Lilita One's heavy strokes breathe. At phone widths it ranges from 27 to 36px.
+- **Headline** leads sheets and dashboard cards at 1.06–1.1 line-height with balanced wrapping.
+- **Title** sets action text and navigation items with `0.02em` tracking. Mode names sit above crisp 13px Plus Jakarta Sans descriptions.
+- **Body and label** use 16px/1.45 base rhythm on dark indigo with `Plus Jakarta Sans` weight 500 for copy and 600–700 for labels.
+- **Mono** sets clocks (`tabular-nums`, `-0.03em` tracking). Notation uses weight 600 at 12.5–15.5px. Room codes use 25px bold with `0.08em` tracking. Score tiles use Lilita One and board coordinates use Plus Jakarta Sans.
 
 ## Layout
 

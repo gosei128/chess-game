@@ -1,8 +1,13 @@
-// Lightweight synthesized Web Audio SFX for Chess Arcade — zero external audio dependencies
+import checkmateUrl from '../assets/audio/checkmate.wav';
+import laughUrl from '../assets/audio/laugh-knight.wav';
+import { ARCADE_EMOTES } from './arcadeState';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private voices = new Map<string, Promise<AudioBuffer | null>>();
+  private activeLaugh: AudioBufferSourceNode | null = null;
+  private emoteSequence = 0;
   private volume = 0.75;
 
   setVolume(level: number): void {
@@ -21,6 +26,9 @@ class SoundEngine {
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.volume;
       this.masterGain.connect(this.ctx.destination);
+      // Decode each short voice clip once, starting on the first game sound.
+      void this.loadVoice(this.ctx, checkmateUrl);
+      void this.loadVoice(this.ctx, laughUrl);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
@@ -34,6 +42,40 @@ class SoundEngine {
 
   private dest(): AudioNode {
     return this.masterGain ?? this.ctx!.destination;
+  }
+
+  private loadVoice(ctx: AudioContext, url: string): Promise<AudioBuffer | null> {
+    const cached = this.voices.get(url);
+    if (cached) return cached;
+    const pending = fetch(url)
+      .then(response => {
+        if (!response.ok) throw new Error('Voice clip unavailable');
+        return response.arrayBuffer();
+      })
+      .then(data => ctx.decodeAudioData(data))
+      .catch(() => {
+        this.voices.delete(url);
+        return null;
+      });
+    this.voices.set(url, pending);
+    return pending;
+  }
+
+  private stopLaugh(): void {
+    this.emoteSequence++;
+    this.activeLaugh?.stop();
+    this.activeLaugh = null;
+  }
+
+  private announceCheckmate(ctx: AudioContext, when: number): void {
+    this.stopLaugh();
+    void this.loadVoice(ctx, checkmateUrl).then(buffer => {
+      if (!buffer || ctx.currentTime > when + 0.4) return;
+      const voice = ctx.createBufferSource();
+      voice.buffer = buffer;
+      voice.connect(this.dest());
+      voice.start(when);
+    });
   }
 
   playMove(enabled: boolean): void {
@@ -110,11 +152,25 @@ class SoundEngine {
   }
 
   playEmote(enabled: boolean, index: number): void {
+    this.stopLaugh();
     if (!enabled) return;
     const ctx = this.getContext();
     if (!ctx) return;
 
     const now = ctx.currentTime;
+    const laughing = ARCADE_EMOTES[index]?.id === 'laugh-knight';
+    if (laughing) {
+      const sequence = this.emoteSequence;
+      void this.loadVoice(ctx, laughUrl).then(buffer => {
+        // A newer preview or a checkmate can supersede a pending laugh.
+        if (!buffer || sequence !== this.emoteSequence || ctx.currentTime > now + 0.4) return;
+        const voice = ctx.createBufferSource();
+        voice.buffer = buffer;
+        voice.connect(this.dest());
+        this.activeLaugh = voice;
+        voice.start();
+      });
+    }
     const baseFreqs = [420, 560, 210, 380, 620, 480];
     const base = baseFreqs[index % baseFreqs.length] ?? 440;
 
@@ -125,7 +181,7 @@ class SoundEngine {
     osc.frequency.exponentialRampToValueAtTime(base * 1.45, now + 0.09);
     osc.frequency.exponentialRampToValueAtTime(base * 1.15, now + 0.18);
 
-    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.setValueAtTime(laughing ? 0.04 : 0.11, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
 
     osc.connect(gain);
@@ -162,6 +218,7 @@ class SoundEngine {
     if (!ctx) return;
 
     const now = ctx.currentTime;
+    this.announceCheckmate(ctx, now + 0.18);
     // Heavy impact slam
     const sub = ctx.createOscillator();
     const subGain = ctx.createGain();
@@ -183,10 +240,10 @@ class SoundEngine {
       osc.type = i >= 3 ? 'sine' : 'triangle';
       const t = now + 0.08 + i * 0.075;
       osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.13, t);
+      gain.gain.setValueAtTime(0.055, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.dest());
       osc.start(t);
       osc.stop(t + 0.44);
     });
@@ -268,6 +325,7 @@ class SoundEngine {
     if (!ctx) return;
 
     const now = ctx.currentTime;
+    this.announceCheckmate(ctx, now);
     const fanfare = [523.25, 659.25, 783.99, 1046.5, 1318.5];
     fanfare.forEach((freq, i) => {
       const osc = ctx.createOscillator();
@@ -275,10 +333,10 @@ class SoundEngine {
       osc.type = i >= 3 ? 'sine' : 'triangle';
       const t = now + i * 0.06;
       osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.setValueAtTime(0.055, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
       osc.connect(gain);
-      gain.connect(ctx.destination);
+      gain.connect(this.dest());
       osc.start(t);
       osc.stop(t + 0.44);
     });

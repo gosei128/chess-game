@@ -63,6 +63,11 @@ export function rankCoinUrl(rating: number) {
   return `/assets/kings-mint/${rankName(ratingToTier(rating))}.webp`;
 }
 
+export function rankAccentColor(rating: number) {
+  const key = rankName(ratingToTier(rating));
+  return RANK_STYLE[key]?.color ?? '#ffd565';
+}
+
 export function RankBadge({ rating, size = 24 }: { rating: number; size?: number }) {
   return (
     <img

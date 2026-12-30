@@ -1,10 +1,16 @@
-import { memo, useCallback, useSyncExternalStore } from 'react';
+import { memo, useCallback, useSyncExternalStore, type CSSProperties } from 'react';
 import { Timer, Infinity as Unlimited } from 'lucide-react';
 import kingIcon from '../../assets/king-score.webp';
-import { getPieceAssetPath, type PieceColor, type PieceType } from '@arcade-chess/shared';
+import {
+  getPieceAssetPath,
+  ratingToTier,
+  type PieceColor,
+  type PieceType,
+} from '@arcade-chess/shared';
 import type { ClockSide, MatchClockStore } from '../../hooks/useMatchClock';
 import type { EmoteDef } from '../../lib/arcadeState';
 import { EmoteBubble } from './EmoteBubble';
+import { RankBadge, rankAccentColor } from './RankBadge';
 
 interface Props {
   champion: number;
@@ -87,9 +93,16 @@ export const PlayerCard = memo(function PlayerCard({
   shared,
 }: Props) {
   const side = color === 'w' ? 'White' : 'Black';
+  const rankTier = rating !== undefined ? ratingToTier(rating) : null;
+  const rankColor = rating !== undefined ? rankAccentColor(rating) : undefined;
   return (
     <section
-      aria-label={name + ' · ' + side}
+      aria-label={
+        name +
+        ' · ' +
+        side +
+        (rankTier && rating !== undefined ? ` · ${rankTier} (${rating} Elo)` : '')
+      }
       className={
         'duelist ' +
         (rival ? 'rival' : 'player') +
@@ -105,8 +118,18 @@ export const PlayerCard = memo(function PlayerCard({
       <div className="identity">
         <div className="identity-head">
           <h2 title={name}>{name}</h2>
-          {rating !== undefined && <span className="elo-badge">{rating}</span>}
         </div>
+        {rating !== undefined && rankTier && (
+          <div
+            className="arena-rank-pill"
+            style={{ '--rank-c': rankColor } as CSSProperties}
+            title={`${rankTier} · ${rating} Elo`}
+          >
+            <RankBadge rating={rating} size={20} />
+            <span className="arena-rank-tier">{rankTier}</span>
+            <span className="arena-rank-elo">{rating}</span>
+          </div>
+        )}
         <div className="turn">
           <span className={'disc ' + color} />
           {check ? 'Check!' : !active ? side : shared || rival ? side + ' to move' : 'Your move'}

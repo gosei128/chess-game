@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="#190838">
+  <title>Chess Larpers</title>
+  <!-- Simplified Charge silhouette for browser tabs. -->
+  <path d="M5 26 7 22Q16 16 10 16L6 17 3 20 0 18V15L3 11V10L11 3 10 5Q16 1 23 3L32 4 26 7H32L26 10 31 11Q28 14 24 14Q27 18 24 22L27 26V29H4Z"/>
+  <path fill="#ffca05" d="M10 7Q15 2 22 4Q26 5 30 5Q27 6.5 22 6Q17 5 12 8L14 6ZM15 7Q19 5.8 24 7.5L30 8Q25 10 20 8.5ZM21 10 29 12Q26 13 24 12Z"/>
+  <path fill="#fff7ec" d="M8 22Q16 17 11 15L12 12 9 15 6 16 3 18 1 17 4 12V10L10 5 7 9 13 7 11 9C20 6 28 16 22 22Z"/>
+  <path fill="#9899e8" d="M8 22Q16 17 11 15L12 12Q18 15 13 19Z"/>
+  <path d="M3 14 9 10 6 13Z"/>
+  <path fill="#ffca05" d="M7 25 8 23H23L25 25ZM5 28 7 26H24L26 28Z"/>
+</svg>

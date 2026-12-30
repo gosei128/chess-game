@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Crown, LogIn, LogOut, ShieldCheck, Sparkles, UserPlus } from 'lucide-react';
+import { Crown, LogIn, LogOut, ShieldCheck, UserPlus } from 'lucide-react';
 import { RankBadge } from './RankBadge';
 import type { AccountProfile, MatchSummary } from '@arcade-chess/shared';
 import {
@@ -248,7 +248,6 @@ export function AuthModal({
 
       {isGuest && tab === 'register' && (
         <div className="auth-guest-banner">
-          <Sparkles />
           <span>
             Upgrading keeps your <b>{account.rating} Elo</b>,{' '}
             <b>{account.coins.toLocaleString()} coins</b>, unlocked items, and puts you on the

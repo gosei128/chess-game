@@ -87,8 +87,7 @@ dialog.royal-forge button:is(:active, :hover):not(:disabled) {
   gap: 0.55em;
   color: #ecd3bb;
   font:
-    700 clamp(13px, 2.45cqw, 18px)/1 system-ui,
-    sans-serif;
+    700 clamp(13px, 2.45cqw, 18px)/1 var(--font-mono);
   font-variant-numeric: tabular-nums;
   margin-top: 0.8em;
   text-transform: none;

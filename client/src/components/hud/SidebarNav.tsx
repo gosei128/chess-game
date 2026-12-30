@@ -1,15 +1,10 @@
-import {
-  LogIn,
-  Puzzle,
-  Settings,
-  Swords,
-  Trophy,
-  User,
-  Volume2,
-  VolumeX,
-  ShoppingBag,
-} from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import type { AccountProfile, UserPreferences } from '@arcade-chess/shared';
+import playIcon from '../../assets/navigation/play.svg';
+import profileIcon from '../../assets/navigation/profile.svg';
+import settingsIcon from '../../assets/navigation/settings.svg';
+import soundIcon from '../../assets/navigation/sound.svg';
+import mutedIcon from '../../assets/navigation/muted.svg';
 import type { ArcadeProfile } from '../../lib/arcadeState';
 import { ChessArcadeLogo } from './ArcadeIcons';
 import { RankBadge } from './RankBadge';
@@ -30,17 +25,11 @@ interface SidebarNavProps {
   onOpenAuth?: (mode: AuthModalMode) => void;
 }
 
-const MOBILE_TABS: ReadonlyArray<{
-  id: 'play' | 'settings' | Section;
-  label: string;
-  Icon: typeof Swords;
-}> = [
-  { id: 'play', label: 'Play', Icon: Swords },
-  { id: 'Puzzles', label: 'Puzzles', Icon: Puzzle },
-  { id: 'Leaderboards', label: 'Ranks', Icon: Trophy },
-  { id: 'Shop', label: 'Shop', Icon: ShoppingBag },
-  { id: 'Profile', label: 'Profile', Icon: User },
-];
+const MOBILE_TABS = [
+  { id: 'play', label: 'Play', icon: playIcon },
+  ...sections,
+  { id: 'Profile', label: 'Profile', icon: profileIcon },
+] as const;
 
 export function SidebarNav({
   profile,
@@ -62,12 +51,6 @@ export function SidebarNav({
   const eloLabel = account
     ? `${account.rating}${account.provisional ? '?' : ''} Elo`
     : `LV. ${profile.level}`;
-
-  function handleMobileTab(id: 'play' | 'settings' | Section) {
-    if (id === 'play') onHome();
-    else if (id === 'settings') onSettings();
-    else onSection(id);
-  }
 
   return (
     <>
@@ -94,7 +77,7 @@ export function SidebarNav({
             aria-label="Play Hub"
             aria-current={activeView === 'play' ? 'page' : undefined}
           >
-            <Swords />
+            <img src={playIcon} alt="" />
             <span className="sb-label">Play Hub</span>
             {claimableQuests > 0 && (
               <span className="sb-badge" aria-label={`${claimableQuests} quests ready to claim`}>
@@ -103,7 +86,7 @@ export function SidebarNav({
             )}
           </button>
 
-          {sections.map(([name, Icon]) => (
+          {sections.map(({ id: name, icon }) => (
             <button
               type="button"
               key={name}
@@ -113,7 +96,7 @@ export function SidebarNav({
               aria-label={name}
               aria-current={activeView === name ? 'page' : undefined}
             >
-              <Icon />
+              <img src={icon} alt="" />
               <span className="sb-label">{name}</span>
             </button>
           ))}
@@ -126,7 +109,7 @@ export function SidebarNav({
             aria-label="Settings"
             aria-current={activeView === 'settings' ? 'page' : undefined}
           >
-            <Settings />
+            <img src={settingsIcon} alt="" />
             <span className="sb-label">Settings</span>
           </button>
         </nav>
@@ -139,7 +122,7 @@ export function SidebarNav({
             title={sound ? 'Mute sound' : 'Enable sound'}
             aria-label={sound ? 'Mute sound' : 'Enable sound'}
           >
-            {sound ? <Volume2 /> : <VolumeX />}
+            <img src={sound ? soundIcon : mutedIcon} alt="" />
             <span className="sb-label">{sound ? 'Sound on' : 'Muted'}</span>
           </button>
 
@@ -185,16 +168,16 @@ export function SidebarNav({
 
       {/* Mobile bottom chunky arcade tab bar (< 880px) */}
       <nav className="mobile-tabbar" aria-label="Mobile navigation">
-        {MOBILE_TABS.map(({ id, label, Icon }) => (
+        {MOBILE_TABS.map(({ id, label, icon }) => (
           <button
             type="button"
             key={id}
             className={'m-tab' + (activeView === id ? ' active' : '')}
-            onClick={() => handleMobileTab(id)}
+            onClick={() => (id === 'play' ? onHome() : onSection(id))}
             aria-label={label}
             aria-current={activeView === id ? 'page' : undefined}
           >
-            <Icon />
+            <img src={icon} alt="" />
             <span>{label}</span>
           </button>
         ))}

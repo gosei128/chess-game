@@ -1,14 +1,16 @@
-import { Puzzle, Trophy, ShoppingBag } from 'lucide-react';
 import type { UserPreferences } from '@arcade-chess/shared';
+import puzzlesIcon from '../../assets/navigation/puzzles.svg';
+import ranksIcon from '../../assets/navigation/ranks.svg';
+import shopIcon from '../../assets/navigation/shop.svg';
 import type { ArcadeProfile } from '../../lib/arcadeState';
 
 export const sections = [
-  ['Puzzles', Puzzle],
-  ['Leaderboards', Trophy],
-  ['Shop', ShoppingBag],
+  { id: 'Puzzles', label: 'Puzzles', icon: puzzlesIcon },
+  { id: 'Leaderboards', label: 'Ranks', icon: ranksIcon },
+  { id: 'Shop', label: 'Shop', icon: shopIcon },
 ] as const;
 
-export type SidebarSection = (typeof sections)[number][0];
+export type SidebarSection = (typeof sections)[number]['id'];
 export type Section = SidebarSection | 'Profile';
 
 export interface PreferencesProps {

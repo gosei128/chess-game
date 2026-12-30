@@ -3,12 +3,11 @@ import { Chess } from 'chess.js';
 import {
   ArrowLeft,
   Cpu,
+  EyeOff,
   LockKeyhole,
   MessageCircle,
   RotateCw,
-  Sparkles,
   Volume2,
-  Zap,
 } from 'lucide-react';
 import { getBoardSquares, getPieceAssetPath, isLightSquare } from '@arcade-chess/shared';
 import { RankPill } from '../hud/RankBadge';
@@ -177,7 +176,7 @@ export function SettingsPage({
                     [
                       'Reduced FX',
                       'Disable cartoon smoke dashes, screen shake, and motion',
-                      Sparkles,
+                      EyeOff,
                       p.reducedFx,
                       () => update({ reducedFx: !p.reducedFx }),
                     ],
@@ -233,7 +232,7 @@ export function SettingsPage({
                 />
               </label>
               <button className="soft volt-preview-button" type="button" onClick={() => setPreview(true)}>
-                <Zap /> Preview Volt
+                Preview Volt
               </button>
             </section>
           </div>

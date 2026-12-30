@@ -14,7 +14,6 @@ import {
   Palette,
   ShieldCheck,
   Shuffle,
-  Sparkles,
   Swords,
   Trophy,
   UserPlus,
@@ -22,7 +21,6 @@ import {
   Volume2,
   VolumeX,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   getPieceAssetPath,
@@ -530,7 +528,6 @@ export function HomeHub({
                   onClick={cyclePieceSet}
                   title="Switch chess piece style"
                 >
-                  <Sparkles />
                   {currentSet.label.split(' ')[0]}
                 </button>
                 <button
@@ -906,9 +903,7 @@ export function HomeHub({
                               draggable={false}
                             />
                             <div className="hub-trap-copy">
-                              <strong>
-                                <Zap /> {equippedTrap.name}
-                              </strong>
+                              <strong>{equippedTrap.name}</strong>
                               <small>
                                 {isRatedSetup
                                   ? 'Disabled in Rated games · Normal play only'
@@ -948,7 +943,6 @@ export function HomeHub({
                         className="hub-trap-empty"
                         onClick={onOpenTrapPicker}
                       >
-                        <Zap />
                         <span>Equip an Opening Trap for Normal Play</span>
                         <ChevronRight />
                       </button>

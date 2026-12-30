@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Eye, EyeOff, Lock, Mail, Sparkles, User } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
 import type { AccountProfile } from '@arcade-chess/shared';
 import { ensureGuestSession, loginAccount, registerAccount } from '../../lib/accountClient';
 import '../../styles/landing.css';
@@ -239,28 +239,13 @@ export function LandingPage({
         {/* Brand Emblem & Wordmark */}
         <header className="landing-brand">
           <div className="landing-brand-row">
-            <span className="landing-crown-badge" aria-hidden="true">
-              <svg viewBox="0 0 36 36" width="38" height="38">
-                <rect
-                  x="2"
-                  y="2"
-                  width="32"
-                  height="32"
-                  rx="10"
-                  fill="url(#landing-brand-gold)"
-                  stroke="#0b122e"
-                  strokeWidth="2.4"
-                />
-                <defs>
-                  <linearGradient id="landing-brand-gold" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#ffe580" />
-                    <stop offset="100%" stopColor="#ffba33" />
-                  </linearGradient>
-                </defs>
-                <path d="M9 23.5 L11 12.5 L15 16.5 L18 9.5 L21 16.5 L25 12.5 L27 23.5 Z" fill="#131c3d" />
-                <rect x="10" y="25.2" width="16" height="2.8" rx="1.4" fill="#131c3d" />
-              </svg>
-            </span>
+            <img
+              className="landing-knight"
+              src="/assets/chess-larpers-charge.svg"
+              alt=""
+              width="84"
+              height="56"
+            />
             <h1 className="landing-wordmark">
               Chess<span>Larpers</span>
             </h1>
@@ -396,7 +381,6 @@ export function LandingPage({
               disabled={busy !== null}
               onClick={() => void handleGuestPlay()}
             >
-              <Sparkles />
               <span>{busy === 'guest' ? 'Entering Arena…' : 'Play as Guest — No Sign-Up'}</span>
             </button>
           </div>

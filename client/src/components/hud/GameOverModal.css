@@ -46,7 +46,8 @@ dialog.dialog-trophy .sheet {
 }
 .trophy-hero-copy h2 {
   margin: 0;
-  font: 800 22px / 1.08 var(--font-display);
+  font: 400 24px / 1.08 var(--font-display);
+  letter-spacing: 0.015em;
   color: #ffffff;
   text-shadow: 0 2.5px 0 var(--ink);
   overflow: hidden;
@@ -55,7 +56,9 @@ dialog.dialog-trophy .sheet {
 }
 .trophy-sub {
   margin: 0;
-  font: 700 12px / 1.2 var(--font-mono);
+  font: 700 11.5px / 1.25 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
   color: var(--muted);
 }
 .trophy-hero .sheet-close {
@@ -86,12 +89,13 @@ dialog.dialog-trophy .sheet {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 8px;
+  padding: 5px 9px;
   border-radius: 8px;
   border: 2px solid var(--ink);
   background: #101b42;
   color: #eef4ff;
-  font: 800 12px / 1 var(--font-display);
+  font: 400 13px / 1.05 var(--font-display);
+  letter-spacing: 0.02em;
 }
 .trophy-mvp-pill img {
   width: 17px;

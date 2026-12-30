@@ -16,12 +16,10 @@ import {
   ShieldCheck,
   ShoppingBag,
   Smile,
-  Sparkles,
   Swords,
   Timer,
   Trophy,
   Volume2,
-  Zap,
 } from 'lucide-react';
 import { DEFAULT_RATING, nextRatingTier, ratingToTier } from '@arcade-chess/shared';
 import type {
@@ -191,7 +189,7 @@ export function ProfilePage({
     id: string;
     label: string;
     subtitle: string;
-    Icon: typeof Zap;
+    Icon: typeof Timer;
     data?: PoolRatingSummary;
     fallbackElo?: number;
   }> = [
@@ -206,7 +204,7 @@ export function ProfilePage({
       id: 'bullet',
       label: 'Bullet',
       subtitle: '1m Sudden Death',
-      Icon: Zap,
+      Icon: Timer,
       data: account?.poolRatings?.bullet,
     },
     {
@@ -319,7 +317,6 @@ export function ProfilePage({
           {/* Inline Guest Upgrade Nudge */}
           {isGuest && (
             <div className="profile-guest-strip">
-              <Sparkles />
               <span>
                 Playing as Guest — create a free account anytime to lock in your{' '}
                 <b>
@@ -706,7 +703,7 @@ export function ProfilePage({
 
               <div className="profile-loadout-row">
                 <div className="profile-icon-pill">
-                  <Sparkles />
+                  <Crown />
                 </div>
                 <div>
                   <span>Piece Set</span>
