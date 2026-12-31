@@ -7,7 +7,7 @@ import type {
 } from '@arcade-chess/shared';
 
 const STORAGE_KEY = 'arcade-chess:preferences:v3';
-const VALID_THEMES: readonly BoardThemeId[] = ['emerald', 'midnight', 'sandstone', 'obsidian'];
+const VALID_THEMES: readonly BoardThemeId[] = ['ivory', 'emerald', 'midnight', 'sandstone', 'obsidian'];
 const VALID_TRAILS: readonly TrailFxId[] = ['cloud', 'gold', 'frost'];
 const VALID_FRAMES: readonly PennantFrameId[] = ['classic', 'champion'];
 const VALID_CURSORS: readonly CursorStyleId[] = [
@@ -83,7 +83,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   nickname: 'Sam',
   champion: 4,
   pieceSet: 'porcelain',
-  boardTheme: 'emerald',
+  boardTheme: 'ivory',
   trailFx: 'cloud',
   pennantFrame: 'classic',
   cursorStyle: 'system',
@@ -115,7 +115,7 @@ export function loadPreferences(): UserPreferences {
         DEFAULT_PREFERENCES.pieceSet,
       boardTheme: VALID_THEMES.includes(parsed.boardTheme as BoardThemeId)
         ? (parsed.boardTheme as BoardThemeId)
-        : 'emerald',
+        : 'ivory',
       trailFx: VALID_TRAILS.includes(parsed.trailFx as TrailFxId)
         ? (parsed.trailFx as TrailFxId)
         : 'cloud',

@@ -1,6 +1,8 @@
 import checkmateUrl from '../assets/audio/checkmate.wav';
 import laughUrl from '../assets/audio/laugh-knight.wav';
 import { ARCADE_EMOTES } from './arcadeState';
+import { kingVoices, type KingVoice } from './kingReactions';
+import { loadKingSheet, setKingSpeech } from './kingSpeech';
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -8,6 +10,8 @@ class SoundEngine {
   private voices = new Map<string, Promise<AudioBuffer | null>>();
   private activeLaugh: AudioBufferSourceNode | null = null;
   private emoteSequence = 0;
+  private kingSequence = 0;
+  private kingSource: AudioBufferSourceNode | null = null;
   private volume = 0.75;
 
   setVolume(level: number): void {
@@ -67,7 +71,47 @@ class SoundEngine {
     this.activeLaugh = null;
   }
 
-  private announceCheckmate(ctx: AudioContext, when: number): void {
+  preloadKing(): void {
+    const ctx = this.getContext();
+    if (ctx) for (const name of kingVoices) void this.loadVoice(ctx, `/king/voice/${name}.mp3`);
+  }
+
+  stopKing(): void {
+    setKingSpeech(null);
+    this.kingSequence++;
+    this.kingSource?.stop();
+    this.kingSource = null;
+  }
+
+  playKing(name: KingVoice, delay = 0): void {
+    const ctx = this.getContext();
+    if (!ctx || !this.volume || document.hidden) return;
+    this.stopKing();
+    this.stopLaugh();
+    const sequence = this.kingSequence;
+    const when = ctx.currentTime + delay;
+    void Promise.all([this.loadVoice(ctx, `/king/voice/${name}.mp3`), loadKingSheet(name)]).then(([buffer, sheet]) => {
+      if (!buffer || sequence !== this.kingSequence || document.hidden ||
+          ctx.state !== 'running' || ctx.currentTime > when + 1.2) return;
+      const voice = ctx.createBufferSource();
+      voice.buffer = buffer;
+      const gain = ctx.createGain();
+      gain.gain.value = name === 'streak' || name === 'crown' || name === 'queen' ? 0.72 : 0.95;
+      voice.connect(gain);
+      gain.connect(this.dest());
+      this.kingSource = voice;
+      voice.onended = () => {
+        if (this.kingSource === voice) this.kingSource = null;
+      };
+      const start = Math.max(when, ctx.currentTime + 0.025);
+      if (sheet) setKingSpeech({ name, sheet, elapsed: () => ctx.currentTime - start });
+      voice.start(start);
+    });
+  }
+
+  private announceCheckmate(ctx: AudioContext, when: number, kingSpeaking: boolean): void {
+    if (kingSpeaking) return;
+    this.stopKing();
     this.stopLaugh();
     void this.loadVoice(ctx, checkmateUrl).then(buffer => {
       if (!buffer || ctx.currentTime > when + 0.4) return;
@@ -212,13 +256,13 @@ class SoundEngine {
     });
   }
 
-  playCheckmate(enabled: boolean): void {
+  playCheckmate(enabled: boolean, kingSpeaking = false): void {
     if (!enabled) return;
     const ctx = this.getContext();
     if (!ctx) return;
 
     const now = ctx.currentTime;
-    this.announceCheckmate(ctx, now + 0.18);
+    this.announceCheckmate(ctx, now + 0.18, kingSpeaking);
     // Heavy impact slam
     const sub = ctx.createOscillator();
     const subGain = ctx.createGain();
@@ -319,13 +363,13 @@ class SoundEngine {
     noise.start(now);
   }
 
-  playFinisherBanner(enabled: boolean): void {
+  playFinisherBanner(enabled: boolean, kingSpeaking = false): void {
     if (!enabled) return;
     const ctx = this.getContext();
     if (!ctx) return;
 
     const now = ctx.currentTime;
-    this.announceCheckmate(ctx, now);
+    this.announceCheckmate(ctx, now, kingSpeaking);
     const fanfare = [523.25, 659.25, 783.99, 1046.5, 1318.5];
     fanfare.forEach((freq, i) => {
       const osc = ctx.createOscillator();

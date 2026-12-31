@@ -1,0 +1,1049 @@
+/* ==========================================================================
+   GRANDMASTER IVORY — FULL APP UI KIT (FLAT COLORS + 4PX LIP + UPPERCASE BOLD)
+   Covers Arena, Dashboard, Mobile Nav, Settings, Shop, Quests, Leaderboards,
+   Puzzles, Opening Handbook, Profile, Wide Review Studio, Auth & Social Modals.
+   ========================================================================== */
+
+/* 1. Global Typography Shadow Cleanup & Flat Surfaces */
+.dash-heading h1,
+.dash-card-head h2,
+.settings-title h1,
+.settings-card > h3,
+.profile-meta h2,
+.subpage-header h1,
+.sheet-heading h2,
+.studio-head-title h2,
+.identity h2,
+.rail-title,
+.banner strong,
+.ribbon,
+.time,
+.dash-quest-item h3,
+.leaderboard-card h2,
+.lb-podium-card h3,
+.profile-title-row h1,
+.subpage-loading {
+  text-shadow: none;
+  color: var(--text);
+}
+
+.dash-rank-line .inline-rank,
+.dash-heading b,
+.toggle-copy b {
+  color: var(--text);
+}
+
+/* 2. Sidebar Auth CTA & Mobile Bottom Chunky Tab Bar */
+.sb-auth-btn {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 13px;
+  border: 2px solid var(--sec);
+  background: var(--sec);
+  color: var(--sec-ink);
+  font: 800 12.5px / 1.1 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  text-shadow: none;
+  box-shadow: 0 4px 0 var(--sec-lip);
+  margin-bottom: 4px;
+}
+.sb-auth-btn:hover:not(:disabled) {
+  background: #FF9636;
+}
+.sb-auth-btn:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+.sb-badge {
+  border: 2px solid var(--acc-lip);
+  background: var(--acc);
+  color: var(--acc-ink);
+  box-shadow: none;
+  text-shadow: none;
+}
+
+@media (max-width: 880px), (max-height: 495px) {
+  .mobile-tabbar {
+    background: var(--surface);
+    border-top: 2px solid var(--border);
+    box-shadow: none;
+  }
+  .m-tab {
+    background: transparent;
+    border: 2px solid transparent;
+    color: var(--muted);
+    font: 800 10.5px / 1.1 var(--font-sans);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    text-shadow: none;
+    box-shadow: none;
+  }
+  .m-tab.active {
+    background: var(--pri-tint);
+    border-color: var(--pri);
+    color: var(--pri-lip);
+    box-shadow: 0 4px 0 var(--pri-lip);
+  }
+}
+
+/* 3. HUD Pills, Presence Link & Incoming Challenge Banner */
+.presence-text-link {
+  padding: 7px 11px;
+  border-radius: 12px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: 800 12px / 1 var(--font-sans);
+  box-shadow: 0 4px 0 var(--card-lip);
+  margin-bottom: 4px;
+}
+.presence-text-link::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--acc);
+  margin-right: 2px;
+}
+.presence-text-link:hover {
+  background: var(--pri-tint);
+  border-color: var(--pri);
+  color: var(--pri-lip);
+}
+.presence-alert-badge,
+.queue-count-badge,
+.social-badge {
+  background: var(--danger-solid);
+  color: #FFFFFF;
+  border: 0;
+  box-shadow: none;
+}
+.hud-pill.account-pill {
+  background: var(--pri-tint);
+  border-color: var(--pri);
+  color: var(--pri-lip);
+  box-shadow: 0 4px 0 var(--pri-lip);
+  text-transform: uppercase;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.hud-pill.account-pill.signed {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+  box-shadow: 0 4px 0 var(--card-lip);
+  text-transform: none;
+}
+.incoming-challenge-bar {
+  background: var(--pri-tint);
+  border: 2px solid var(--pri);
+  box-shadow: 0 4px 0 var(--pri-lip);
+  color: var(--text);
+}
+.incoming-challenge-copy svg {
+  color: var(--pri-lip);
+}
+
+/* 4. Dashboard Cards, Quests, Pagers & Chips */
+.dash-card,
+.settings-card,
+.leaderboard-card,
+.profile-hero-card,
+.profile-pool-card,
+.profile-lower-grid > section,
+.puzzle-side-col > section,
+.opening-lesson-card,
+.shop-card,
+.quest-card-full {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 20px;
+  box-shadow: 0 4px 0 var(--card-lip);
+  color: var(--text);
+}
+
+.dash-card-head h2 svg {
+  color: var(--pri-lip);
+}
+
+.dash-chip,
+.puzzle-filter-chip,
+.subpage-tabs button,
+.profile-filter-tabs button,
+.auth-tabs button {
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: 800 12.5px / 1.05 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  text-shadow: none;
+  box-shadow: 0 4px 0 var(--card-lip);
+  margin-bottom: 4px;
+}
+:is(.dash-chip, .puzzle-filter-chip, .subpage-tabs button, .profile-filter-tabs button, .auth-tabs button):hover:not(:disabled) {
+  background: var(--surface-2);
+}
+:is(.dash-chip, .puzzle-filter-chip, .subpage-tabs button, .profile-filter-tabs button, .auth-tabs button):active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+.dash-chip[aria-pressed='true'],
+.dash-chip.active,
+.puzzle-filter-chip[aria-pressed='true'],
+.training-tabs .mode-tab[aria-pressed='true'],
+.opening-lesson-card .puzzle-filter-chip[aria-pressed='true'],
+.subpage-tabs button[aria-pressed='true'],
+.subpage-tabs button.active,
+.profile-filter-tabs button.active,
+.auth-tabs button.active {
+  background: var(--pri-tint);
+  border-color: var(--pri);
+  color: var(--pri-lip);
+  box-shadow: 0 4px 0 var(--pri-lip);
+}
+
+.dash-well,
+.dash-board-foot,
+.room-lock-note {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  box-shadow: none;
+  color: var(--text);
+}
+.dash-quest-item.done,
+.quest-card-full.ready {
+  background: var(--acc-tint);
+  border-color: var(--acc);
+  box-shadow: 0 4px 0 var(--acc-lip);
+}
+.dash-quest-count,
+.quest-progress-text {
+  color: var(--pri-lip);
+}
+.dash-quest-rewards,
+.quest-reward-chip {
+  color: var(--text);
+}
+.quest-reward-chip {
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+}
+.dash-quest-claim,
+.quest-card-action button.primary {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--acc-ink);
+  box-shadow: 0 4px 0 var(--acc-lip);
+}
+.dash-quest-item strong,
+.dash-ready-pill {
+  background: var(--amber-tint);
+  border: 2px solid var(--amber);
+  color: var(--amber-text);
+  text-shadow: none;
+  box-shadow: none;
+}
+.dash-quest-item.done strong,
+.dash-quest-item strong.claimed {
+  background: var(--acc-tint);
+  border-color: var(--acc);
+  color: var(--acc-text);
+}
+.dash-pager-btn,
+.pager-btn,
+.profile-refresh-btn,
+.social-refresh-btn,
+.social-icon-btn {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  color: var(--text);
+  box-shadow: 0 4px 0 var(--card-lip);
+}
+.dash-pager-btn:active:not(:disabled),
+.pager-btn:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+.dash-pager-label,
+.quest-page-count {
+  color: var(--muted);
+}
+.room-code {
+  background: var(--surface);
+  border: 2px solid var(--pri);
+  color: var(--pri-lip);
+  box-shadow: 0 4px 0 var(--pri-lip);
+  text-shadow: none;
+}
+.queue-radar {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  color: var(--text);
+}
+.queue-spin {
+  color: var(--pri-lip);
+}
+
+/* 5. Arena HUD, 3D Flat Board Frames, Pennants, Clocks, Notation & Controls */
+.banner {
+  filter: none;
+}
+.banner:before,
+.banner:after {
+  border-block-color: var(--amber);
+}
+.banner strong {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  color: var(--text);
+  box-shadow: 0 4px 0 var(--card-lip);
+}
+.ribbon {
+  background: var(--amber);
+  border: 2px solid var(--amber);
+  color: #291800;
+  box-shadow: 0 4px 0 var(--amber-lip);
+  font: 800 14px / 1 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.ribbon::before {
+  display: none;
+}
+
+/* Flat Arena Pennants */
+.pennant {
+  filter: drop-shadow(0 4px 0 rgba(29, 36, 50, 0.1));
+}
+.cloth {
+  background: var(--pri-lip);
+}
+.cloth:before {
+  background: var(--pri);
+}
+.rival .cloth {
+  background: var(--danger-lip);
+}
+.rival .cloth:before {
+  background: var(--danger-solid);
+}
+.pennant i,
+.pennant i:before,
+.pennant i:after {
+  background: var(--amber);
+  box-shadow: 0 2px 0 var(--amber-lip);
+}
+.champion-frame .cloth {
+  background: var(--amber-lip);
+  filter: none;
+}
+.champion-frame .cloth:before {
+  background: var(--amber);
+}
+.king-slot {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  box-shadow: none;
+}
+.king-slot.earned {
+  background: var(--amber-tint);
+  border-color: var(--amber);
+  box-shadow: none;
+}
+
+.arena-rank-pill,
+.rank-pill {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  color: var(--text);
+  box-shadow: 0 2px 0 var(--card-lip);
+}
+.arena-rank-tier {
+  color: var(--text);
+}
+.arena-rank-elo {
+  color: var(--muted);
+}
+.disc {
+  background: #FFFFFF;
+  border: 2px solid #9AA4B8;
+}
+.disc.b {
+  background: #1D2432;
+  border-color: #1D2432;
+}
+
+/* Arena Clocks */
+.time {
+  background: var(--surface);
+  color: var(--muted);
+  border: 2px solid var(--border);
+  box-shadow: 0 4px 0 var(--card-lip);
+}
+.active .time {
+  background: var(--acc);
+  color: var(--acc-ink);
+  border-color: var(--acc);
+  box-shadow: 0 4px 0 var(--acc-lip);
+}
+.time.danger,
+.time.critical {
+  background: var(--danger-solid);
+  color: var(--text);
+  border-color: var(--danger-solid);
+  box-shadow: 0 4px 0 var(--danger-lip);
+}
+
+/* Arena Flank Rails (Moves & Emotes) */
+.rail {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  box-shadow: 0 4px 0 var(--card-lip);
+}
+.rail-title {
+  font: 800 14px / 1.1 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+}
+.rail-title svg {
+  color: var(--pri-lip);
+}
+.stickers button {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  box-shadow: 0 4px 0 var(--card-lip);
+}
+.stickers button:hover:not(:disabled) {
+  background: var(--pri-tint);
+  border-color: var(--pri);
+}
+.stickers button:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+.stickers kbd {
+  color: var(--muted);
+  text-shadow: none;
+}
+
+.notation {
+  scrollbar-color: var(--card-lip) transparent;
+}
+.notation-row .move-cell {
+  color: var(--text);
+}
+.notation-row .move-cell:hover {
+  background: var(--surface-2);
+}
+.notation-row .move-cell.recent {
+  background: var(--pri);
+  color: #FFFFFF;
+  border-color: var(--pri);
+  box-shadow: 0 2px 0 var(--pri-lip);
+  text-shadow: none;
+}
+.scrub-bar {
+  border-top: 2px solid var(--border);
+}
+.scrub-bar button {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  color: var(--text);
+  box-shadow: 0 2px 0 var(--card-lip);
+}
+.scrub-bar button:hover:not(:disabled) {
+  background: var(--pri-tint);
+  border-color: var(--pri);
+  color: var(--pri-lip);
+}
+
+/* Arena Trap Coach & Opening Pill */
+.arena-trap-coach {
+  background: var(--pri-tint);
+  border: 2px solid var(--pri);
+  color: var(--text);
+  box-shadow: none;
+}
+.arena-trap-coach.sprung {
+  background: var(--acc-tint);
+  border-color: var(--acc);
+}
+.arena-trap-coach.dodged {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+.arena-trap-title b,
+.arena-trap-title svg {
+  color: var(--pri-lip);
+}
+.arena-trap-step,
+.arena-trap-body {
+  color: var(--muted);
+}
+.arena-trap-notation {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+}
+.arena-trap-san {
+  background: var(--pri);
+  color: #FFFFFF;
+  border-color: var(--pri);
+}
+.arena-trap-dictation {
+  color: var(--text);
+}
+.opening-pill {
+  background: var(--surface-2);
+  border: 1.5px solid var(--border);
+  color: var(--text);
+}
+.opening-pill b {
+  background: var(--pri);
+  color: #FFFFFF;
+}
+
+/* Arena Bottom Match Controls */
+.match-controls {
+  color: var(--text);
+}
+.match-controls button {
+  min-height: 42px;
+  padding: 7px 13px;
+  border-radius: 13px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: 800 12.5px / 1.1 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  text-shadow: none;
+  box-shadow: 0 4px 0 var(--card-lip);
+  margin-bottom: 4px;
+}
+.match-controls button span {
+  margin-left: 0;
+}
+.match-controls button:hover:not(:disabled, .resign, .result-link) {
+  background: var(--surface-2);
+  transform: none;
+}
+.match-controls button:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+.match-controls .resign {
+  background: var(--danger-action);
+  border-color: var(--danger-action);
+  color: #FFFFFF;
+  box-shadow: 0 4px 0 var(--danger-action-lip);
+}
+.match-controls .result-link {
+  background: var(--pri);
+  border-color: var(--pri);
+  color: #FFFFFF;
+  box-shadow: 0 4px 0 var(--pri-lip);
+}
+.signal-pill,
+.spectator-pill,
+.review-banner,
+.review-panel {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  color: var(--text);
+  box-shadow: 0 4px 0 var(--card-lip);
+}
+.review-export-btns button {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  color: var(--text);
+  font: 800 11.5px / 1 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 0 var(--card-lip);
+}
+.eval-bar {
+  border: 2px solid var(--border);
+  background: #2B3345;
+  box-shadow: 0 4px 0 var(--card-lip);
+}
+.eval-graph-wrap {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+}
+
+/* 6. Settings Page Controls, Toggles, Champion/Piece/Cursor Grids */
+.toggles button,
+.crest-choices button,
+.piece-choices button,
+.cursor-option {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  color: var(--text);
+  box-shadow: 0 4px 0 var(--card-lip);
+  text-shadow: none;
+}
+.toggles button:hover:not(:disabled),
+.crest-choices button:hover:not(:disabled),
+.piece-choices button:hover:not(:disabled),
+.cursor-option:hover:not(:disabled) {
+  background: #E8E4D6;
+}
+.crest-choices button[aria-pressed='true'],
+.piece-choices button[aria-pressed='true'],
+.cursor-option[aria-pressed='true'],
+.emotes-gallery button[aria-pressed='true'],
+.profile-champ-btn.active {
+  background: var(--pri-tint);
+  border-color: var(--pri);
+  color: var(--pri-lip);
+  box-shadow: 0 4px 0 var(--pri-lip);
+}
+.cursor-option-copy b {
+  color: var(--text);
+}
+.toggles i {
+  background: var(--border);
+  border: 2px solid var(--card-lip);
+}
+.toggles [aria-checked='true'] i {
+  background: var(--acc);
+  border-color: var(--acc-text);
+}
+.cursor-sandbox,
+.cursor-zone {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+/* 7. Shop, Leaderboards (Top-3 Podium + Rows) & Emotes Pages */
+.shop-preview,
+.emote-stage-well {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+}
+.shop-card.equipped {
+  border-color: var(--acc);
+  box-shadow: 0 4px 0 var(--acc-lip);
+}
+.shop-price-pill {
+  background: var(--amber-tint);
+  border: 2px solid var(--amber);
+  color: var(--amber-text);
+}
+.shop-toast {
+  background: var(--acc);
+  border: 2px solid var(--acc-lip);
+  color: var(--acc-ink);
+  box-shadow: 0 4px 0 var(--acc-lip);
+}
+
+.lb-podium-card {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  box-shadow: 0 4px 0 var(--card-lip);
+  color: var(--text);
+}
+.lb-podium-card.first {
+  background: var(--amber-tint);
+  border-color: var(--amber);
+  box-shadow: 0 5px 0 var(--amber-lip);
+}
+.lb-podium-card.mine,
+.standing.mine {
+  background: var(--pri-tint);
+  border-color: var(--pri);
+  box-shadow: 0 4px 0 var(--pri-lip);
+}
+.lb-podium-elo,
+.standing-right strong {
+  color: var(--pri-lip);
+}
+.standing {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  color: var(--text);
+  box-shadow: none;
+}
+.you-tag {
+  background: var(--pri);
+  color: #FFFFFF;
+  border: 0;
+}
+
+/* 8. Puzzles, Rush & Interactive Opening Handbook */
+.puzzle-pack-btn {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  color: var(--text);
+  box-shadow: 0 4px 0 var(--card-lip);
+}
+.puzzle-pack-btn:hover:not(:disabled) {
+  background: #E8E4D6;
+}
+.puzzle-pack-btn.active {
+  background: var(--pri-tint);
+  border-color: var(--pri);
+  box-shadow: 0 4px 0 var(--pri-lip);
+}
+.puzzle-pack-btn b {
+  color: var(--text);
+}
+.puzzle-pack-btn.active b {
+  color: var(--pri-lip);
+}
+.puzzle-feedback,
+.opening-coach-note,
+.opening-equip-bar,
+.rush-score-box,
+.rush-timer:not(.danger),
+.rush-summary {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  color: var(--text);
+  box-shadow: none;
+}
+.puzzle-feedback.solved,
+.opening-coach-note.solved {
+  background: var(--acc-tint);
+  border-color: var(--acc);
+  color: var(--acc-text);
+}
+.puzzle-feedback.wrong,
+.opening-coach-note.wrong {
+  background: var(--danger-tint);
+  border-color: var(--danger-solid);
+  color: var(--danger-lip);
+}
+.opening-coach-note b,
+.opening-coach-text {
+  color: var(--text);
+}
+.opening-step-pill {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  color: var(--text);
+}
+.opening-step-pill.done {
+  background: var(--acc-tint);
+  border-color: var(--acc);
+  color: var(--acc-text);
+}
+.opening-step-pill.current {
+  background: var(--pri-tint);
+  border-color: var(--pri);
+  color: var(--pri-lip);
+  box-shadow: 0 4px 0 var(--pri-lip);
+}
+
+/* 9. Profile Page */
+.profile-pennant-frame,
+.profile-kpi-row > div,
+.profile-match-item,
+.profile-loadout-row,
+.profile-archive-row,
+.profile-champ-btn,
+.profile-editor,
+.profile-empty-state {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  color: var(--text);
+  box-shadow: none;
+}
+.profile-elo-big strong,
+.profile-pool-elo strong,
+.profile-kpi-row strong,
+.profile-loadout-row strong,
+.profile-match-main strong {
+  color: var(--text);
+  text-shadow: none;
+}
+.profile-guest-strip,
+.guest-nudge-card,
+.auth-guest-banner {
+  background: var(--amber-tint);
+  border: 2px solid var(--amber);
+  color: var(--amber-text);
+}
+.profile-review-btn,
+.trophy-add-friend,
+.lb-add-friend-btn,
+.social-action-btn {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  color: var(--pri-lip);
+  font: 800 11.5px / 1 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 0 var(--card-lip);
+}
+.profile-review-btn:hover,
+.social-action-btn:hover:not(:disabled) {
+  background: var(--pri-tint);
+  border-color: var(--pri);
+}
+
+/* 10. Modals, Dialogs, Wide Split Review Studio, Auth & Social Arena */
+dialog {
+  color: var(--text);
+}
+dialog::backdrop {
+  background: rgba(29, 36, 50, 0.42);
+  backdrop-filter: blur(3px);
+}
+.sheet {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 22px;
+  box-shadow: 0 4px 0 var(--card-lip);
+  color: var(--text);
+}
+.sheet-close {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  color: var(--text);
+  box-shadow: 0 4px 0 var(--card-lip);
+}
+.sheet-close:hover {
+  background: var(--danger-tint);
+  border-color: var(--danger-solid);
+  color: var(--danger-lip);
+}
+.sheet-close:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+
+.sheet article,
+.rewards,
+.shortcut-row,
+.auth-stat,
+.auth-match-row,
+.social-summary-strip,
+.social-match-row,
+.social-friend-row,
+.social-empty,
+.social-guest-gate,
+.import-sandbox-textarea {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  color: var(--text);
+  box-shadow: none;
+}
+.shortcut-row kbd {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  color: var(--pri-lip);
+  box-shadow: 0 2px 0 var(--card-lip);
+}
+
+/* Wide Split Review Studio (.studio-*) */
+.studio-player-strip,
+.studio-coach-card,
+.studio-tally-strip,
+.studio-moves-well,
+.studio-variation-bar,
+.studio-graph-placeholder {
+  background: var(--surface-2);
+  border: 2px solid var(--border);
+  color: var(--text);
+  box-shadow: none;
+}
+.studio-player-strip.winner {
+  background: var(--acc-tint);
+  border-color: var(--acc);
+}
+.studio-player-left strong,
+.studio-coach-copy strong,
+.social-friend-info b,
+.social-match-side b,
+.auth-stat strong {
+  color: var(--text);
+}
+.studio-coach-card.tone-blunder {
+  background: var(--danger-tint);
+  border-color: var(--danger-solid);
+}
+.studio-coach-card.tone-brilliant {
+  background: var(--acc-tint);
+  border-color: var(--acc);
+}
+.studio-coach-card.tone-inaccuracy {
+  background: var(--amber-tint);
+  border-color: var(--amber);
+}
+.notation-wrap.ledger-mode .notation-head {
+  background: var(--surface);
+  border-bottom: 2px solid var(--border);
+  color: var(--muted);
+}
+.notation-wrap.ledger-mode .notation-row:nth-child(even) {
+  background: rgba(29, 36, 50, 0.035);
+}
+.studio-playback-bar button,
+.studio-util-bar button {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  color: var(--text);
+  font: 800 11.5px / 1 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 0 var(--card-lip);
+}
+.studio-playback-bar .studio-play-btn,
+.studio-try-counter-btn {
+  background: var(--pri);
+  border-color: var(--pri);
+  color: #FFFFFF;
+  box-shadow: 0 4px 0 var(--pri-lip);
+}
+.studio-hint-on {
+  background: var(--acc-tint);
+  border-color: var(--acc);
+  color: var(--acc-text);
+}
+
+/* Clash Split-Slash Match Entrance (Flat Tactile Plates) */
+.clash-entrance {
+  background: rgba(246, 244, 236, 0.92);
+  backdrop-filter: blur(6px);
+}
+.clash-round-pill,
+.clash-stakes-pill {
+  background: var(--surface);
+  border: 2px solid var(--border);
+  color: var(--text);
+  box-shadow: 0 4px 0 var(--card-lip);
+}
+.clash-stakes-pill b {
+  color: var(--pri-lip);
+}
+.clash-plate.rival {
+  background: var(--danger-solid);
+  border: 3px solid var(--danger-lip);
+  box-shadow: 0 6px 0 var(--danger-lip);
+  color: #FFFFFF;
+}
+.clash-plate.player {
+  background: var(--pri);
+  border: 3px solid var(--pri-lip);
+  box-shadow: 0 6px 0 var(--pri-lip);
+  color: #FFFFFF;
+}
+.clash-plate h2 {
+  color: #FFFFFF;
+  text-shadow: none;
+}
+.clash-vs-bolt {
+  background: var(--amber);
+  border: 3px solid var(--amber-lip);
+  color: #291800;
+  box-shadow: 0 5px 0 var(--amber-lip);
+  text-shadow: none;
+}
+.clash-skip-hint {
+  color: var(--muted);
+}
+
+/* Shared interactive states. Reserve the lip in layout when a control is pressed. */
+:where(.pager-btn, .piece-choices button, .review-banner button, .guest-save-inline) {
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+}
+.piece-choices button,
+.pager-btn,
+.review-banner button {
+  font: 800 12px / 1.2 var(--font-sans);
+}
+:is(.dash-chip, .puzzle-filter-chip, .subpage-tabs button, .profile-filter-tabs button, .auth-tabs button):hover:is(.active, [aria-pressed='true']) {
+  background: var(--pri-tint);
+}
+button:is(.primary, .soft, .danger, .xp-play-cta, .landing-primary-btn, .landing-guest-btn,
+  .dash-pager-btn, .pager-btn, .profile-refresh-btn, .social-refresh-btn, .social-action-btn,
+  .studio-playback-bar button, .studio-util-bar button, .match-controls button,
+  .scrub-bar button, .review-export-btns button, .hub-review-btn):disabled {
+  background: var(--surface-2);
+  color: var(--muted);
+  border-color: var(--border);
+  box-shadow: none;
+  opacity: 0.72;
+}
+button:is(.primary, .soft, .danger, .sb-auth-btn, .dash-chip, .puzzle-filter-chip, .puzzle-pack-btn,
+  .subpage-tabs button, .profile-filter-tabs button, .auth-tabs button, .toggles button,
+  .crest-choices button, .piece-choices button, .cursor-option, .emotes-gallery button, .profile-champ-btn,
+  .profile-review-btn, .profile-refresh-btn, .social-refresh-btn, .social-icon-btn, .social-action-btn,
+  .trophy-add-friend, .lb-add-friend-btn, .room-code, .presence-text-link, .sheet-close, .m-tab.active,
+  .hud-pill, .stickers button,
+  .match-controls button, .studio-playback-bar button, .studio-util-bar button, .review-export-btns button,
+  .review-banner button, .dash-pager-btn, .pager-btn):enabled:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+.scrub-bar button:enabled:active, .pager-dot:enabled:active {
+  box-shadow: none;
+}
+:is(.social-add-form input, .auth-field input, .import-sandbox-textarea):focus {
+  background: var(--surface);
+  border-color: var(--pri);
+  outline-color: var(--pri);
+}
+.profile-filter-tabs, .studio-util-bar, .social-tabs {
+  flex-wrap: wrap;
+}
+.profile-progress-strip {
+  padding-top: 16px;
+}
+.profile-pennant-frame.champion {
+  border-color: var(--amber);
+  background: var(--amber-tint);
+}
+.rush-timer.danger {
+  border-color: var(--danger-solid);
+  box-shadow: 0 4px 0 var(--danger-lip);
+}
+@media (max-width: 560px) {
+  .profile-filter-tabs button,
+  .puzzle-filter-chip,
+  .subpage-tabs button,
+  .social-tabs .dash-chip {
+    padding-inline: 6px;
+    font-size: 11px;
+    letter-spacing: 0.025em;
+    gap: 4px;
+  }
+  .subpage-shell,
+  .dash-shell,
+  .puzzle-side-col {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dash-card, .settings-card {
+    padding: 15px;
+  }
+  .profile-hero-actions button, .profile-loadout-actions button {
+    font-size: 12px;
+    padding-inline: 9px;
+  }
+  .sheet {
+    padding: 18px;
+    gap: 14px;
+  }
+  .sheet-heading h2 {
+    font-size: 23px;
+  }
+  .sheet-close {
+    flex: none;
+  }
+  .match-controls button {
+    padding: 4px 2px;
+    font-size: clamp(10px, 3vw, 12px);
+  }
+}

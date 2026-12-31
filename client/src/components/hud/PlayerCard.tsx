@@ -1,5 +1,5 @@
 import { memo, useCallback, useSyncExternalStore, type CSSProperties } from 'react';
-import { Crown, Timer, Infinity as Unlimited } from 'lucide-react';
+import { Timer, Infinity as Unlimited } from 'lucide-react';
 import kingIcon from '../../assets/king-score.webp';
 import {
   getPieceAssetPath,
@@ -110,15 +110,16 @@ export const PlayerCard = memo(function PlayerCard({
         (championFrame ? ' champion-frame' : '')
       }
     >
-      {champion === 'king' ? (
-        <Crown className="king-crest" aria-hidden="true" />
-      ) : (
-        <div className="pennant">
-          <div className="cloth" />
-          <i />
-          <img className="champion" src={'/assets/emote-' + champion + '.webp'} alt="" decoding="async" />
-        </div>
-      )}
+      <div className={'pennant' + (champion === 'king' ? ' king-pennant' : '')}>
+        <div className="cloth" />
+        <i />
+        <img
+          className={'champion' + (champion === 'king' ? ' king-champion' : '')}
+          src={champion === 'king' ? '/king/icon.webp' : '/assets/emote-' + champion + '.webp'}
+          alt=""
+          decoding="async"
+        />
+      </div>
       <div className="identity">
         <div className="identity-head">
           <h2 title={name}>{name}</h2>

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { toMoveRecord } from '@arcade-chess/shared';
-import { kingCue } from './kingReactions';
+import { createKingCommentary, kingCue, kingVoices, performances } from './kingReactions';
+import { speechFrame } from './kingSpeech';
+import { readFileSync } from 'node:fs';
 import { StockfishClient } from './stockfishClient';
 
 function game(...san: string[]) {
@@ -10,6 +12,51 @@ function game(...san: string[]) {
 }
 
 describe('King', () => {
+  it('ships matched audio and Rive frames for all 16 lines', () => {
+    expect(kingVoices).toHaveLength(16);
+    for (const key of kingVoices) {
+      const bytes = readFileSync(new URL(`../../public/king/voice/${key}.mp3`, import.meta.url));
+      expect(bytes.length).toBeGreaterThan(1000);
+      expect(bytes.toString('ascii', 0, 3) === 'ID3' || bytes[0] === 0xff).toBe(true);
+      const sheet = readFileSync(new URL(`../../public/king/speech/${key}.webp`, import.meta.url));
+      expect(sheet.toString('ascii', 8, 16)).toBe('WEBPVP8X');
+      expect(sheet.readUIntLE(24, 3) + 1).toBe(8 * 224);
+      expect(sheet.readUIntLE(27, 3) + 1).toBe(Math.ceil(performances[key][1] / 8) * 210);
+      expect(speechFrame(key, -0.04)).toBe(0);
+      expect(speechFrame(key, 0.51)).toBe(15);
+      expect(speechFrame(key, 10)).toBe(performances[key][1] - 1);
+    }
+  });
+
+  it('matches speech to the speaker and gives each result its own line', () => {
+    expect(kingCue([], 'b', null)?.voice).toBe('open');
+    expect(kingCue(game('e4'), 'w', null)?.voice).toBe('think');
+    const check = game('e4', 'd5', 'Bb5+');
+    expect(kingCue(check, 'w', null)?.voice).toBe('crown');
+    expect(kingCue(check, 'b', null)?.voice).toBe('check');
+    const trade = game('e4', 'd5', 'exd5', 'e6', 'dxe6');
+    expect(kingCue(trade.slice(0, 3), 'b', null)?.voice).toBe('take');
+    expect(kingCue(trade, 'w', null)?.voice).toBe('streak');
+    expect(kingCue(trade, 'w', { winner: 'w', reason: 'checkmate' })?.voice).toBe('mate');
+    expect(kingCue(trade, 'w', { winner: 'b', reason: 'checkmate' })?.voice).toBe('win');
+    expect(kingCue(trade, 'w', { winner: 'draw', reason: 'draw-agreement' })?.voice).toBe('draw');
+    expect(kingCue(trade, 'w', { winner: 'w', reason: 'forfeit' })?.voice).toBe('loss');
+  });
+
+  it('skips rapid, muted, repeated and rewound commentary without queuing it', () => {
+    const speak = createKingCommentary();
+    expect(speak(0, 'start', 0)).toBe('start');
+    expect(speak(1, 'think', 300)).toBeUndefined();
+    expect(speak(3, 'think', 6000)).toBe('think');
+    expect(speak(5, 'think', 13000)).toBeUndefined();
+    expect(speak(7, 'queen', 14000)).toBe('queen');
+    expect(speak(8, undefined, 16000)).toBeUndefined();
+    expect(speak(8, 'take', 16500)).toBeUndefined();
+    expect(speak(6, 'check', 17000)).toBeUndefined();
+    expect(speak(7, 'streak', 19000)).toBe('streak');
+    expect(speak(9, 'think', 30000)).toBe('think');
+  });
+
   it('waits for White and opens for Black', () => {
     expect(kingCue([], 'w', null)).toBeNull();
     expect(kingCue([], 'b', null)?.clip).toBe('thinking');
@@ -30,9 +77,10 @@ describe('King', () => {
     expect(kingCue(moves, 'w', { winner: 'w', reason: 'checkmate' })?.clip).toBe('mate');
     expect(kingCue(moves, 'b', { winner: 'w', reason: 'checkmate' })?.clip).toBe('laugh');
     expect(kingCue(game('e4', 'd5', 'Bb5+'), 'w', null)?.clip).toBe('check');
-    for (const captured of ['q', 'r', 'b', 'n'] as const) {
+    const names = { q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
+    for (const captured of ['q', 'r', 'b', 'n', 'p'] as const) {
       const move = { ...last, captured, isCheck: false, isCheckmate: false };
-      expect(kingCue([move], 'w', null)?.clip).toBe(captured === 'q' ? 'queen' : 'rook');
+      expect(kingCue([move], 'w', null)?.voice).toBe(names[captured]);
     }
   });
 

@@ -8,11 +8,8 @@
   gap: 7px;
   padding: 6px 14px 6px 6px;
   border-radius: 20px;
-  background: linear-gradient(180deg, #ffffff 0%, #f4f7ff 100%);
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.9),
-    0 5px 0 var(--ink),
-    0 10px 20px rgba(9, 19, 46, 0.34);
+  background: var(--bubble-fill, var(--surface));
+  box-shadow: 0 4px 0 var(--card-lip);
   transform-origin: 50% 85%;
   animation: emote-bubble-pop 0.36s cubic-bezier(0.2, 0.95, 0.25, 1.32) both;
 }
@@ -36,7 +33,7 @@
   translate: -50% 0;
   rotate: 45deg;
   border-radius: 2px;
-  background: #f4f7ff;
+  background: inherit;
   border-right: 2.5px solid var(--ink);
   border-bottom: 2.5px solid var(--ink);
   box-shadow: 2px 3px 0 var(--ink);
@@ -45,22 +42,22 @@
 
 /* Per-emote subtle bubble tint accents */
 .emote-bubble-laugh-knight {
-  background: linear-gradient(180deg, #ffffff 0%, #fff8e3 100%);
+  --bubble-fill: #fff8e3;
 }
 .emote-bubble-shock-king {
-  background: linear-gradient(180deg, #ffffff 0%, #eef8ff 100%);
+  --bubble-fill: #eef8ff;
 }
 .emote-bubble-angry-rook {
-  background: linear-gradient(180deg, #fff8f8 0%, #ffe6e6 100%);
+  --bubble-fill: #ffe6e6;
 }
 .emote-bubble-flex-pawn {
-  background: linear-gradient(180deg, #ffffff 0%, #fff6d9 100%);
+  --bubble-fill: #fff6d9;
 }
 .emote-bubble-love-queen {
-  background: linear-gradient(180deg, #ffffff 0%, #ffebf2 100%);
+  --bubble-fill: #ffebf2;
 }
 .emote-bubble-smug-bishop {
-  background: linear-gradient(180deg, #ffffff 0%, #ecfdf8 100%);
+  --bubble-fill: #ecfdf8;
 }
 
 /* Preview sample stage needs headroom for floating particles */

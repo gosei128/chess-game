@@ -172,7 +172,7 @@ export function ProfilePage({
 
   const boardItem =
     SHOP_CATALOG.find(
-      (i) => i.category === 'boards' && i.value === (preferences.boardTheme ?? 'emerald'),
+      (i) => i.category === 'boards' && i.value === (preferences.boardTheme ?? 'ivory'),
     ) ?? SHOP_CATALOG[0];
   const trailItem =
     SHOP_CATALOG.find(

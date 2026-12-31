@@ -2,7 +2,7 @@
 dialog.dialog-trophy {
   width: min(100% - 24px, 476px);
   max-height: min(94dvh, 560px);
-  overflow: visible;
+  overflow: auto;
 }
 dialog.dialog-trophy .sheet {
   padding: 16px 17px;
@@ -22,13 +22,13 @@ dialog.dialog-trophy .sheet {
   width: 66px;
   height: 66px;
   border-radius: 99px;
-  background: radial-gradient(circle, rgba(255, 213, 101, 0.34) 0%, rgba(255, 213, 101, 0) 72%);
+  background: var(--amber-tint);
   display: grid;
   place-items: center;
   overflow: hidden;
 }
 .trophy-mascot.loss {
-  background: radial-gradient(circle, rgba(255, 112, 134, 0.28) 0%, rgba(255, 112, 134, 0) 72%);
+  background: var(--danger-tint);
 }
 .trophy-mascot .emote-stage {
   width: 58px !important;
@@ -48,11 +48,8 @@ dialog.dialog-trophy .sheet {
   margin: 0;
   font: 400 24px / 1.08 var(--font-display);
   letter-spacing: 0.015em;
-  color: #ffffff;
-  text-shadow: 0 2.5px 0 var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 .trophy-sub {
   margin: 0;
@@ -74,9 +71,8 @@ dialog.dialog-trophy .sheet {
   gap: 8px;
   padding: 11px 12px;
   border-radius: 14px;
-  border: 2.5px solid var(--ink);
-  background: linear-gradient(180deg, #162658 0%, #0e183b 100%);
-  box-shadow: inset 0 3px 0 rgba(5, 9, 24, 0.55);
+  border: 2px solid var(--border);
+  background: var(--surface-2);
 }
 .trophy-rewards-top {
   display: flex;
@@ -92,8 +88,8 @@ dialog.dialog-trophy .sheet {
   padding: 5px 9px;
   border-radius: 8px;
   border: 2px solid var(--ink);
-  background: #101b42;
-  color: #eef4ff;
+  background: var(--surface);
+  color: var(--text);
   font: 400 13px / 1.05 var(--font-display);
   letter-spacing: 0.02em;
 }
@@ -115,10 +111,9 @@ dialog.dialog-trophy .sheet {
   padding: 4px 8px;
   border-radius: 8px;
   border: 2px solid var(--ink);
-  background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+  background: var(--amber);
   color: #2b1400;
   font: 800 11.5px / 1 var(--font-mono);
-  box-shadow: 0 2px 0 var(--ink);
 }
 .trophy-coin-pill {
   display: inline-flex;
@@ -127,7 +122,7 @@ dialog.dialog-trophy .sheet {
   padding: 4px 7px;
   border-radius: 8px;
   border: 2px solid var(--ink);
-  background: #172961;
+  background: var(--surface);
   color: var(--gold);
   font: 800 11.5px / 1 var(--font-mono);
 }
@@ -152,19 +147,25 @@ dialog.dialog-trophy .sheet {
   min-height: 36px !important;
   padding: 6px 10px !important;
   border-radius: 11px;
-  border: 2px solid rgba(255, 213, 101, 0.75);
-  background: linear-gradient(180deg, rgba(255, 213, 101, 0.16), rgba(255, 168, 24, 0.08));
+  border: 2px solid var(--amber);
+  box-shadow: 0 4px 0 var(--amber-lip);
+  margin-bottom: 4px;
+  background: var(--amber-tint);
   color: var(--gold);
   cursor: pointer;
 }
+.trophy-guest-bar:enabled:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
 .trophy-guest-bar:hover {
-  background: linear-gradient(180deg, rgba(255, 213, 101, 0.24), rgba(255, 168, 24, 0.14));
+  background: var(--sec-tint);
 }
 .trophy-guest-left {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 700 12px / 1 var(--font-display);
+  font: 700 12px / 1.25 var(--font-sans);
   min-width: 0;
 }
 .trophy-guest-left svg {
@@ -182,16 +183,16 @@ dialog.dialog-trophy .sheet {
   padding: 4px 8px;
   border-radius: 7px;
   border: 1.5px solid var(--ink);
-  background: linear-gradient(180deg, var(--gold-hi), var(--gold-mid));
+  background: var(--amber);
   color: #2b1400;
-  font: 800 10.5px / 1 var(--font-mono);
-  box-shadow: 0 2px 0 var(--ink);
+  font: 800 11px / 1 var(--font-sans);
+  text-transform: uppercase;
 }
 .trophy-status-note {
   margin: 0;
   text-align: center;
   font: 700 12px / 1.2 var(--font-mono);
-  color: #9be8a4;
+  color: var(--acc-text);
 }
 .trophy-actions {
   display: grid;
@@ -228,4 +229,9 @@ dialog.dialog-trophy .sheet {
 .trophy-util-row button svg {
   width: 14px;
   height: 14px;
+}
+@media (max-width: 420px) {
+  .trophy-primary-row.split { grid-template-columns: 1fr; }
+  .trophy-util-row button { flex-direction: column; font-size: 11px !important; }
+  .trophy-guest-left span { white-space: normal; text-align: left; }
 }

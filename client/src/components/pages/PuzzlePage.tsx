@@ -3,7 +3,6 @@ import { Chess } from 'chess.js';
 import {
   ArrowRight,
   BookOpen,
-  Box,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -202,7 +201,6 @@ export function PuzzlePage({
   const lessonComplete = status === 'solved';
   const currentStep = lessonSteps[lessonStepIdx];
   const revealStep = drillMode === 'guided' || showHint;
-  const [pov3d, setPov3d] = useState(true);
   const [shakeKey, setShakeKey] = useState(0);
   const [checkmateFx, setCheckmateFx] = useState<CheckmateFxState | null>(null);
   const replyTimerRef = useRef<number | null>(null);
@@ -728,15 +726,6 @@ export function PuzzlePage({
                 Checkmates
               </button>
             </div>
-            <button
-              type="button"
-              className="dash-chip"
-              aria-pressed={pov3d}
-              onClick={() => setPov3d((v) => !v)}
-            >
-              <Box />
-              {pov3d ? '3D POV' : '2D Flat'}
-            </button>
             <span className="hud-pill streak">
               <WinStreakFlameIcon />
               {inHandbook
@@ -775,7 +764,7 @@ export function PuzzlePage({
               pendingPromotion={null}
               activePopup={null}
               shakeKey={shakeKey}
-              pov3d={pov3d}
+              pov3d
               reducedFx={preferences.reducedFx}
               disabled={
                 inHandbook

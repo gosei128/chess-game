@@ -22,6 +22,8 @@ import { useMoveGrades } from '../../hooks/useMoveGrades';
 import { ARCADE_EMOTES, type ArcadeProfile, type EmoteDef } from '../../lib/arcadeState';
 import { analyzeGameAsync, chooseBotMoveAsync } from '../../lib/botEngine';
 import { KingOpponent } from './KingOpponent';
+import { createKingCommentary, kingCue, performances } from '../../lib/kingReactions';
+import { loadKingSheet } from '../../lib/kingSpeech';
 import { refineGameWithStockfish } from '../../lib/stockfishClient';
 import {
   buildPgn,
@@ -72,7 +74,6 @@ import { MoveHistory } from '../hud/MoveHistory';
 import {
   BarChart3,
   BookOpen,
-  Box,
   Check,
   Copy,
   Eye,
@@ -169,7 +170,6 @@ export function SoloArena({
   } = useChessGame(room ? (move) => friend.send('move', move) : undefined);
   const [panel, setPanel] = useState<Panel>(null);
   const [manual, setManual] = useState(player);
-  const [pov3d, setPov3d] = useState(true);
   const [premove, setPremove] = useState<{ from: Square; to: Square } | null>(null);
   const [showEntrance, setShowEntrance] = useState(
     () =>
@@ -201,7 +201,7 @@ export function SoloArena({
   }, []);
   const ended = useRef(false);
   const checkmateTimerRef = useRef<number | null>(null);
-  const kingMateUntil = useRef(0);
+  const kingReactionUntil = useRef(0);
   const lastLowTimeSecRef = useRef<number | null>(null);
   const reducedFxRef = useRef(preferences.reducedFx);
   reducedFxRef.current = preferences.reducedFx;
@@ -227,6 +227,30 @@ export function SoloArena({
     ? [room.wins[seat], room.wins[other]]
     : [wins[0] + Number(result?.winner === player), wins[1] + Number(result?.winner === rival)];
   const complete = !options.series || score.includes(2);
+  const [commentary] = useState(createKingCommentary);
+  const kingAudible = vsKing && preferences.soundEnabled && preferences.volume !== 0 && !emotesMuted &&
+    !paused && !reviewMode && reviewPly === null;
+  useEffect(() => {
+    if (!kingAudible) return;
+    void loadKingSheet(player === 'w' ? 'start' : 'open');
+    soundEngine.preloadKing();
+    return () => soundEngine.stopKing();
+  }, [kingAudible, player]);
+
+  // Track the ply even while muted so returning from review cannot replay a line.
+  // The result effect handles the final line, even when play ends without a move.
+  const kingPly = state.moves.length;
+  const voice = vsKing && !result
+    ? kingPly ? kingCue(state.moves, player, null)?.voice : player === 'w' ? 'start' : 'open'
+    : undefined;
+  useEffect(() => {
+    if (!vsKing || showEntrance) return;
+    const timer = window.setTimeout(() => {
+      const line = commentary(kingPly, kingAudible ? voice : undefined, performance.now());
+      if (line) soundEngine.playKing(line);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [vsKing, showEntrance, kingAudible, kingPly, voice, commentary]);
   const draw = useDrawOffer(room, seat, !!spectator, !!offline);
   const drawPhase = result && result.reason !== 'draw-agreement' ? undefined : draw.phase;
   const answeringDraw = drawPhase === 'incoming';
@@ -270,8 +294,8 @@ export function SoloArena({
   }, [revealResult]);
 
   const finishBoardEffect = useCallback((skipped = false) => {
-    // Let King's falling crown land before the result covers the stage.
-    const remaining = kingMateUntil.current - performance.now();
+    // Let the final line finish before the result covers the stage.
+    const remaining = kingReactionUntil.current - performance.now();
     if (!skipped && remaining > 0) {
       if (checkmateTimerRef.current) window.clearTimeout(checkmateTimerRef.current);
       checkmateTimerRef.current = window.setTimeout(completeBoardEffect, remaining);
@@ -377,9 +401,13 @@ export function SoloArena({
         });
       }
 
-      if (vsKing && win && result.reason === 'checkmate' && !emotesMuted &&
+      const lastLine = kingAudible && kingCue(state.moves, player, result)?.voice;
+      if (lastLine) {
+        soundEngine.playKing(lastLine);
+        kingReactionUntil.current = performance.now() + performances[lastLine][1] * 1000 / 30;
+      } else if (vsKing && win && result.reason === 'checkmate' && !emotesMuted &&
           !reducedFxRef.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        kingMateUntil.current = performance.now() + 2500;
+        kingReactionUntil.current = performance.now() + 2500;
       }
       if (result.reason === 'checkmate' && checkmateFx?.finisherActive && !reducedFxRef.current) {
         // Also advance if the board animation cannot start (e.g. missing piece art).
@@ -687,7 +715,7 @@ export function SoloArena({
           break;
         case 'checkmate':
           if (reducedFxRef.current) {
-            soundEngine.playCheckmate(soundEnabledRef.current);
+            soundEngine.playCheckmate(soundEnabledRef.current, vsKing && !emotesMutedRef.current);
             setCheckmateFx({
               loserKingSquare: event.loserKingSquare,
               winner: event.winner,
@@ -709,7 +737,7 @@ export function SoloArena({
           break;
       }
     });
-  }, [player, spectator, onQuestEvent]);
+  }, [player, spectator, onQuestEvent, vsKing]);
 
   const send = useCallback(
     (e: EmoteDef) => {
@@ -763,11 +791,6 @@ export function SoloArena({
       if (lower === 'f') {
         e.preventDefault();
         flip();
-        return;
-      }
-      if (lower === 'v') {
-        e.preventDefault();
-        setPov3d((v) => !v);
         return;
       }
       if (e.key === '?') {
@@ -1208,17 +1231,6 @@ export function SoloArena({
           </div>
         )}
         <div className="compact">{person(orientation === 'w' ? 'b' : 'w')}</div>
-        {vsKing && !reviewMode && reviewPly === null && (
-          <KingOpponent
-            moves={state.moves}
-            player={player}
-            difficulty={options.difficulty}
-            result={result}
-            reduced={preferences.reducedFx || window.matchMedia('(prefers-reduced-motion: reduce)').matches}
-            paused={paused || showEntrance}
-            muted={emotesMuted}
-          />
-        )}
         <div className={'board-with-eval' + (reviewMode ? ' has-eval' : '')}>
           {reviewMode && (
             <EvalBar
@@ -1243,12 +1255,29 @@ export function SoloArena({
             checkedKingSquare={reviewBoard ? reviewBoard.checkedKing : state.checkedKingSquare}
             checkmateFx={reviewBoard ? null : checkmateFx}
             soundEnabled={preferences.soundEnabled}
+            kingSpeaking={kingAudible}
             onCheckmateImpact={handleCheckmateImpact}
             onFinishCheckmate={finishBoardEffect}
             pendingPromotion={result || reviewBoard ? null : state.pendingPromotion}
             activePopup={reviewBoard || volt.active ? null : activePopup}
             shakeKey={shakeKey}
-            pov3d={pov3d}
+            pov3d
+            topEdgeSlot={
+              vsKing && !reviewMode && reviewPly === null ? (
+                <KingOpponent
+                  moves={state.moves}
+                  player={player}
+                  difficulty={options.difficulty}
+                  result={result}
+                  reduced={
+                    preferences.reducedFx ||
+                    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                  }
+                  paused={paused || showEntrance}
+                  muted={emotesMuted}
+                />
+              ) : null
+            }
             reducedFx={preferences.reducedFx || Boolean(reviewBoard)}
             disabled={
               !!result ||
@@ -1368,13 +1397,6 @@ export function SoloArena({
           <button onClick={flip}>
             <RotateCw />
             Flip<span>board</span>
-          </button>
-          <button
-            onClick={() => setPov3d((v) => !v)}
-            title={pov3d ? 'Switch to flat 2D top-down view (V)' : 'Switch to 3D tabletop POV (V)'}
-          >
-            <Box />
-            {pov3d ? '3D POV' : '2D Flat'}
           </button>
           <button
             type="button"
@@ -1514,7 +1536,6 @@ export function SoloArena({
           {panel === 'Help' ? (
             <div className="shortcuts-list">
               <div className="shortcut-row"><kbd>F</kbd><span>Flip board orientation</span></div>
-              <div className="shortcut-row"><kbd>V</kbd><span>Toggle 3D POV / 2D Flat</span></div>
               <div className="shortcut-row"><kbd>1 – 6</kbd><span>Send arcade emote reactions</span></div>
               <div className="shortcut-row"><kbd>← / →</kbd><span>Step backward / forward in move history</span></div>
               <div className="shortcut-row"><kbd>Home / End</kbd><span>Jump to opening or live position</span></div>

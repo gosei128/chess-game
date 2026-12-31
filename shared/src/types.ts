@@ -1,7 +1,7 @@
 export type PieceColor = 'w' | 'b';
 export type PieceType = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
-export type BoardThemeId = 'emerald' | 'midnight' | 'sandstone' | 'obsidian';
+export type BoardThemeId = 'ivory' | 'emerald' | 'midnight' | 'sandstone' | 'obsidian';
 export type TrailFxId = 'cloud' | 'gold' | 'frost';
 export type PennantFrameId = 'classic' | 'champion';
 export type CursorStyleId =

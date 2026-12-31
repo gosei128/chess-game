@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BotDifficulty, GameResult, MoveRecord, PieceColor } from '@arcade-chess/shared';
-import { frames, kingCue, type KingCue } from '../../lib/kingReactions';
+import { frames, kingCue, performances, type KingCue } from '../../lib/kingReactions';
+import { KingPerformance, useKingSpeech } from './KingPerformance';
 import '../../styles/king.css';
 
 interface Props {
@@ -15,6 +16,8 @@ interface Props {
 
 export function KingOpponent({ moves, player, difficulty, result, reduced, muted, paused }: Props) {
   const [beat, setBeat] = useState<(KingCue & { id: number }) | null>(null);
+  const speech = useKingSpeech();
+  const [intro, setIntro] = useState(!moves.length);
   const ply = moves.length;
   const last = moves.at(-1);
   const thinking = !result && (last ? last.color === player : player === 'b');
@@ -23,6 +26,13 @@ export function KingOpponent({ moves, player, difficulty, result, reduced, muted
   const enabled = !paused && !muted;
   const clip = cue?.clip;
   const line = cue?.line;
+
+  useEffect(() => {
+    if (!intro || paused) return;
+    if (ply || result) { setIntro(false); return; }
+    const timer = window.setTimeout(() => setIntro(false), 2100);
+    return () => window.clearTimeout(timer);
+  }, [intro, paused, ply, result]);
 
   useEffect(() => {
     const undo = ply < previousPly.current;
@@ -46,11 +56,15 @@ export function KingOpponent({ moves, player, difficulty, result, reduced, muted
   }, [beat, enabled, result, reduced]);
 
   const status = result ? 'Good game!' : thinking ? 'Thinking…' : 'Your move.';
-  const message = enabled && beat?.line && (beat.clip !== 'thinking' || thinking) ? beat.line : status;
+  const message = speech && enabled ? performances[speech.name][0] :
+    enabled && beat?.line && (beat.clip !== 'thinking' || thinking) ? beat.line : status;
   const art = enabled && !reduced && beat ? beat.clip : 'portrait';
+  const greeting = intro && enabled && !reduced;
   return (
-    <div className="king-opponent" data-reaction={art}>
-      <img key={art + beat?.id} src={`/king/${art}.webp`} alt="" draggable={false} />
+    <div className="king-opponent" data-reaction={speech?.name ?? (greeting ? 'intro' : art)}>
+      {speech && enabled && !reduced ? <KingPerformance speech={speech} /> :
+        <img key={greeting ? 'intro' : art + beat?.id}
+          src={greeting ? '/king/speech/intro.webp' : `/king/${art}.webp`} alt="" draggable={false} />}
       <div className="king-speech">
         <strong>King <span>· {difficulty}</span></strong>
         <span aria-live="polite">{message}</span>

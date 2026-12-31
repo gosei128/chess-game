@@ -5,42 +5,74 @@
   padding: 0 0 8px;
 }
 .king-setup-head img {
-  width: 76px;
-  margin: -7px -6px 0;
-  filter: drop-shadow(0 3px 0 #0d183f);
+  width: 60px;
+  height: 78px;
+  object-fit: contain;
+  margin: -6px -2px -4px;
+  filter: drop-shadow(0 3px 0 rgba(29, 36, 50, 0.16));
 }
 .king-setup-head div {
   display: grid;
   gap: 3px;
 }
 .king-setup-head strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   font: 400 23px/1 var(--font-display);
-  color: #fff;
+  color: var(--text);
 }
+.rival-taunt-banner .king-listen {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 3px 0 var(--card-lip);
+  margin-bottom: 3px;
+  color: var(--pri-lip);
+}
+.king-listen + .rival-taunt-copy { flex: 1; }
+.king-listen:enabled:hover {
+  background: var(--pri-tint);
+  border-color: var(--pri);
+}
+.king-listen:enabled:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+.king-listen:disabled { opacity: 0.55; }
 .king-setup-head span, .king-setup-head small {
   font: 700 12px/1.25 var(--font-sans);
-  color: #ccdcff;
+  color: var(--muted);
 }
 .king-setup-head small {
   display: flex;
   align-items: center;
   gap: 6px;
   margin-left: auto;
-  color: #ffda70;
+  color: var(--amber-text);
 }
 .king-setup .bot-chip[aria-pressed='true'],
 .king-setup .bot-chip[aria-pressed='true'] small {
-  color: #382008;
+  color: var(--pri-lip);
   text-shadow: none;
 }
 .king-setup .bot-chip span { font-size: 12px; }
 .king-setup .bot-chip small { font-size: 10px; }
 .arena[data-king] {
-  --king-height: clamp(94px, 15dvh, 148px);
-  --stage-overhead: calc(111px + var(--king-height));
+  --king-height: clamp(122px, 19dvh, 184px);
+  --king-headroom: calc(var(--king-height) * 0.71);
+  --stage-overhead: calc(106px + var(--king-headroom));
 }
 .arena[data-king][data-series] {
-  --stage-overhead: calc(168px + var(--king-height));
+  --stage-overhead: calc(164px + var(--king-headroom));
+}
+.arena[data-king] .board-pov-stage {
+  padding-top: var(--king-headroom);
 }
 .arena[data-king] .stage {
   grid-template-columns: minmax(0, 1fr);
@@ -65,38 +97,49 @@
   display: flex;
   align-items: center;
   height: var(--king-height);
-  margin-bottom: -11px;
   pointer-events: none;
   position: relative;
   z-index: 1;
 }
-.king-opponent img {
+/* Anchor the King directly onto the 3D tilted board's back rim so he never floats */
+.duel-board > .king-opponent {
+  position: absolute;
+  left: clamp(8px, 2%, 16px);
+  right: clamp(8px, 2%, 16px);
+  bottom: calc(100% - 9px);
+  margin-bottom: 0;
+  transform-origin: 50% 100%;
+  transform: translateZ(-3px) rotateX(-21deg);
+  z-index: 0;
+}
+.king-opponent :is(img, canvas) {
   height: 100%;
   width: calc(var(--king-height) * 1.06667);
-  max-width: 40%;
+  max-width: 46%;
   object-position: bottom;
   object-fit: contain;
   flex: none;
 }
 .king-speech {
   display: grid;
-  gap: 4px;
+  gap: 3px;
   position: relative;
-  border: 2px solid #5672a5;
+  margin-bottom: 14px;
+  border: 2px solid var(--border);
   border-radius: 16px;
-  padding: 10px 19px;
-  background: #152951;
-  color: #fff;
-  box-shadow: 0 3px 0 #0a163766;
+  padding: 10px 18px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 4px 0 var(--card-lip);
   font: 400 clamp(16px, 1.45vw, 21px)/1.1 var(--font-display);
 }
 .king-speech:before {
   position: absolute;
   content: '';
-  top: 57%;
-  left: -9px;
-  width: 15px;
-  height: 15px;
+  top: 56%;
+  left: -8px;
+  width: 13px;
+  height: 13px;
   border: inherit;
   border-width: 0 0 2px 2px;
   background: inherit;
@@ -104,34 +147,40 @@
 }
 .king-speech strong {
   font: 800 12px/1.2 var(--font-sans);
-  color: #ffd768;
+  color: var(--pri-lip);
 }
-.king-speech strong span { color: #bdd4fc; }
-.king-crest {
-  color: #ffd364;
-  width: 48px;
-  height: 48px;
-  filter: drop-shadow(0 3px 0 var(--ink));
-}
-@media (min-width: 881px) and (min-height: 496px) {
-  .arena[data-king] .rival .king-slots { position: static; grid-row: 2; }
+.king-speech strong span { color: var(--muted); }
+.king-champion {
+  height: calc(var(--flag) * 0.9);
 }
 @media (max-width: 880px), (max-height: 495px) {
   .arena[data-king] {
-    --king-height: clamp(80px, 13dvh, 116px);
-    --size: min(calc(100vw - 24px), max(276px, 100dvh - 263px - var(--king-height)), 600px);
+    --king-height: clamp(94px, 14.8dvh, 134px);
+    --king-headroom: calc(var(--king-height) * 0.7);
+    --size: min(calc(100vw - 24px), max(276px, 100dvh - 250px - var(--king-headroom)), 600px);
   }
   .arena[data-king][data-series] {
-    --size: min(calc(100vw - 24px), max(276px, 100dvh - 310px - var(--king-height)), 600px);
+    --size: min(calc(100vw - 24px), max(276px, 100dvh - 296px - var(--king-headroom)), 600px);
   }
-  .king-crest { width: 32px; height: 32px; flex: none; }
+  .king-pennant {
+    overflow: hidden;
+    border-radius: 8px;
+  }
+  .king-pennant .king-champion {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 8%;
+    rotate: 0deg;
+    transform: scale(1.18);
+  }
   .arena[data-king] .stage { max-width: calc(100% - 16px); justify-self: center; width: 100%; }
   .arena[data-king] .compact .duelist { gap: 6px; }
-  .king-speech { padding: 7px 13px; gap: 2px; }
-  .king-opponent { margin-bottom: -10px; }
+  .king-speech { padding: 7px 13px; gap: 2px; margin-bottom: 9px; }
+  .duel-board > .king-opponent { bottom: calc(100% - 8px); }
 }
 @media (max-width: 440px) {
   .king-setup-head { flex-wrap: wrap; }
   .king-setup-head small { font-size: 11px; }
-  .king-setup-head img { width: 64px; }
+  .king-setup-head img { width: 52px; height: 68px; }
 }

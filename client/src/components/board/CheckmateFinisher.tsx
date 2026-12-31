@@ -16,6 +16,7 @@ export interface CheckmateFinisherProps {
   winner: PieceColor;
   pov3d: boolean;
   soundEnabled: boolean;
+  kingSpeaking: boolean;
   onImpact?: () => void;
   ribbonRef: RefObject<RibbonHandle | null>;
   onFinish: (skipped?: boolean) => void;
@@ -28,6 +29,7 @@ export function CheckmateFinisher({
   winner,
   pov3d,
   soundEnabled,
+  kingSpeaking,
   onImpact,
   ribbonRef,
   onFinish,
@@ -36,6 +38,8 @@ export function CheckmateFinisher({
   const onImpactRef = useRef(onImpact);
   const onFinishRef = useRef(onFinish);
   const soundEnabledRef = useRef(soundEnabled);
+  const kingSpeakingRef = useRef(kingSpeaking);
+  kingSpeakingRef.current = kingSpeaking;
   onImpactRef.current = onImpact;
   onFinishRef.current = onFinish;
   soundEnabledRef.current = soundEnabled;
@@ -54,7 +58,7 @@ export function CheckmateFinisher({
 
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (!ctx || !attackerImg || !kingImg || reduced.matches) {
-      soundEngine.playCheckmate(soundEnabledRef.current);
+      soundEngine.playCheckmate(soundEnabledRef.current, kingSpeakingRef.current);
       onFinishRef.current();
       return;
     }
@@ -78,7 +82,7 @@ export function CheckmateFinisher({
       const atkRect = attackerImg.getBoundingClientRect();
       const kingRect = kingImg.getBoundingClientRect();
       if (!bounds.width || !bounds.height || !atkRect.width || !kingRect.width) {
-        soundEngine.playCheckmate(soundEnabledRef.current);
+        soundEngine.playCheckmate(soundEnabledRef.current, kingSpeakingRef.current);
         finish();
         return;
       }
@@ -144,7 +148,7 @@ export function CheckmateFinisher({
         if (bannerTime >= 0) {
           if (!playedBanner) {
             playedBanner = true;
-            soundEngine.playFinisherBanner(soundEnabledRef.current);
+            soundEngine.playFinisherBanner(soundEnabledRef.current, kingSpeakingRef.current);
           }
           ribbonRef.current?.showAt(bannerTime);
         }

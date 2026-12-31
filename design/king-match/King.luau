@@ -132,7 +132,22 @@ local function pose(t:number)
     local sink=ease((t-15.22)/.54)*(1-ease((t-16.68)/.76))
     local drift=beat(t,15.25,15.97,16.42)
     local talk=beat(t,4.87,5.01,5.19)+.8*beat(t,5.21,5.34,5.52)+.8*beat(t,6.82,6.95,7.19)+beat(t,12.45,12.62,12.94)+.7*beat(t,14.81,14.95,15.12)
+    -- A little intake of breath, four alternating palm strokes, then a nod.
+    local sec=t-18
+    local eager=fade(sec,0,.32,1.54,2.06)
+    local rub=fade(sec,.12,.35,1.32,1.68)
+    local phase=2*pi*(2.1*sec+.45*sec*sec)
+    local slide=rub*sin(phase)
+    local lift=beat(sec,.13,.37,.68)
+    local nod=beat(sec,1.36,1.58,1.97)
+    dy+=16*beat(sec,0,.13,.32)-22*lift-7*eager+5*nod+3*rub*cos(phase)
+    headY+=15*beat(sec,.01,.15,.31)-27*lift-8*eager+13*nod+4*rub*cos(phase-.48)
+    crown+=-17*beat(sec,.27,.47,.67)+5*beat(sec,.48,.68,.89)-8*beat(sec,1.59,1.79,2.04)
+    tilt+=.052*lift-.039*nod+.014*slide
+    blink+=beat(sec,.02,.122,.223)+beat(sec,1.51,1.59,1.72)
+    look+=eager*(6-10*ease((sec-.55)/.19)+4*ease((sec-1.1)/.21))
     return {t=t,think=think,laugh=laugh,ha=ha,giggle=giggle,check=check,mad=mad,rage=rage,red=red,
+        eager=eager,rub=rub,slide=slide,speaking=false,roundness=0,aperture=0,
         mate=mate,shock=shock,dy=dy,headY=headY,tilt=tilt,crown=crown,chest=chest,blink=blink,look=look,
         skin=rgb(250+4*red,153-79*red,144-53*red),blush=rgb(245,105-58*red,120-46*red),
         shake=shake,stood=stood,jump=jump,crouch=crouch,queen=queen,palm=palm,pawn=pawn,sink=sink,drift=drift,talk=talk}
@@ -182,20 +197,21 @@ local function eyes(r:Renderer,a:Pose,s:number)
     local x=432+s*(44+14*L+5*S)
     local y=463-42*L-19*S-3*T+4*A-15*q
     local w=38-12*L+4*M
-    local h=40+5*T+45*a.check+57*M-10*A+50*q
+    local h=40+5*T+45*a.check+57*M-10*A+50*q+42*a.eager
     local k=(if left then 1 else 0)
     local arch=(1-L-S-A)*(k+T*(.45-.65*k))+.78*L+.81*S+.25*a.pawn
     local browX=432+s*(45+12*L-2*k*(1-L)+6*A+7*S)
     -- Eyebrows lead the blink and arrive before the chin settles.
     local by=mix(446-48*k,360,L)-S*(60-34*k)-14*M+A*(7+42*k)+b*6*(1-L)-T*(13-21*k)+q*(if left then 39 else -68)+s*14*M-17*a.pawn
     local angle=s*(.32*L-.51*A+.08*S+.11*T-.42*q+.17*M)
-    push(r,browX,by,angle,1-.2*L,1)
+    arch=mix(arch,.94,a.eager)
+    push(r,browX+9*s*a.eager,by-(65-36*k)*a.eager,angle+.17*s*a.eager,1-.2*L,1)
     line(r,ink,{-35,12*arch,-19,-5*arch,13,-12*arch,35,8*arch},35-6*L)
     r:restore()
     local rise=b*(15-31*L-23*A-21*q)
     local top=rise*1.25
     local sideY=y+b*11*(1-L)+M*9
-    local round=(43*a.check+52*M+8*T+45*q)*open
+    local round=(43*a.check+52*M+8*T+45*q+41*a.eager)*open
     local topcurve=top-round
     local lower=top+1.33*h*open-round
     local curve=math.max(0,22-22*S-5*T-22*q)*open
@@ -207,7 +223,9 @@ local function eyes(r:Renderer,a:Pose,s:number)
         r:clipPath(eye)
         paint(r,eye,white)
         local d=16-3*a.check-9*M-1*A-8*q
-        oval(r,0xff393537,a.look-8*s,-3+16*a.check+5*M+5*A+2*T+10*q,d,d)
+        local py=-3+16*a.check+5*M+5*A+2*T+10*q+12*a.eager
+        oval(r,0xff393537,a.look-8*s,py,d+2*a.eager,d+2*a.eager)
+        if a.eager>.02 then oval(r,white,a.look-8*s-5,py-5,5*a.eager,5*a.eager) end
         r:restore()
     end
     if b>.005 then line(r,ink,{-w,0,-w*.50,top,w*.50,top,w,0},b*(10+5*L)) end
@@ -216,6 +234,34 @@ end
 
 local function mouth(r:Renderer,a:Pose)
     local l,s,m=a.laugh,a.shock,a.mate
+    if a.speaking or a.eager>.002 then
+        -- Keep the smile corners attached to the jaw as vowels open and round.
+        local o=a.aperture
+        local joy=math.max(a.eager,l)
+        local pout=a.roundness
+        local x=432-11*(1-joy)*(1-o)
+        local y=562-20*l+5*s+6*o
+        local w=(43+33*o+30*joy)*(1-.43*pout)
+        local h=33*o+12*joy+7*pout
+        local up=(10+7*joy-18*a.mad-12*s-12*a.pawn)*(1-pout)
+        push(r,x,y)
+        if h<3 then
+            line(r,0xffef7976,{-w,-up,-.43*w,up,.46*w,up,w,-.7*up},11)
+        else
+            local p=cubic({-w,-up,-w,-h-.7*up,w,-h-.7*up,w,-up,
+                w,h*1.42+up*.3,-w,h*1.42+up*.3,-w,-up})
+            p:close()
+            r:save();r:clipPath(p)
+            paint(r,p,0xff21001a,nil,0xff360520,-h,h)
+            oval(r,0xffff4584,0,h*1.21+up*.1,w*.69,h*.66)
+            local teeth=-h*.39-.47*up+joy*7-pout*12
+            shape(r,white,{-w,-110,-w,-110,w,-110,w,-110,w,teeth-9,.51*w,teeth+8,0,teeth+8,
+                -.51*w,teeth+8,-w,teeth-9,-w,-110})
+            r:restore()
+        end
+        r:restore()
+        return
+    end
     local wide=math.max(0,l-.24*a.giggle)
     local smile=math.max(0,1-fade(a.t,2.73,2.885,4.16,4.38)-s*3-a.talk*2-a.queen)
     if smile>.001 then
@@ -276,7 +322,7 @@ end
 local function head(r:Renderer,a:Pose)
     local l,s=a.laugh,a.shock
     local lip=726-34*a.giggle
-    local jaw=17*s+14*a.mate
+    local jaw=17*s+14*a.mate+12*a.aperture
     local h=a.headY-a.dy
     push(r,0,h)
     pivot(r,432,553,a.tilt,1+.015*a.crouch,1-.017*a.crouch)
@@ -294,9 +340,9 @@ local function head(r:Renderer,a:Pose)
     for side=-1,1,2 do
         oval(r,a.blush,432+side*(113+25*l),501-58*l+6*s,26.5,17.5)
     end
-    if l>.02 then mouth(r,a) end
+    if l>.02 and not a.speaking then mouth(r,a) end
     for side=-1,1,2 do
-        local f=l+.12*a.queen
+        local f=math.min(1,l+.12*a.queen+.09*a.aperture+.12*a.eager)
         push(r,432,0,0,side,1)
         shape(r,ink,tween(f,{-1,492,20,496,38,504,54,510,82,520,105,522,108,556,
             88,566,55,571,22,572,13,573,5,573,-1,573},
@@ -305,7 +351,7 @@ local function head(r:Renderer,a:Pose)
         r:restore()
         eyes(r,a,side)
     end
-    if l<=.02 then mouth(r,a) end
+    if l<=.02 or a.speaking then mouth(r,a) end
     local noseY=497-58*l+7*s
     local nr=22.6-6.4*l
     capsule(r,a.blush,432-.1-11*l,noseY,432+.1+11*l,noseY,2*nr)
@@ -364,10 +410,15 @@ local function armPose(a:Pose,s:number)
     x+=81*arc+4*s*a.shake
     y+=5*a.shake+8*s*up+10*s*fling-21*beat(t+dt,14.65,14.83,15.12)
     local angle=-.22+1.85*drop-shrug*(if right then 1.56 else .31)-.36*check-2.7*fling-palm*(if right then .57 else .02)-.93*clutch-2.84*up
+    y+=s*20*a.slide+24*a.rub
+    x+=4*a.rub
+    angle+=.17*s*a.slide
     local wx=x+(51+7*drop)*cos(angle)
     local wy=y-(51+7*drop)*sin(angle)
     local ex=178-6*drop+shrug*(if right then 44 else 42)+26*check+39*fling+palm*(if right then -44 else 3)+66*clutch+35*up+27*arc
     local ey=720-10*a.think-8*drop-shrug*(if right then 108 else 11)-23*check-97*fling-palm*(if right then 64 else 0)-164*clutch-96*up
+    ey+=s*11*a.slide-14*a.rub
+    ex+=16*a.rub
     return {x=x,y=y,wx=wx,wy=wy,ex=ex,ey=ey,angle=angle,f=extend,drop=drop,up=up,fling=fling,clutch=clutch,palm=palm,shrug=shrug}
 end
 local function arm(r:Renderer,a:Pose,s:number,front:boolean)
@@ -384,7 +435,7 @@ local function arm(r:Renderer,a:Pose,s:number,front:boolean)
         local skin=a.skin
         oval(r,skin,1,0,48,40+3*u.drop)
         local fx=-14-7*(1-u.f)+s*4*(1-u.f)+12*u.up
-        local fy=-59-5*s*(1-u.f)+36*ease(u.f*1.68)+6*u.drop-51*u.up
+        local fy=-59-5*s*(1-u.f)+36*ease(u.f*1.68)+6*u.drop-51*u.up+9*a.rub
         local finger=rgb(226+16*a.red,124-66*a.red,115-55*a.red)
         capsule(r,finger,fx+8,-15,fx,fy,46-10*u.f+5*u.up)
         capsule(r,skin,fx+8,-13,fx,fy,33-7*u.f+8*u.up)
@@ -409,7 +460,21 @@ end
 local function hands(r:Renderer,a:Pose)
     arm(r,a,-1,true);arm(r,a,1,true)
     local u=armPose(a,1)
-    local join=1-ease(math.max(u.f,armPose(a,-1).f)*16)
+    local join=(1-ease(math.max(u.f,armPose(a,-1).f)*16))*(1-a.rub)
+    if a.rub>.01 then
+        push(r,432,696+24*a.rub)
+        local c=0xffdf786f
+        line(r,c,{0,-51,3,-35,-5,5,0,24},6*a.rub)
+        for s=-1,1,2 do
+            push(r,0,s*20*a.slide,0,s,1)
+            for j=0,1 do
+                local y=-14+17*j
+                line(r,c,{3,y,10,y-5,19,y-5,24,y},5*a.rub)
+            end
+            r:restore()
+        end
+        r:restore()
+    end
     if join>.001 then
         push(r,432,u.y,0,join,join)
         local crease=rgb(226+16*a.red,124-66*a.red,115-55*a.red)
@@ -421,16 +486,18 @@ local function hands(r:Renderer,a:Pose)
 end
 
 -- Play once, then hold the resting pose until the next input change.
-local starts={0,1.14,2.65,4.39,6.19,7.97,9.78,11.66,14.01,18}
+local starts={0,1.14,2.65,4.39,6.19,7.97,9.78,11.66,14.01,18,20.1}
 local function draw(self:King,r:Renderer)
-    local n=math.clamp(math.round(self.reaction),0,9)
+    local n=math.clamp(math.round(self.reaction),0,10)
     local t=self.time
     if n>0 then
         t=starts[n]+self.elapsed
         if t>=starts[n+1] then t=0 end
     end
-    if self.cue>=0 then t=self.cue%18 end
+    if self.cue>=0 then t=self.cue%20.1 end
+    -- VOICE_TIMELINE
     local a=pose(t)
+    -- VOICE_POSE
     if self.backdrop then poly(r,0xff132126,{0,0,576,0,576,540,0,540}) end
     push(r,0,0,0,2/3,2/3)
     push(r,0,a.dy+830*a.sink-14*beat(t,17.29,17.48,17.78))
@@ -441,7 +508,7 @@ local function draw(self:King,r:Renderer)
     r:restore();r:restore()
 end
 local function advance(self:King,dt:number):boolean
-    self.time=(self.time+dt)%18
+    self.time=(self.time+dt)%20.1
     if self.last~=self.reaction then
         self.elapsed=0
         self.last=self.reaction

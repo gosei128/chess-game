@@ -99,7 +99,7 @@ export function MatchEntrance({
         {/* Top-Left Crimson Slash Plate: Opponent */}
         <div className="clash-plate rival">
           <div className="clash-emblem">
-            <img src={rivalChampion === 'king' ? '/king/portrait.webp' : `/assets/emote-${rivalChampion}.webp`} alt="" draggable={false} decoding="async" />
+            <img src={rivalChampion === 'king' ? '/king/icon.webp' : `/assets/emote-${rivalChampion}.webp`} alt="" draggable={false} decoding="async" />
           </div>
           <div className="clash-copy">
             <h2>{rivalName}</h2>

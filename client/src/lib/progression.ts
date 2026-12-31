@@ -16,6 +16,16 @@ export interface ShopItem {
 export const SHOP_CATALOG: readonly ShopItem[] = [
   // Board Themes
   {
+    id: 'board-ivory',
+    category: 'boards',
+    value: 'ivory',
+    name: 'Grandmaster Ivory',
+    desc: 'Cream and walnut squares with a solid timber rim.',
+    price: 0,
+    currency: 'coins',
+    swatch: ['#F5EBD6', '#B67D4B', '#7D512D'],
+  },
+  {
     id: 'board-emerald',
     category: 'boards',
     value: 'emerald',
@@ -23,7 +33,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     desc: 'Warm timber frame with classic cream and jade squares.',
     price: 0,
     currency: 'coins',
-    swatch: ['#fff1d6', '#609888', '#da9046'],
+    swatch: ['#F5EBD6', '#609888', '#7D512D'],
   },
   {
     id: 'board-midnight',
@@ -33,7 +43,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     desc: 'Moonlit frost squares framed in brushed indigo steel.',
     price: 350,
     currency: 'coins',
-    swatch: ['#dce8ff', '#4b68ab', '#6983c7'],
+    swatch: ['#dce8ff', '#4b68ab', '#2C4887'],
   },
   {
     id: 'board-sandstone',
@@ -43,7 +53,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     desc: 'Warm alabaster & terracotta bronze squares in gilded walnut.',
     price: 450,
     currency: 'coins',
-    swatch: ['#fff4dc', '#b87644', '#e8b35a'],
+    swatch: ['#fff4dc', '#b87644', '#9E6231'],
   },
   {
     id: 'board-obsidian',
@@ -53,7 +63,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     desc: 'Pearl quartz & deep obsidian squares with dark royal gold trim.',
     price: 140,
     currency: 'gems',
-    swatch: ['#ebe6f2', '#494266', '#ffd565'],
+    swatch: ['#ebe6f2', '#494266', '#36314D'],
   },
 
   // Dash Trail FX
@@ -185,7 +195,7 @@ export interface ProgressionState {
 
 const PROGRESSION_KEY = 'chess-arcade:progression:v1';
 
-const DEFAULT_OWNED = ['board-emerald', 'trail-cloud', 'frame-classic'];
+const DEFAULT_OWNED = ['board-ivory', 'board-emerald', 'trail-cloud', 'frame-classic'];
 
 export function getTodayKey(now: Date = new Date()): string {
   const y = now.getFullYear();

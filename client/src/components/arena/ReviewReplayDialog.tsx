@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Chess } from 'chess.js';
 import {
-  Box,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -97,7 +96,6 @@ export function ReviewReplayDialog({
         : 0;
   const [ply, setPly] = useState<number>(defaultPly);
   const [orientation, setOrientation] = useState<PieceColor>(match.playerColor);
-  const [pov3d, setPov3d] = useState(false);
   const [autoPlay, setAutoPlay] = useState(false);
   const [evals, setEvals] = useState<PositionEval[]>([]);
   const [analyzing, setAnalyzing] = useState(!fairPlayLock);
@@ -738,7 +736,7 @@ export function ReviewReplayDialog({
                 pendingPromotion={pendingPromotion}
                 activePopup={null}
                 shakeKey={0}
-                pov3d={pov3d}
+                pov3d
                 reducedFx={!isExploring}
                 disabled={!canExplore || snapshot.isCheckmate || snapshot.isDraw}
                 allowedColors={canExplore ? ['w', 'b'] : []}
@@ -1039,7 +1037,7 @@ export function ReviewReplayDialog({
             </button>
           </div>
 
-          {/* Utility Row: Best Hint Arrow, Key Move, Flip, 2D/3D POV, Copy PGN, Copy FEN */}
+          {/* Utility Row: Best Hint Arrow, Key Move, Flip, Copy PGN, Copy FEN */}
           <div className="studio-util-bar">
             {canExplore && (
               <button
@@ -1072,14 +1070,6 @@ export function ReviewReplayDialog({
               title="Flip board"
             >
               <RotateCw /> Flip
-            </button>
-            <button
-              type="button"
-              className="soft"
-              onClick={() => setPov3d((v) => !v)}
-              title={pov3d ? 'Switch to 2D Flat' : 'Switch to 3D POV'}
-            >
-              <Box /> {pov3d ? '3D' : '2D'}
             </button>
             <button
               type="button"

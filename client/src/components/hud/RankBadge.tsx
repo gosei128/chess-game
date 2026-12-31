@@ -175,7 +175,6 @@ export function RankHallOfFame({
                   aria-current={isCurrent ? 'step' : undefined}
                   onClick={() => setSelectedKey(group.key)}
                 >
-                  <span className="hof-pillar-sheen" aria-hidden="true" />
 
                   {isCurrent ? (
                     <span className="hof-pillar-badge you">

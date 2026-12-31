@@ -8,12 +8,14 @@ export interface ServerCatalogItem {
 }
 
 export const DEFAULT_OWNED_SKUS: readonly string[] = [
+  'board-ivory',
   'board-emerald',
   'trail-cloud',
   'frame-classic',
 ];
 
 export const SERVER_CATALOG: ReadonlyMap<string, ServerCatalogItem> = new Map([
+  ['board-ivory', { sku: 'board-ivory', category: 'boards', name: 'Grandmaster Ivory', price: 0, currency: 'coins', tier: 'free' }],
   ['board-emerald', { sku: 'board-emerald', category: 'boards', name: 'Tournament Emerald', price: 0, currency: 'coins', tier: 'free' }],
   ['board-midnight', { sku: 'board-midnight', category: 'boards', name: 'Royal Midnight', price: 350, currency: 'coins', tier: 'free' }],
   ['board-sandstone', { sku: 'board-sandstone', category: 'boards', name: 'Sandstone Gold', price: 450, currency: 'coins', tier: 'free' }],

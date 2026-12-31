@@ -14,19 +14,14 @@ interface LandingPageProps {
 interface ProjectedTile {
   key: string;
   points: string;
-  topEdge?: string;
   fill: string;
   stroke: string;
   strokeWidth: number;
 }
 
-/**
- * Mathematically projected 3D perspective chessboard arena floor.
- * Renders crisp two-tone midnight navy & cool-white chess tiles receding edge-to-edge
- * into the horizon with smooth atmospheric depth fade.
- */
+// Project the flat ivory tiles toward the horizon.
 function ArenaTilesBackground() {
-  const { tiles, horizonEdgeY } = useMemo(() => {
+  const tiles = useMemo(() => {
     const cx = 800;
     const horizonY = 340;
     const verticalScale = 620;
@@ -59,42 +54,18 @@ function ArenaTilesBackground() {
         if (maxX < -60 || minX > 1660 || maxY < horizonY || minY > 980) continue;
 
         const isLight = (((col + row) % 2) + 2) % 2 === 0;
-        const radial = Math.exp(-Math.pow((col + 0.5) / 6.8, 2));
-        const spot = radial * Math.exp(-Math.pow((row - 2.4) / 5.4, 2));
-
-        let fill: string;
-        let stroke: string;
-        const strokeWidth = row < 4 ? 1.1 : 0.8;
-        let topEdge: string | undefined;
-
-        if (isLight) {
-          // Crisp frosted white chess squares fading smoothly into midnight navy
-          const alpha = (0.14 + spot * 0.16) * depthFade;
-          fill = `rgba(226, 236, 255, ${alpha.toFixed(3)})`;
-          stroke = `rgba(235, 242, 255, ${(0.10 * depthFade).toFixed(3)})`;
-          if (row < 5) {
-            topEdge = `${p3[0]},${p3[1]} ${p2[0]},${p2[1]}`;
-          }
-        } else {
-          // Deep solid midnight navy chess squares
-          const alpha = (0.48 + spot * 0.22) * depthFade;
-          fill = `rgba(10, 18, 48, ${alpha.toFixed(3)})`;
-          stroke = `rgba(165, 190, 245, ${(0.06 * depthFade).toFixed(3)})`;
-        }
-
+        const alpha = (0.6 * depthFade).toFixed(3);
         resultTiles.push({
           key: `${col}:${row}`,
           points: `${p0[0]},${p0[1]} ${p1[0]},${p1[1]} ${p2[0]},${p2[1]} ${p3[0]},${p3[1]}`,
-          topEdge,
-          fill,
-          stroke,
-          strokeWidth,
+          fill: isLight ? 'rgba(255,255,255,' + alpha + ')' : 'rgba(225,219,201,' + alpha + ')',
+          stroke: 'rgba(216,209,190,' + alpha + ')',
+          strokeWidth: 1,
         });
       }
     }
 
-    const horizonEdgeY = project(0, rowsMax)[1];
-    return { tiles: resultTiles, horizonEdgeY };
+    return resultTiles;
   }, []);
 
   return (
@@ -104,70 +75,15 @@ function ArenaTilesBackground() {
         viewBox="0 0 1600 900"
         preserveAspectRatio="xMidYMid slice"
       >
-        <defs>
-          <radialGradient id="arena-spotlight" cx="50%" cy="32%" r="58%">
-            <stop offset="0%" stopColor="#2c4ba8" stopOpacity="0.46" />
-            <stop offset="48%" stopColor="#162863" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#09102b" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id="arena-horizon-mist" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0a1230" stopOpacity="1" />
-            <stop offset="39%" stopColor="#0c1538" stopOpacity="0.94" />
-            <stop offset="48%" stopColor="#0e1a44" stopOpacity="0.12" />
-            <stop offset="85%" stopColor="#09112d" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="#060b1f" stopOpacity="0.88" />
-          </linearGradient>
-          <radialGradient id="arena-edge-vignette" cx="50%" cy="56%" r="68%">
-            <stop offset="48%" stopColor="#060b1f" stopOpacity="0" />
-            <stop offset="100%" stopColor="#050919" stopOpacity="0.82" />
-          </radialGradient>
-          <linearGradient id="arena-horizon-line" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#c8dcff" stopOpacity="0" />
-            <stop offset="30%" stopColor="#9dbbff" stopOpacity="0.18" />
-            <stop offset="50%" stopColor="#e6f0ff" stopOpacity="0.34" />
-            <stop offset="70%" stopColor="#9dbbff" stopOpacity="0.18" />
-            <stop offset="100%" stopColor="#c8dcff" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-
-        {/* Deep midnight navy arena backdrop */}
-        <rect width="1600" height="900" fill="#0a1230" />
-        <rect width="1600" height="900" fill="url(#arena-spotlight)" className="landing-glow-pulse" />
-
-        {/* Classic two-tone navy & white perspective chess tiles */}
-        <g>
-          {tiles.map((t) => (
-            <g key={t.key}>
-              <polygon
-                points={t.points}
-                fill={t.fill}
-                stroke={t.stroke}
-                strokeWidth={t.strokeWidth}
-                strokeLinejoin="miter"
-              />
-              {t.topEdge && (
-                <polyline
-                  points={t.topEdge}
-                  fill="none"
-                  stroke="rgba(240, 246, 255, 0.16)"
-                  strokeWidth="1"
-                />
-              )}
-            </g>
-          ))}
-        </g>
-
-        {/* Atmospheric mist & subtle horizon line */}
-        <rect width="1600" height="900" fill="url(#arena-horizon-mist)" />
-        <line
-          x1="80"
-          y1={horizonEdgeY}
-          x2="1520"
-          y2={horizonEdgeY}
-          stroke="url(#arena-horizon-line)"
-          strokeWidth="1.2"
-        />
-        <rect width="1600" height="900" fill="url(#arena-edge-vignette)" />
+        {tiles.map((tile) => (
+          <polygon
+            key={tile.key}
+            points={tile.points}
+            fill={tile.fill}
+            stroke={tile.stroke}
+            strokeWidth={tile.strokeWidth}
+          />
+        ))}
       </svg>
     </div>
   );

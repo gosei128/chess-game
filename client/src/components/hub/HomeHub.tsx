@@ -1,17 +1,20 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Crown,
-  Box,
+  ArrowUpRight,
+  BarChart3,
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
+  Crown,
   FileUp,
+  Gamepad2,
   Gift,
   Globe,
+  History,
   Link,
   LogIn,
-  Palette,
+  RotateCcw,
   ShieldCheck,
   Shuffle,
   Swords,
@@ -26,26 +29,37 @@ import {
   getPieceAssetPath,
   KING_RATINGS,
   type AccountProfile,
+  type BoardThemeId,
   type FriendChallenge,
   type FriendEntry,
   type GameMode,
   type MatchOptions,
+  type MatchSummary,
   type PieceColor,
-  type PieceType,
 } from '@arcade-chess/shared';
 import type { FriendRoom } from '../../hooks/useFriendRoom';
 import { usePresence } from '../../hooks/usePresence';
 import type { ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
 import { loadDefeatedBots } from '../../lib/botEngine';
+import { KingPerformance, useKingSpeech } from '../arena/KingPerformance';
+import { kingVoices, performances } from '../../lib/kingReactions';
+import { loadKingSheet } from '../../lib/kingSpeech';
+import { soundEngine } from '../../lib/sfx';
 import '../../styles/king.css';
 import { getOpeningById } from '../../lib/openingLessons';
+import { fetchMatchHistory, fetchMatchReplay } from '../../lib/accountClient';
+import {
+  findArchivedMatch,
+  loadArchivedMatches,
+  type ArchivedMatch,
+} from '../../lib/matchArchive';
+import { parsePgnOrFen } from '../../lib/pgn';
 import { BlueGemIcon, GoldCoinIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
 import { InlineRank } from '../hud/RankBadge';
 import { QUEST_DEFS, SHOP_CATALOG, type ProgressionState, type QuestId } from '../../lib/progression';
 import { getElementCenter, type RewardOrigin } from '../../lib/rewardFxBus';
 import { respondFriendChallenge, sendFriendChallenge } from '../../lib/socialClient';
-import type { BoardThemeId } from '@arcade-chess/shared';
 import type { PreferencesProps, Section } from '../hud/TopNavBar';
 import type { AuthModalMode } from '../hud/AuthModal';
 import type { SocialTab } from '../hud/SocialArenaModal';
@@ -55,6 +69,9 @@ import '../../styles/play-lobby.css';
 
 const SocialArenaModal = lazy(() =>
   import('../hud/SocialArenaModal').then((m) => ({ default: m.SocialArenaModal })),
+);
+const ReviewReplayDialog = lazy(() =>
+  import('../arena/ReviewReplayDialog').then((m) => ({ default: m.ReviewReplayDialog })),
 );
 
 export const defaults: MatchOptions = {
@@ -83,87 +100,23 @@ interface Props extends PreferencesProps {
   onOpenAuth: (mode: AuthModalMode) => void;
 }
 
-const PREVIEW_PIECES: Record<string, [PieceColor, PieceType]> = {
-  '0,0': ['b', 'r'],
-  '0,1': ['b', 'n'],
-  '0,2': ['b', 'b'],
-  '0,3': ['b', 'q'],
-  '0,4': ['b', 'k'],
-  '0,5': ['b', 'b'],
-  '0,7': ['b', 'r'],
-  '1,0': ['b', 'p'],
-  '1,1': ['b', 'p'],
-  '1,2': ['b', 'p'],
-  '1,3': ['b', 'p'],
-  '1,5': ['b', 'p'],
-  '1,6': ['b', 'p'],
-  '1,7': ['b', 'p'],
-  '2,5': ['b', 'n'],
-  '3,4': ['b', 'p'],
-  '4,4': ['w', 'p'],
-  '5,5': ['w', 'n'],
-  '6,0': ['w', 'p'],
-  '6,1': ['w', 'p'],
-  '6,2': ['w', 'p'],
-  '6,3': ['w', 'p'],
-  '6,5': ['w', 'p'],
-  '6,6': ['w', 'p'],
-  '6,7': ['w', 'p'],
-  '7,0': ['w', 'r'],
-  '7,1': ['w', 'n'],
-  '7,2': ['w', 'b'],
-  '7,3': ['w', 'q'],
-  '7,4': ['w', 'k'],
-  '7,5': ['w', 'b'],
-  '7,7': ['w', 'r'],
-};
-
-interface TimeControlPreset {
+interface SpeedPreset {
   seconds: MatchOptions['seconds'];
   increment: NonNullable<MatchOptions['increment']>;
   label: string;
-  sub: string;
+  onlineOnly?: boolean;
+  offlineOnly?: boolean;
 }
 
-const TIME_GROUPS: ReadonlyArray<{
-  id: 'rapid' | 'blitz' | 'bullet';
-  title: string;
-  hint: string;
-  cols: 'two' | 'four';
-  items: ReadonlyArray<TimeControlPreset>;
-}> = [
-  {
-    id: 'rapid',
-    title: 'Rapid',
-    hint: 'Relaxed · Best for beginners',
-    cols: 'two',
-    items: [
-      { seconds: 600, increment: 0, label: '10 min', sub: 'Beginner pick' },
-      { seconds: 600, increment: 5, label: '10 | 5', sub: '+5s / move' },
-    ],
-  },
-  {
-    id: 'blitz',
-    title: 'Blitz',
-    hint: 'Fast · 3–5 min quick duels',
-    cols: 'four',
-    items: [
-      { seconds: 300, increment: 0, label: '5 min', sub: 'Popular' },
-      { seconds: 300, increment: 3, label: '5 | 3', sub: '+3s / move' },
-      { seconds: 180, increment: 0, label: '3 min', sub: 'Sharp' },
-      { seconds: 180, increment: 2, label: '3 | 2', sub: '+2s / move' },
-    ],
-  },
-  {
-    id: 'bullet',
-    title: 'Bullet & Casual',
-    hint: '1 min sprint or no clock',
-    cols: 'two',
-    items: [
-      { seconds: 60, increment: 0, label: '1 min', sub: 'Bullet' },
-      { seconds: 0, increment: 0, label: 'Untimed', sub: 'No clock' },
-    ],
-  },
+const SPEED_PRESETS: ReadonlyArray<SpeedPreset> = [
+  { seconds: 600, increment: 0, label: '10m' },
+  { seconds: 600, increment: 5, label: '10|5' },
+  { seconds: 300, increment: 0, label: '5m' },
+  { seconds: 300, increment: 3, label: '5|3' },
+  { seconds: 180, increment: 0, label: '3m' },
+  { seconds: 180, increment: 2, label: '3|2' },
+  { seconds: 60, increment: 0, label: '1m' },
+  { seconds: 0, increment: 0, label: 'Untimed', offlineOnly: true },
 ];
 
 function getSpeedCategory(seconds: MatchOptions['seconds']): 'Untimed' | 'Bullet' | 'Blitz' | 'Rapid' {
@@ -173,13 +126,195 @@ function getSpeedCategory(seconds: MatchOptions['seconds']): 'Untimed' | 'Bullet
   return 'Rapid';
 }
 
+function formatRelativeTime(ts: number): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 const DIFFICULTIES: ReadonlyArray<{ value: MatchOptions['difficulty']; label: string }> = [
   { value: 'Easy', label: 'Easy' },
-  { value: 'Medium', label: 'Medium' },
+  { value: 'Medium', label: 'Med' },
   { value: 'Hard', label: 'Hard' },
   { value: 'Master', label: 'Master' },
   { value: 'Grandmaster', label: 'GM' },
 ];
+
+function FriendSquireArt({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 223 209" className={className} aria-hidden="true">
+      {/* Back curly hair */}
+      <path
+        d="M65 98C61 65 78 42 111 42C145 42 162 65 158 98Z"
+        fill="#5321b5"
+      />
+      {/* Squire beret / gold-trimmed cap */}
+      <path
+        d="M72 56L68 35L93 43L111 27L130 43L155 35L151 56Z"
+        fill="#ffc814"
+      />
+      <path d="M72 52H151V60H72Z" fill="#e59d0c" />
+      <polygon points="111,36 117,43 111,50 105,43" fill="#27d99b" />
+      {/* Ears */}
+      <ellipse cx="64" cy="111" rx="9" ry="13" fill="#b483f2" />
+      <ellipse cx="159" cy="111" rx="9" ry="13" fill="#b483f2" />
+      {/* Cape & Emerald Surcoat */}
+      <path
+        d="M48 209C51 168 74 152 111 152C149 152 172 168 175 209Z"
+        fill="#6b35d9"
+      />
+      <path d="M74 209L84 156H139L149 209Z" fill="#1fd698" />
+      <path d="M84 156H139L133 172H90Z" fill="#12ad78" />
+      {/* Neck & Face */}
+      <rect x="95" y="138" width="33" height="24" rx="12" fill="#b483f2" />
+      <rect x="67" y="58" width="89" height="90" rx="40" fill="#cfa6ff" />
+      {/* Front swoop curls */}
+      <path
+        d="M66 86C66 60 85 49 112 49C139 49 157 60 157 86C145 74 130 69 112 70C93 69 77 75 66 86Z"
+        fill="#6329cf"
+      />
+      <circle cx="113" cy="64" r="11" fill="#783ef0" />
+      {/* Friendly Brows */}
+      <path
+        d="M81 85Q92 79 102 84"
+        fill="none"
+        stroke="#43159c"
+        strokeWidth="6.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M121 84Q131 79 142 85"
+        fill="none"
+        stroke="#43159c"
+        strokeWidth="6.5"
+        strokeLinecap="round"
+      />
+      {/* Eyes */}
+      <rect x="82" y="92" width="21" height="25" rx="10.5" fill="#ffffff" />
+      <rect x="120" y="92" width="21" height="25" rx="10.5" fill="#ffffff" />
+      <circle cx="94" cy="105" r="6.2" fill="#2c0f66" />
+      <circle cx="132" cy="105" r="6.2" fill="#2c0f66" />
+      <circle cx="96" cy="102" r="2.2" fill="#ffffff" />
+      <circle cx="134" cy="102" r="2.2" fill="#ffffff" />
+      {/* Rosy Cheeks, Bulbous Nose & Smile */}
+      <ellipse cx="78" cy="118" rx="8.5" ry="5" fill="#f075ae" opacity="0.65" />
+      <ellipse cx="145" cy="118" rx="8.5" ry="5" fill="#f075ae" opacity="0.65" />
+      <circle cx="111.5" cy="113" r="6.5" fill="#a86ef0" />
+      <path
+        d="M99 127Q112 137 125 126"
+        fill="none"
+        stroke="#43159c"
+        strokeWidth="5.2"
+        strokeLinecap="round"
+      />
+      {/* Gold Medallion & Folded Sleeves */}
+      <circle cx="111.5" cy="171" r="8.5" fill="#ffc814" />
+      <path
+        d="M52 209C53 185 68 176 92 182L103 209Z"
+        fill="#5724bf"
+      />
+      <path
+        d="M171 209C170 185 155 176 131 182L120 209Z"
+        fill="#5724bf"
+      />
+      <ellipse cx="111.5" cy="194" rx="18" ry="11" fill="#cfa6ff" />
+    </svg>
+  );
+}
+
+function ArenaChallengerArt({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 223 209" className={className} aria-hidden="true">
+      {/* Horned Gold Crest */}
+      <path d="M70 62L50 32L84 45Z" fill="#ffc814" />
+      <path d="M153 62L173 32L139 45Z" fill="#ffc814" />
+      <path d="M70 62L56 39L77 50Z" fill="#e09408" />
+      <path d="M153 62L167 39L146 50Z" fill="#e09408" />
+      {/* Back Hair / Hood */}
+      <path
+        d="M63 102C60 64 79 40 111 40C144 40 163 64 160 102Z"
+        fill="#6e0b24"
+      />
+      {/* Ears */}
+      <ellipse cx="64" cy="111" rx="9" ry="13" fill="#e04660" />
+      <ellipse cx="159" cy="111" rx="9" ry="13" fill="#e04660" />
+      {/* Crimson Battle Tunic & Cloak */}
+      <path
+        d="M46 209C50 166 74 151 111 151C149 151 173 166 177 209Z"
+        fill="#a81437"
+      />
+      <path d="M76 209L86 155H137L147 209Z" fill="#e62e56" />
+      {/* Neck & Face */}
+      <rect x="95" y="138" width="33" height="24" rx="12" fill="#e04660" />
+      <rect x="67" y="58" width="89" height="90" rx="40" fill="#ff6b81" />
+      {/* Swept Rival Crest Hair */}
+      <path
+        d="M66 86C66 56 85 44 112 44C140 44 157 57 157 86L136 75L112 83L87 75Z"
+        fill="#870e2c"
+      />
+      {/* Focused Competitive Brows */}
+      <path
+        d="M80 86L103 92"
+        fill="none"
+        stroke="#59071c"
+        strokeWidth="7"
+        strokeLinecap="round"
+      />
+      <path
+        d="M143 86L120 92"
+        fill="none"
+        stroke="#59071c"
+        strokeWidth="7"
+        strokeLinecap="round"
+      />
+      {/* Half-lidded Confident Eyes */}
+      <path d="M83 96H104V106A10.5 10.5 0 0 1 83 106Z" fill="#ffffff" />
+      <path d="M119 96H140V106A10.5 10.5 0 0 1 119 106Z" fill="#ffffff" />
+      <circle cx="94" cy="103" r="5.8" fill="#380512" />
+      <circle cx="129" cy="103" r="5.8" fill="#380512" />
+      {/* Cheeks, Nose & Confident Smirk */}
+      <ellipse cx="78" cy="117" rx="8" ry="4.8" fill="#d92b4b" opacity="0.55" />
+      <ellipse cx="145" cy="117" rx="8" ry="4.8" fill="#d92b4b" opacity="0.55" />
+      <circle cx="111.5" cy="112" r="6.5" fill="#d93250" />
+      <path
+        d="M99 128Q113 135 126 123"
+        fill="none"
+        stroke="#59071c"
+        strokeWidth="5.2"
+        strokeLinecap="round"
+      />
+      {/* Gold Crossed-Blades Emblem & Crossed Arms */}
+      <path
+        d="M103 166L120 183M120 166L103 183"
+        stroke="#ffc814"
+        strokeWidth="4.8"
+        strokeLinecap="round"
+      />
+      <path d="M50 209C53 185 71 178 97 185L106 209Z" fill="#870e2c" />
+      <path d="M173 209C170 185 152 178 126 185L117 209Z" fill="#870e2c" />
+    </svg>
+  );
+}
+
+interface HubMatchRow {
+  id: string;
+  outcome: 'win' | 'loss' | 'draw';
+  opponent: string;
+  subtitle: string;
+  badge: string;
+  badgeTone: 'up' | 'down' | 'neutral';
+  finishedAt: number;
+  savedReplay: ArchivedMatch | null;
+  serverMatchId?: string;
+  isWhite?: boolean;
+  canReview: boolean;
+}
 
 export function HomeHub({
   initialCode,
@@ -209,23 +344,141 @@ export function HomeHub({
   const [queueElapsed, setQueueElapsed] = useState(0);
   const [code, setCode] = useState(initialCode);
   const [copied, setCopied] = useState('');
-  const [preview3d, setPreview3d] = useState(true);
   const [importOpen, setImportOpen] = useState(false);
   const [socialModal, setSocialModal] = useState<SocialTab | null>(null);
   const [challengeStatus, setChallengeStatus] = useState('');
   const [challengeBusyId, setChallengeBusyId] = useState<string | null>(null);
   const pendingChallengeRef = useRef<FriendEntry | null>(null);
   const [questPage, setQuestPage] = useState(0);
+
+  // Live Match History state (server matches + local replay archive)
+  const [serverMatches, setServerMatches] = useState<MatchSummary[]>([]);
+  const [archivedMatches, setArchivedMatches] = useState<ArchivedMatch[]>(() =>
+    loadArchivedMatches(),
+  );
+  const [reviewMatch, setReviewMatch] = useState<ArchivedMatch | null>(null);
+  const [loadingReplayId, setLoadingReplayId] = useState<string | null>(null);
+
   const defeatedBots = useMemo(() => new Set(loadDefeatedBots()), [progression.totalWins]);
+
+  const refreshHubHistory = useCallback(async () => {
+    setArchivedMatches(loadArchivedMatches());
+    if (!account) {
+      setServerMatches([]);
+      return;
+    }
+    const rows = await fetchMatchHistory();
+    setServerMatches(rows);
+  }, [account]);
+
+  useEffect(() => {
+    void refreshHubHistory();
+  }, [refreshHubHistory, account?.updatedAt, progression.totalWins]);
+
+  const recentDuels = useMemo<HubMatchRow[]>(() => {
+    const usedLocalIds = new Set<string>();
+    const rows: HubMatchRow[] = [];
+
+    for (const m of serverMatches) {
+      const isWhite = Boolean(account && m.whiteId === account.id);
+      const opp = isWhite ? m.blackName : m.whiteName;
+      const won = (isWhite && m.winner === 'w') || (!isWhite && m.winner === 'b');
+      const draw = m.winner === 'draw';
+      const before = isWhite ? m.whiteEloBefore : m.blackEloBefore;
+      const after = isWhite ? m.whiteEloAfter : m.blackEloAfter;
+      const delta = m.rated && before !== null && after !== null ? after - before : null;
+      const moveCount = Math.ceil(m.plyCount / 2);
+      const saved = findArchivedMatch({
+        whiteName: m.whiteName,
+        blackName: m.blackName,
+        plyCount: m.plyCount,
+        finishedAt: m.finishedAt,
+      });
+      if (saved) usedLocalIds.add(saved.id);
+
+      rows.push({
+        id: `srv-${m.id}`,
+        outcome: draw ? 'draw' : won ? 'win' : 'loss',
+        opponent: opp,
+        subtitle: `${m.pool.toUpperCase()} · ${moveCount}m · ${formatRelativeTime(m.finishedAt)}`,
+        badge:
+          delta !== null
+            ? `${delta > 0 ? `+${delta}` : delta}`
+            : m.ratedSeriesRound != null
+              ? `R${m.ratedSeriesRound}`
+              : 'Normal',
+        badgeTone: delta !== null ? (delta >= 0 ? 'up' : 'down') : 'neutral',
+        finishedAt: m.finishedAt,
+        savedReplay: saved,
+        serverMatchId: m.id,
+        isWhite,
+        canReview: Boolean(saved || m.plyCount > 0),
+      });
+    }
+
+    for (const g of archivedMatches) {
+      if (usedLocalIds.has(g.id)) continue;
+      const won = g.result.winner === g.playerColor;
+      const draw = g.result.winner === 'draw';
+      const opp = g.playerColor === 'w' ? g.blackName : g.whiteName;
+      const moveCount = Math.ceil(g.moves.length / 2);
+      const modeTag = g.mode === 'bot' ? 'Vs King' : g.mode === 'solo' ? 'Couch 2P' : 'PvP';
+
+      rows.push({
+        id: `loc-${g.id}`,
+        outcome: draw ? 'draw' : won ? 'win' : 'loss',
+        opponent: opp,
+        subtitle: `${g.opening ?? modeTag} · ${moveCount}m · ${formatRelativeTime(g.finishedAt)}`,
+        badge: modeTag,
+        badgeTone: won ? 'up' : 'neutral',
+        finishedAt: g.finishedAt,
+        savedReplay: g,
+        canReview: g.moves.length > 0,
+      });
+    }
+
+    return rows.sort((a, b) => b.finishedAt - a.finishedAt).slice(0, 3);
+  }, [serverMatches, archivedMatches, account]);
+
+  function handleOpenReplay(row: HubMatchRow) {
+    if (row.savedReplay) {
+      setReviewMatch(row.savedReplay);
+      return;
+    }
+    if (!row.serverMatchId) return;
+    setLoadingReplayId(row.id);
+    void fetchMatchReplay(row.serverMatchId).then((replay) => {
+      setLoadingReplayId(null);
+      if (!replay) return;
+      const parsed = parsePgnOrFen(replay.pgn);
+      if (!parsed.ok) return;
+      setReviewMatch({
+        id: replay.id,
+        whiteName: replay.whiteName,
+        blackName: replay.blackName,
+        playerColor: row.isWhite ? 'w' : 'b',
+        mode: 'friend',
+        rated: replay.rated,
+        opening: parsed.data.opening,
+        eco: parsed.data.eco,
+        result: {
+          winner: replay.winner,
+          reason: replay.reason as ArchivedMatch['result']['reason'],
+        },
+        moves: parsed.data.moves,
+        finishedAt: replay.finishedAt,
+      });
+    });
+  }
 
   const QUESTS_PER_HUB_PAGE = 2;
   const orderedQuests = useMemo(() => {
     const rank = (id: QuestId, target: number) => {
       const done = (progression.questProgress[id] ?? 0) >= target;
       const claimed = progression.claimedQuests.includes(id);
-      if (done && !claimed) return 0; // Claimable first
-      if (!claimed) return 1; // Active next
-      return 2; // Claimed last
+      if (done && !claimed) return 0;
+      if (!claimed) return 1;
+      return 2;
     };
     return [...QUEST_DEFS].sort((a, b) => rank(a.id, a.target) - rank(b.id, b.target));
   }, [progression.questProgress, progression.claimedQuests]);
@@ -347,7 +600,7 @@ export function HomeHub({
     (item) => item.category === 'boards' && progression.ownedIds.includes(item.id),
   );
   const currentBoardTheme =
-    ownedBoardThemes.find((t) => t.value === (preferences.boardTheme ?? 'emerald')) ??
+    ownedBoardThemes.find((t) => t.value === (preferences.boardTheme ?? 'ivory')) ??
     ownedBoardThemes[0];
 
   function cycleBoardTheme() {
@@ -356,10 +609,30 @@ export function HomeHub({
       return;
     }
     const idx = ownedBoardThemes.findIndex(
-      (t) => t.value === (preferences.boardTheme ?? 'emerald'),
+      (t) => t.value === (preferences.boardTheme ?? 'ivory'),
     );
     const next = ownedBoardThemes[(idx + 1) % ownedBoardThemes.length];
     onUpdatePreferences({ boardTheme: next.value as BoardThemeId });
+  }
+
+  function cycleSideChoice() {
+    setSideChoice((prev) => (prev === 'w' ? 'random' : prev === 'random' ? 'b' : 'w'));
+  }
+
+  function cycleSeriesFormat() {
+    if (!options.series) {
+      setOptions({ ...options, series: true, escalating: false });
+    } else if (!options.escalating) {
+      setOptions({
+        ...options,
+        series: true,
+        escalating: true,
+        seconds: 300,
+        increment: 0,
+      });
+    } else {
+      setOptions({ ...options, series: false, escalating: false });
+    }
   }
 
   async function copy(value: string, label: string) {
@@ -393,16 +666,20 @@ export function HomeHub({
     void friend.enter(name, { ...options, mode: 'friend', rated: false }, code);
   }
 
+  const activeRival: 'bot' | 'friend' | 'quick' | 'solo' = quickMatchTab
+    ? 'quick'
+    : options.mode;
+
   const speedCategory =
     options.series && options.escalating ? 'Escalating' : getSpeedCategory(options.seconds);
   const timeSummary =
     options.series && options.escalating
-      ? '5m→3m→1m'
+      ? '5→3→1m'
       : options.seconds === 0
         ? 'Untimed'
         : options.increment
-          ? `${options.seconds / 60} | ${options.increment}`
-          : options.seconds / 60 + ' min';
+          ? `${options.seconds / 60}|${options.increment}`
+          : `${options.seconds / 60}m`;
   const timeBadgeSummary =
     options.series && options.escalating
       ? '5m→3m→1m'
@@ -410,21 +687,109 @@ export function HomeHub({
         ? 'Untimed'
         : `${timeSummary} ${speedCategory}`;
   const formatSummary = !options.series
-    ? 'Single game'
+    ? 'Single'
     : options.escalating
-      ? 'Escalating Bo3'
+      ? '5→3→1m Bo3'
       : 'Best of 3';
   const kingRating = KING_RATINGS[options.difficulty];
-  const sideSummary =
-    sideChoice === 'w' ? 'White' : sideChoice === 'b' ? 'Black' : 'Random side';
-  const showSideChoice = options.mode === 'bot' || (options.mode === 'friend' && !quickMatchTab);
-  const setupSummary = quickMatchTab
-    ? `${timeBadgeSummary} · ${formatSummary} · ${matchType} match`
-    : options.mode === 'bot'
-      ? `${timeBadgeSummary} · ${formatSummary} · King (${options.difficulty}) · ${sideSummary}`
-      : options.mode === 'friend'
-        ? `${timeBadgeSummary} · ${formatSummary} · ${matchType} room · ${sideSummary}`
-        : `${timeBadgeSummary} · ${formatSummary} · Local 2P`;
+  const previewIndex = useRef(0);
+  const speech = useKingSpeech();
+  const previewEnabled = activeRival === 'bot' && preferences.soundEnabled && preferences.volume !== 0;
+  useEffect(() => {
+    if (!previewEnabled) return;
+    void loadKingSheet(kingVoices[previewIndex.current % kingVoices.length]);
+    return () => soundEngine.stopKing();
+  }, [previewEnabled]);
+  const showSideChoice = activeRival === 'bot' || activeRival === 'friend';
+  const visibleSpeeds = SPEED_PRESETS.filter((p) => !(quickMatchTab && p.offlineOnly));
+
+  const ctaConfig = useMemo(() => {
+    if (activeRival === 'quick') {
+      return {
+        tone: 'crimson' as const,
+        xp: '+40 XP',
+        label: friend.connecting
+          ? 'Joining Queue…'
+          : `Find ${rated ? 'Rated' : 'Online'} Match · ${timeSummary}`,
+      };
+    }
+    if (activeRival === 'friend') {
+      return {
+        tone: 'emerald' as const,
+        xp: '+30 XP',
+        label: friend.connecting
+          ? 'Creating Room…'
+          : `Play a Friend · ${options.series ? formatSummary : timeSummary}`,
+      };
+    }
+    if (activeRival === 'bot') {
+      return {
+        tone: 'gold' as const,
+        xp: '+25 XP',
+        label: `Challenge King · ${timeSummary}`,
+      };
+    }
+    return {
+      tone: 'blue' as const,
+      xp: '+15 XP',
+      label: `Start Couch 2P · ${timeSummary}`,
+    };
+  }, [activeRival, friend.connecting, rated, timeSummary, options.series, formatSummary]);
+
+  const tauntBanner = useMemo(() => {
+    if (activeRival === 'bot') {
+      const beaten = defeatedBots.has(options.difficulty);
+      return {
+        speaker: `King (${kingRating} Elo):`,
+        quote: beaten
+          ? `You took one crown, ${name}—dare to play a ${formatSummary.toLowerCase()} rematch?`
+          : `Beat my ${options.difficulty} defense to claim crown ${Math.min(DIFFICULTIES.length, defeatedBots.size + 1)} of ${DIFFICULTIES.length}!`,
+        tag: `${defeatedBots.size}/${DIFFICULTIES.length} WON`,
+      };
+    }
+    if (activeRival === 'friend') {
+      return {
+        speaker: 'Friend Squire:',
+        quote: `Spin up a ${formatSummary} invite link—or paste your friend’s 6-char room code!`,
+        tag: `${matchType.toUpperCase()} · ${options.series ? 'BO3' : '1V1'}`,
+      };
+    }
+    if (activeRival === 'quick') {
+      const qCount = presence?.queued ?? 0;
+      return {
+        speaker: 'Arena Challenger:',
+        quote:
+          qCount > 0
+            ? `${qCount} duelist${qCount === 1 ? '' : 's'} waiting in matchmaking—win the duel to climb!`
+            : `Queue into live ${timeBadgeSummary} matchmaking and battle for Season Elo.`,
+        tag: rated ? 'RATED PVP' : 'CASUAL PVP',
+      };
+    }
+    return {
+      speaker: 'Couch 2P:',
+      quote: preferences.autoFlipSolo
+        ? 'Pass & Play on one device—board flips automatically after each turn.'
+        : 'Pass & Play on one device—shared tabletop view for two players.',
+      tag: 'SAME DEVICE',
+    };
+  }, [
+    activeRival,
+    defeatedBots,
+    options.difficulty,
+    options.series,
+    kingRating,
+    name,
+    formatSummary,
+    matchType,
+    presence?.queued,
+    timeBadgeSummary,
+    rated,
+    preferences.autoFlipSolo,
+  ]);
+
+  const equippedTrap = getOpeningById(equippedOpeningId);
+  const isRatedSetup =
+    (activeRival === 'friend' || activeRival === 'quick') && Boolean(options.rated);
 
   return (
     <main className="dash-page">
@@ -447,7 +812,7 @@ export function HomeHub({
               title={presenceTooltip}
               aria-label={presenceTooltip}
             >
-              <span>{presence ? `${presence.online} larpers online` : 'Live arena'}</span>
+              <span>{presence ? `${presence.online} online` : 'Live arena'}</span>
               {pendingSocialAlerts > 0 && (
                 <em className="presence-alert-badge">{pendingSocialAlerts}</em>
               )}
@@ -558,546 +923,20 @@ export function HomeHub({
           </div>
         )}
 
-        {/* Core 2-Column Stage: Live 3D Board Preview + 1-Click Quick-Duel Console */}
-        <section className="dash-core">
-          {/* Left: Live 3D Board Preview */}
-          <div className="dash-card dash-board-card">
+        {/* PENNANT STAGE SPLIT: Left Challenger Pennant Deck + Right Match History & Quests Rail */}
+        <section className="pennant-stage-split">
+          {/* LEFT: Play Chess Challenger Pennant Stage (Zero "Your Board") */}
+          <div className="dash-card duel-stage-card">
             <div className="dash-card-head">
-              <h2>Your Board</h2>
-              <div className="dash-chips">
-                <button
-                  type="button"
-                  className="dash-chip"
-                  aria-pressed={preview3d}
-                  onClick={() => setPreview3d((v) => !v)}
-                >
-                  <Box />
-                  {preview3d ? '3D POV' : '2D Flat'}
-                </button>
-                <button
-                  type="button"
-                  className="dash-chip"
-                  onClick={cyclePieceSet}
-                  title="Switch chess piece style"
-                >
-                  {currentSet.label.split(' ')[0]}
-                </button>
-                <button
-                  type="button"
-                  className="dash-chip"
-                  onClick={cycleBoardTheme}
-                  title={
-                    ownedBoardThemes.length > 1
-                      ? 'Cycle unlocked board themes'
-                      : 'Unlock more board themes in Shop'
-                  }
-                >
-                  <Palette />
-                  {currentBoardTheme?.name.split(' ')[0] ?? 'Theme'}
-                </button>
-              </div>
-            </div>
-
-            <div className="dash-board-stage" data-pov={preview3d ? '3d' : '2d'}>
-              <div
-                className="dash-timber"
-                data-board-theme={preferences.boardTheme ?? 'emerald'}
-              >
-                <div className="dash-grid" data-pieces={preferences.pieceSet}>
-                  {Array.from({ length: 64 }, (_, idx) => {
-                    const row = Math.floor(idx / 8);
-                    const col = idx % 8;
-                    const dark = (row + col) % 2 === 1;
-                    const flipped = showSideChoice && sideChoice === 'b';
-                    const srcRow = flipped ? 7 - row : row;
-                    const srcCol = flipped ? 7 - col : col;
-                    const highlight = (srcRow === 6 && srcCol === 4) || (srcRow === 4 && srcCol === 4);
-                    const cell = PREVIEW_PIECES[`${srcRow},${srcCol}`];
-                    return (
-                      <div
-                        key={idx}
-                        className={
-                          'dash-sq' + (dark ? ' dark' : '') + (highlight ? ' last-hl' : '')
-                        }
-                      >
-                        {cell && (
-                          <img
-                            src={getPieceAssetPath(cell[0], cell[1], preferences.pieceSet)}
-                            alt=""
-                            draggable={false}
-                            className="dash-piece"
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            <div className="dash-board-foot">
-              <span>{setupSummary}</span>
-              <div className="dash-board-foot-right">
-                <button
-                  type="button"
-                  className="dash-chip"
-                  onClick={() => setImportOpen(true)}
-                  title="Paste any PGN or FEN to analyze with Stockfish 19"
-                >
-                  <FileUp />
-                  PGN / FEN
-                </button>
-                <span className="dash-ready-pill">Ready</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right: Play Lobby (Left Mode Rail + Categorized Chess.com Time Grid) */}
-          <div className="dash-card dash-console-card">
-            <div className="dash-card-head">
-              <h2>Play Lobby</h2>
-              <small>
-                {queued ? 'Searching…' : room ? 'Room Active' : timeBadgeSummary}
-              </small>
-            </div>
-
-            <div className="lobby-split">
-              {/* Left Mode Rail */}
-              <div className="lobby-rail" role="tablist" aria-label="How you play">
-                {(
-                  [
-                    ['bot', Crown, 'Play King', `${options.difficulty} · ${kingRating}`],
-                    ['quick', Globe, 'Find Match', 'Online PvP'],
-                    ['friend', Users, 'Friend Room', 'Invite link'],
-                    ['solo', Swords, 'Local 2P', 'Same device'],
-                  ] as const
-                ).map(([mode, Icon, label, sub]) => {
-                  const selected =
-                    mode === 'quick' ? quickMatchTab : !quickMatchTab && options.mode === mode;
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      aria-pressed={selected}
-                      className={'lobby-rail-btn' + (selected ? ' active' : '')}
-                      disabled={friend.connecting}
-                      onClick={() => selectMode(mode)}
-                    >
-                      <span className="lobby-rail-top">
-                        <Icon />
-                        <strong>{label}</strong>
-                        {mode === 'quick' && (presence?.queued ?? 0) > 0 && !queued && (
-                          <em
-                            className="queue-count-badge"
-                            title={`${presence!.queued} waiting in matchmaking`}
-                          >
-                            {presence!.queued}
-                          </em>
-                        )}
-                      </span>
-                      <small>{sub}</small>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Right Setup Pane */}
-              <div className="lobby-pane" inert={friend.connecting}>
-                {queued ? (
-                  <div className="dash-room-wait">
-                    <p className="dash-well-lbl">
-                      {matchType} match · {rated ? 'Ranked PvP' : 'No Elo change'}
-                    </p>
-                    <div className="queue-radar" role="status">
-                      <Globe className="queue-spin" />
-                      <strong>Finding opponent… {queueElapsed}s</strong>
-                      <small>
-                        {timeBadgeSummary} · {formatSummary} ·{' '}
-                        {friend.queueStatus?.waitingCount ?? 1} in queue
-                      </small>
-                    </div>
-                    <button type="button" className="danger" onClick={() => friend.cancelQueue()}>
-                      <X />
-                      Cancel search
-                    </button>
-                  </div>
-                ) : room ? (
-                  <div className="dash-room-wait">
-                    <p className="dash-well-lbl">
-                      {matchType} room · You play{' '}
-                      {room.options.playerColor === 'b' ? 'Black' : 'White'}
-                    </p>
-                    <button
-                      type="button"
-                      className="room-code"
-                      onClick={() => copy(room.code, 'Code')}
-                      aria-label={'Copy room code ' + room.code}
-                    >
-                      {room.code}
-                      {copied === 'Code' ? <Check /> : <Copy />}
-                    </button>
-                    <p role="status" className="dash-room-status">
-                      {friend.offline
-                        ? 'Reconnecting…'
-                        : challengeStatus || 'Waiting for your friend to join…'}
-                    </p>
-                    <button
-                      type="button"
-                      className="primary"
-                      onClick={() =>
-                        copy(location.origin + location.pathname + '?room=' + room.code, 'Link')
-                      }
-                    >
-                      <Link />
-                      {copied === 'Link' ? 'Invite link copied!' : 'Copy invite link'}
-                    </button>
-                    <button
-                      type="button"
-                      className="danger"
-                      onClick={() => {
-                        friend.leave();
-                        setCopied('');
-                      }}
-                    >
-                      <X />
-                      Cancel room
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    {/* Mode-Specific Controls */}
-                    {options.mode === 'bot' && (
-                      <div className="dash-control-group king-setup" role="group" aria-label="King difficulty">
-                        <div className="king-setup-head">
-                          <img src="/king/portrait.webp" alt="" />
-                          <div>
-                            <strong>King</strong>
-                            <span>{options.difficulty} · {kingRating} Elo</span>
-                          </div>
-                          <small><Trophy size={14} /> {defeatedBots.size}/{DIFFICULTIES.length} levels won</small>
-                        </div>
-                        <span className="dash-well-lbl">Difficulty</span>
-                        <div className="dash-chips bot-ladder">
-                          {DIFFICULTIES.map((d) => {
-                            const elo = KING_RATINGS[d.value];
-                            const beaten = defeatedBots.has(d.value);
-                            return (
-                              <button
-                                key={d.value}
-                                type="button"
-                                className={'dash-chip bot-chip' + (beaten ? ' beaten' : '')}
-                                aria-pressed={options.difficulty === d.value}
-                                aria-label={`${d.value} · ${elo} Elo${beaten ? ' · Won' : ''}`}
-                                title={`${d.value} · ${elo} Elo${beaten ? ' · Won' : ''}`}
-                                onClick={() => setOptions({ ...options, difficulty: d.value })}
-                              >
-                                <span>{d.label}</span>
-                                <small>
-                                  {beaten ? '✓ ' : ''}
-                                  {elo}
-                                </small>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    {options.mode === 'friend' && (
-                      <div className="dash-control-group" role="group" aria-label="Match type">
-                        <div className="dash-rating-label">
-                          <span className="dash-well-lbl">Match Type</span>
-                          <span aria-live="polite">
-                            {rated
-                              ? options.series
-                                ? 'Elo after the series'
-                                : 'Affects your rank'
-                              : 'No Elo change'}
-                          </span>
-                        </div>
-                        <div className="dash-chips two">
-                          <button
-                            type="button"
-                            className="dash-chip"
-                            aria-pressed={!options.rated}
-                            onClick={() => setOptions({ ...options, rated: false })}
-                          >
-                            <ShieldCheck /> Normal
-                          </button>
-                          <button
-                            type="button"
-                            className="dash-chip"
-                            aria-pressed={Boolean(options.rated)}
-                            onClick={() => setOptions({ ...options, rated: true })}
-                            title={
-                              quickMatchTab
-                                ? 'Counts toward your PvP rank'
-                                : 'At least 4 half-moves, up to 3 rated matches per friend in 24 hours'
-                            }
-                          >
-                            <Trophy /> Rated
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {options.mode === 'solo' && (
-                      <label className="auto dash-auto-flip">
-                        <input
-                          type="checkbox"
-                          checked={preferences.autoFlipSolo}
-                          onChange={(e) => onUpdatePreferences({ autoFlipSolo: e.target.checked })}
-                        />
-                        Flip board automatically after each move
-                      </label>
-                    )}
-
-                    {/* Categorized Chess.com Time Control Grid */}
-                    {options.series && options.escalating ? (
-                      <div className="lobby-escalating-note" role="status">
-                        <div className="lobby-time-head">
-                          <span className="speed-tier-tag blitz">Escalating Bo3</span>
-                          <small>Round 1: 5m · Round 2: 3m · Tiebreak: 1m</small>
-                        </div>
-                        <p>
-                          Speed ramps up from Blitz to Bullet if the match goes to a deciding third
-                          round.
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="lobby-time-grid" role="group" aria-label="Game speed">
-                        {TIME_GROUPS.map((group) => (
-                          <div key={group.id} className="lobby-time-row">
-                            <div className="lobby-time-head">
-                              <span className={'speed-tier-tag ' + group.id}>{group.title}</span>
-                              <small>{group.hint}</small>
-                            </div>
-                            <div className={'lobby-time-btns ' + group.cols}>
-                              {group.items.map((t) => {
-                                const active =
-                                  options.seconds === t.seconds &&
-                                  (options.increment ?? 0) === t.increment;
-                                return (
-                                  <button
-                                    key={`${t.seconds}-${t.increment}`}
-                                    type="button"
-                                    className="lobby-tc-btn"
-                                    aria-pressed={active}
-                                    onClick={() =>
-                                      setOptions({
-                                        ...options,
-                                        seconds: t.seconds,
-                                        increment: t.increment,
-                                      })
-                                    }
-                                  >
-                                    <span>{t.label}</span>
-                                    <small>{t.sub}</small>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Compact Series Format & Side Controls */}
-                    <div className="lobby-meta-grid">
-                      <div className="dash-control-group">
-                        <span className="dash-well-lbl">Series Format</span>
-                        <div className="dash-chips three">
-                          <button
-                            type="button"
-                            className="dash-chip lobby-compact-chip"
-                            aria-pressed={!options.series}
-                            onClick={() =>
-                              setOptions({ ...options, series: false, escalating: false })
-                            }
-                          >
-                            Single
-                          </button>
-                          <button
-                            type="button"
-                            className="dash-chip lobby-compact-chip"
-                            aria-pressed={options.series && !options.escalating}
-                            onClick={() =>
-                              setOptions({ ...options, series: true, escalating: false })
-                            }
-                          >
-                            Best of 3
-                          </button>
-                          <button
-                            type="button"
-                            className="dash-chip lobby-compact-chip"
-                            aria-pressed={Boolean(options.series && options.escalating)}
-                            onClick={() =>
-                              setOptions({
-                                ...options,
-                                series: true,
-                                escalating: true,
-                                seconds: 300,
-                                increment: 0,
-                              })
-                            }
-                            title="Round 1: 5m, Round 2: 3m, Tiebreaker: 1m Sudden Death"
-                          >
-                            5→3→1m
-                          </button>
-                        </div>
-                      </div>
-
-                      {showSideChoice && (
-                        <div className="dash-control-group" role="group" aria-label="Play as color">
-                          <span className="dash-well-lbl">Play As</span>
-                          <div className="dash-chips three">
-                            <button
-                              type="button"
-                              className="dash-chip side-chip lobby-compact-chip"
-                              aria-pressed={sideChoice === 'w'}
-                              onClick={() => setSideChoice('w')}
-                            >
-                              <img
-                                className="side-chip-piece"
-                                src={getPieceAssetPath('w', 'k', preferences.pieceSet)}
-                                alt=""
-                                draggable={false}
-                              />
-                              White
-                            </button>
-                            <button
-                              type="button"
-                              className="dash-chip side-chip lobby-compact-chip"
-                              aria-pressed={sideChoice === 'random'}
-                              onClick={() => setSideChoice('random')}
-                            >
-                              <Shuffle />
-                              Random
-                            </button>
-                            <button
-                              type="button"
-                              className="dash-chip side-chip lobby-compact-chip"
-                              aria-pressed={sideChoice === 'b'}
-                              onClick={() => setSideChoice('b')}
-                            >
-                              <img
-                                className="side-chip-piece"
-                                src={getPieceAssetPath('b', 'k', preferences.pieceSet)}
-                                alt=""
-                                draggable={false}
-                              />
-                              Black
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Equipped Opening Trap Strip (Active in Normal Play, Disabled in Rated) */}
-                    {(() => {
-                      const equippedTrap = getOpeningById(equippedOpeningId);
-                      const isRatedSetup = options.mode === 'friend' && Boolean(options.rated);
-                      if (equippedTrap) {
-                        return (
-                          <div className={'hub-trap-strip' + (isRatedSetup ? ' muted' : '')}>
-                            <div className="hub-trap-info">
-                              <img
-                                className="hub-trap-piece"
-                                src={getPieceAssetPath(equippedTrap.side, 'n', preferences.pieceSet)}
-                                alt=""
-                                draggable={false}
-                              />
-                              <div className="hub-trap-copy">
-                                <strong>{equippedTrap.name}</strong>
-                                <small>
-                                  {isRatedSetup
-                                    ? 'Disabled in Rated games · Normal play only'
-                                    : `${equippedTrap.side === 'w' ? 'White' : 'Black'} · Active in Normal Play`}
-                                </small>
-                              </div>
-                            </div>
-                            <div className="hub-trap-btns">
-                              {onOpenTrapPicker && (
-                                <button
-                                  type="button"
-                                  className="dash-chip"
-                                  onClick={onOpenTrapPicker}
-                                >
-                                  Swap
-                                </button>
-                              )}
-                              {onEquipOpening && (
-                                <button
-                                  type="button"
-                                  className="dash-chip"
-                                  onClick={() => onEquipOpening(null)}
-                                  aria-label="Unequip trap"
-                                  title="Unequip trap"
-                                >
-                                  <X />
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      }
-                      if (!onOpenTrapPicker) return null;
-                      return (
-                        <button
-                          type="button"
-                          className="hub-trap-empty"
-                          onClick={onOpenTrapPicker}
-                        >
-                          <span>Equip an Opening Trap for Normal Play</span>
-                          <ChevronRight />
-                        </button>
-                      );
-                    })()}
-                  </>
-                )}
-              </div>
-            </div>
-
-            {!queued && !room && (
-              <div className="dash-cta-row">
-                <button
-                  type="button"
-                  className="primary dash-play-cta"
-                  disabled={friend.connecting}
-                  onClick={handlePrimaryPlay}
-                >
-                  {quickMatchTab ? (
-                    <>
-                      <Globe />
-                      {friend.connecting
-                        ? 'Joining queue…'
-                        : `Find ${timeBadgeSummary} ${matchType} Match`}
-                    </>
-                  ) : options.mode === 'friend' ? (
-                    <>
-                      <Users />
-                      {friend.connecting
-                        ? 'Creating room…'
-                        : `Create ${timeBadgeSummary} Room`}
-                    </>
-                  ) : options.mode === 'bot' ? (
-                    <>
-                      <Swords />
-                      {`Play King · ${timeBadgeSummary}`}
-                    </>
-                  ) : (
-                    <>
-                      <Swords />
-                      {`Start Local 2P · ${timeBadgeSummary}`}
-                    </>
-                  )}
-                </button>
-                {options.mode === 'friend' && !quickMatchTab && (
+              <h2>
+                <Swords />
+                Play Chess
+              </h2>
+              <div className="duel-head-pills">
+                {activeRival === 'friend' && !queued && !room && (
                   <button
                     type="button"
-                    className="soft dash-invite-friend-btn"
+                    className="duel-head-pill"
                     onClick={() => setSocialModal('friends')}
                     title="Challenge an online friend directly"
                   >
@@ -1105,7 +944,327 @@ export function HomeHub({
                     Friends
                   </button>
                 )}
+                <button
+                  type="button"
+                  className={'duel-head-pill' + (activeRival === 'solo' ? ' active' : '')}
+                  aria-pressed={activeRival === 'solo'}
+                  disabled={friend.connecting}
+                  onClick={() => selectMode('solo')}
+                  title="Pass & Play for two players on this device"
+                >
+                  <Gamepad2 />
+                  Couch 2P
+                </button>
               </div>
+            </div>
+
+            {/* Reactive Rival Speech-Bubble Banner */}
+            <div className="rival-taunt-banner" data-tone={ctaConfig.tone}>
+              {activeRival === 'bot' && (
+                <button
+                  type="button" className="king-listen" disabled={!previewEnabled}
+                  title={previewEnabled ? 'Hear King’s next line' : 'Turn on game sound to hear King'}
+                  aria-label="Preview King’s voice"
+                  onClick={() => soundEngine.playKing(kingVoices[previewIndex.current++ % kingVoices.length])}
+                >
+                  {previewEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+                </button>
+              )}
+              <p className="rival-taunt-copy">
+                <b>{tauntBanner.speaker}</b> “{speech && previewEnabled ? performances[speech.name][0] : tauntBanner.quote}”
+              </p>
+              <span className="rival-taunt-tag">{tauntBanner.tag}</span>
+            </div>
+
+            {/* 3 Stitched Crown Duel Rival Pennants: King · Friend · Anyone */}
+            <div className="pennant-deck" role="tablist" aria-label="Choose your challenger">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeRival === 'bot'}
+                aria-pressed={activeRival === 'bot'}
+                data-accent="gold"
+                className={'pennant-card' + (activeRival === 'bot' ? ' active' : '')}
+                disabled={friend.connecting}
+                onClick={() => selectMode('bot')}
+              >
+                <span className="pennant-rod" aria-hidden="true" />
+                <span className="pennant-top-badge gold">
+                  <Trophy />
+                  {defeatedBots.size}/{DIFFICULTIES.length}
+                </span>
+                <div className="pennant-art-well">
+                  {speech && previewEnabled && !preferences.reducedFx &&
+                    !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                    ? <KingPerformance className="pennant-art" speech={speech} />
+                    : <img src="/king/portrait.webp" alt="" draggable={false} className="pennant-art" />}
+                </div>
+                <div className="pennant-plate">
+                  <strong>King</strong>
+                  <small>
+                    {options.difficulty} · {kingRating} Elo
+                  </small>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeRival === 'friend'}
+                aria-pressed={activeRival === 'friend'}
+                data-accent="emerald"
+                className={'pennant-card' + (activeRival === 'friend' ? ' active' : '')}
+                disabled={friend.connecting}
+                onClick={() => selectMode('friend')}
+              >
+                <span className="pennant-rod" aria-hidden="true" />
+                <span className="pennant-top-badge violet">
+                  <Users />
+                  {options.series ? 'Bo3' : '1v1'}
+                </span>
+                <div className="pennant-art-well">
+                  <FriendSquireArt className="pennant-art" />
+                </div>
+                <div className="pennant-plate">
+                  <strong>Friend</strong>
+                  <small>Invite or Code</small>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeRival === 'quick'}
+                aria-pressed={activeRival === 'quick'}
+                data-accent="crimson"
+                className={'pennant-card' + (activeRival === 'quick' ? ' active' : '')}
+                disabled={friend.connecting}
+                onClick={() => selectMode('quick')}
+              >
+                <span className="pennant-rod" aria-hidden="true" />
+                <span className="pennant-top-badge live">
+                  <i className="pennant-live-dot" aria-hidden="true" />
+                  {(presence?.queued ?? 0) > 0
+                    ? `${presence!.queued} Queued`
+                    : `${presence?.online ?? 1} Live`}
+                </span>
+                <div className="pennant-art-well">
+                  <ArenaChallengerArt className="pennant-art" />
+                </div>
+                <div className="pennant-plate">
+                  <strong>Anyone</strong>
+                  <small>Online Match</small>
+                </div>
+              </button>
+            </div>
+
+            {/* Active Queue / Waiting Room OR Always-Visible 1-Row Morphing Pill Strip */}
+            {queued ? (
+              <div className="dash-room-wait loadout-wait-box">
+                <p className="dash-well-lbl">
+                  {matchType} match · {rated ? 'Ranked PvP' : 'No Elo change'}
+                </p>
+                <div className="queue-radar" role="status">
+                  <Globe className="queue-spin" />
+                  <strong>Finding opponent… {queueElapsed}s</strong>
+                  <small>
+                    {timeBadgeSummary} · {formatSummary} ·{' '}
+                    {friend.queueStatus?.waitingCount ?? 1} in queue
+                  </small>
+                </div>
+                <button type="button" className="danger" onClick={() => friend.cancelQueue()}>
+                  <X />
+                  Cancel search
+                </button>
+              </div>
+            ) : room ? (
+              <div className="dash-room-wait loadout-wait-box">
+                <p className="dash-well-lbl">
+                  {matchType} room · You play{' '}
+                  {room.options.playerColor === 'b' ? 'Black' : 'White'}
+                </p>
+                <button
+                  type="button"
+                  className="room-code"
+                  onClick={() => copy(room.code, 'Code')}
+                  aria-label={'Copy room code ' + room.code}
+                >
+                  {room.code}
+                  {copied === 'Code' ? <Check /> : <Copy />}
+                </button>
+                <p role="status" className="dash-room-status">
+                  {friend.offline
+                    ? 'Reconnecting…'
+                    : challengeStatus || 'Waiting for your friend to join…'}
+                </p>
+                <div className="room-wait-actions">
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() =>
+                      copy(location.origin + location.pathname + '?room=' + room.code, 'Link')
+                    }
+                  >
+                    <Link />
+                    {copied === 'Link' ? 'Invite link copied!' : 'Copy invite link'}
+                  </button>
+                  <button
+                    type="button"
+                    className="danger"
+                    onClick={() => {
+                      friend.leave();
+                      setCopied('');
+                    }}
+                  >
+                    <X />
+                    Cancel room
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Always-Visible Morphing Pill Strip */}
+                <div className="morph-loadout-strip" inert={friend.connecting}>
+                  {/* Morphing Left Group: King Difficulty OR Speed Presets */}
+                  {activeRival === 'bot' && (
+                    <div className="morph-pill-group tier-choices" role="group" aria-label="King difficulty">
+                      <span className="morph-lbl">Difficulty</span>
+                      {DIFFICULTIES.map((d) => {
+                        const elo = KING_RATINGS[d.value];
+                        const beaten = defeatedBots.has(d.value);
+                        return (
+                          <button
+                            key={d.value}
+                            type="button"
+                            className={'morph-pill' + (beaten ? ' beaten' : '')}
+                            aria-pressed={options.difficulty === d.value}
+                            title={`${d.value} · ${elo} Elo${beaten ? ' · Defeated' : ''}`}
+                            onClick={() => setOptions({ ...options, difficulty: d.value })}
+                          >
+                            {beaten && <Check className="beaten-ico" />}
+                            <span>{d.label}</span>
+                            <small>{elo}</small>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="morph-pill-group speed-choices" role="group" aria-label="Time control">
+                    <span className="morph-lbl">Time control</span>
+                    {(activeRival === 'bot'
+                      ? SPEED_PRESETS.filter((p) => p.increment === 0)
+                      : visibleSpeeds
+                    ).map((t) => {
+                      const active =
+                        !(options.series && options.escalating) &&
+                        options.seconds === t.seconds &&
+                        (options.increment ?? 0) === t.increment;
+                      return (
+                        <button
+                          key={`${t.seconds}-${t.increment}`}
+                          type="button"
+                          className="morph-pill mono"
+                          aria-pressed={active}
+                          onClick={() =>
+                            setOptions({
+                              ...options,
+                              escalating: false,
+                              seconds: t.seconds,
+                              increment: t.increment,
+                            })
+                          }
+                        >
+                          <span>{t.label}</span>
+                          <small>{t.seconds ? getSpeedCategory(t.seconds) : 'No clock'}</small>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Right Modifiers: Series Format + Rated/Auto-Flip + Side */}
+                  <div className="morph-pill-group morph-modifiers" role="group" aria-label="Match rules">
+                    <button
+                      type="button"
+                      className="morph-pill"
+                      aria-pressed={Boolean(options.series)}
+                      onClick={cycleSeriesFormat}
+                      title="Click to cycle Single Game → Best of 3 → Escalating 5→3→1m Bo3"
+                    >
+                      <Crown />
+                      {formatSummary}
+                    </button>
+
+                    {(activeRival === 'friend' || activeRival === 'quick') && (
+                      <button
+                        type="button"
+                        className="morph-pill"
+                        aria-pressed={Boolean(options.rated)}
+                        onClick={() => setOptions({ ...options, rated: !options.rated })}
+                        title={
+                          options.rated
+                            ? 'Rated match — counts toward your PvP Elo'
+                            : 'Normal match — no Elo change'
+                        }
+                      >
+                        {options.rated ? <Trophy /> : <ShieldCheck />}
+                        {options.rated ? 'Rated' : 'Normal'}
+                      </button>
+                    )}
+
+                    {activeRival === 'solo' && (
+                      <button
+                        type="button"
+                        className="morph-pill"
+                        aria-pressed={preferences.autoFlipSolo}
+                        onClick={() =>
+                          onUpdatePreferences({ autoFlipSolo: !preferences.autoFlipSolo })
+                        }
+                        title="Flip board automatically after each move"
+                      >
+                        <RotateCcw />
+                        {preferences.autoFlipSolo ? 'Auto-Flip On' : 'Auto-Flip Off'}
+                      </button>
+                    )}
+
+                    {showSideChoice && (
+                      <button
+                        type="button"
+                        className="morph-pill side-cycle-pill"
+                        onClick={cycleSideChoice}
+                        title={`Play as ${sideChoice === 'w' ? 'White' : sideChoice === 'b' ? 'Black' : 'Random'} (click to cycle)`}
+                        aria-label={`Play as ${sideChoice === 'w' ? 'White' : sideChoice === 'b' ? 'Black' : 'Random'}`}
+                      >
+                        {sideChoice === 'random' ? (
+                          <Shuffle />
+                        ) : (
+                          <img
+                            className="side-chip-piece"
+                            src={getPieceAssetPath(sideChoice, 'k', preferences.pieceSet)}
+                            alt=""
+                            draggable={false}
+                          />
+                        )}
+                        <span>
+                          {sideChoice === 'w' ? 'White' : sideChoice === 'b' ? 'Black' : 'Random'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Full-Width Beveled "+XP" Primary Play CTA */}
+                <button
+                  type="button"
+                  className="xp-play-cta"
+                  data-tone={ctaConfig.tone}
+                  disabled={friend.connecting}
+                  onClick={handlePrimaryPlay}
+                >
+                  <span className="xp-play-label">{ctaConfig.label}</span>
+                  <span className="xp-play-stamp">{ctaConfig.xp}</span>
+                </button>
+              </>
             )}
 
             {friend.problem && (
@@ -1113,164 +1272,325 @@ export function HomeHub({
                 {friend.problem}
               </p>
             )}
-          </div>
-        </section>
 
-        {/* Bottom Strip: Daily Quests (2 per page) + Instant Friend Room Join */}
-        <section className="dash-bottom">
-          <div className="dash-card dash-quests-card">
-            <div className="dash-card-head">
-              <div className="dash-quests-title inline-flex items-baseline gap-2.5">
-                <h2>Daily Quests</h2>
-                <small>
-                  {(() => {
-                    const claimable = QUEST_DEFS.filter(
-                      (q) =>
-                        (progression.questProgress[q.id] ?? 0) >= q.target &&
-                        !progression.claimedQuests.includes(q.id),
-                    ).length;
-                    if (claimable > 0) return `${claimable} Ready`;
-                    return `${progression.claimedQuests.length}/${QUEST_DEFS.length} Claimed`;
-                  })()}
-                </small>
-              </div>
-              {questTotalPages > 1 && (
-                <div
-                  className="dash-quest-pager inline-flex items-center gap-1.5"
-                  role="navigation"
-                  aria-label="Daily quests pages"
-                >
-                  <button
-                    type="button"
-                    className="dash-pager-btn !w-7 !h-7 !min-h-7 !p-0 rounded-lg border-2 border-[#090f24] bg-[#243b82] text-[#eef4ff]"
-                    disabled={safeQuestPage <= 0}
-                    onClick={() => setQuestPage((p) => Math.max(0, p - 1))}
-                    aria-label="Previous quests"
-                  >
-                    <ChevronLeft />
-                  </button>
-                  <span
-                    className="dash-pager-label min-w-[34px] text-center font-mono text-xs font-bold text-[#ffd565]"
-                    aria-live="polite"
-                  >
-                    {safeQuestPage + 1} / {questTotalPages}
-                  </span>
-                  <button
-                    type="button"
-                    className="dash-pager-btn !w-7 !h-7 !min-h-7 !p-0 rounded-lg border-2 border-[#090f24] bg-[#243b82] text-[#eef4ff]"
-                    disabled={safeQuestPage >= questTotalPages - 1}
-                    onClick={() => setQuestPage((p) => Math.min(questTotalPages - 1, p + 1))}
-                    aria-label="Next quests"
-                  >
+            {/* Bottom Utility Strip: Opening Trap + Relocated Board Theme & Piece Style Pills */}
+            <footer className="duel-utility-strip" aria-label="Loadout and board appearance">
+              <div className="duel-util-left">
+                {equippedTrap ? (
+                  <div className={'util-trap-pill' + (isRatedSetup ? ' muted' : '')}>
+                    <img
+                      src={getPieceAssetPath(equippedTrap.side, 'n', preferences.pieceSet)}
+                      alt=""
+                      draggable={false}
+                    />
+                    <span className="util-trap-text">
+                      <strong>{equippedTrap.name}</strong>
+                      <small>{isRatedSetup ? 'Off in Rated' : 'Trap Ready'}</small>
+                    </span>
+                    {onOpenTrapPicker && (
+                      <button
+                        type="button"
+                        className="util-mini-action"
+                        onClick={onOpenTrapPicker}
+                      >
+                        Swap
+                      </button>
+                    )}
+                    {onEquipOpening && (
+                      <button
+                        type="button"
+                        className="util-mini-action icon"
+                        onClick={() => onEquipOpening(null)}
+                        aria-label="Unequip trap"
+                        title="Unequip trap"
+                      >
+                        <X />
+                      </button>
+                    )}
+                  </div>
+                ) : onOpenTrapPicker ? (
+                  <button type="button" className="util-pill" onClick={onOpenTrapPicker}>
+                    <span>Equip Opening Trap</span>
                     <ChevronRight />
                   </button>
-                </div>
-              )}
-            </div>
-            <div className="dash-quest-grid">
-              {visibleHubQuests.map((q) => {
-                const current = Math.min(q.target, progression.questProgress[q.id] ?? 0);
-                const completed = current >= q.target;
-                const claimed = progression.claimedQuests.includes(q.id);
-                const pct = Math.round((current / q.target) * 100);
+                ) : null}
+              </div>
 
-                return (
-                  <div
-                    key={q.id}
-                    className={
-                      'dash-quest-item' +
-                      (claimed ? ' claimed' : completed ? ' done' : '')
-                    }
+              <div className="duel-util-right">
+                <button
+                  type="button"
+                  className="util-pill"
+                  onClick={cycleBoardTheme}
+                  title={
+                    ownedBoardThemes.length > 1
+                      ? 'Cycle unlocked board themes'
+                      : 'Unlock more board themes in Shop'
+                  }
+                >
+                  <span
+                    className="util-board-swatch"
+                    style={{ background: currentBoardTheme?.swatch?.[1] ?? '#B67D4B' }}
+                    aria-hidden="true"
+                  />
+                  <span>{currentBoardTheme?.value === 'ivory' ? 'Ivory' : currentBoardTheme?.name.split(' ')[0] ?? 'Ivory'} Board</span>
+                </button>
+                <button
+                  type="button"
+                  className="util-pill"
+                  onClick={cyclePieceSet}
+                  title="Switch chess piece style"
+                >
+                  <img
+                    src={getPieceAssetPath('w', 'n', preferences.pieceSet)}
+                    alt=""
+                    draggable={false}
+                    className="util-piece-ico"
+                  />
+                  <span>{currentSet.label.split(' ')[0]}</span>
+                </button>
+              </div>
+            </footer>
+          </div>
+
+          {/* RIGHT COLUMN: Live Match History (+ PGN/FEN) & Daily Quests + 6-Char Room Code */}
+          <aside className="pennant-right-rail" aria-label="Match history and daily quests">
+            {/* Live Match History Card with PGN / FEN Link */}
+            <div className="dash-card dash-history-card">
+              <div className="dash-card-head">
+                <h2>
+                  <History />
+                  Match History
+                </h2>
+                <div className="duel-head-pills">
+                  <button
+                    type="button"
+                    className="duel-head-pill gold-txt"
+                    onClick={() => setImportOpen(true)}
+                    title="Paste any PGN or FEN to analyze with Stockfish 19"
                   >
-                    <div className="dash-quest-info">
-                      <div className="dash-quest-top">
-                        <h3>{q.title}</h3>
-                        <span className="dash-quest-count">
-                          {current}/{q.target}
-                        </span>
+                    <FileUp />
+                    PGN / FEN
+                  </button>
+                  <button
+                    type="button"
+                    className="duel-head-pill"
+                    onClick={() => onOpenSection('Profile')}
+                    title="Open full Profile & Match History"
+                  >
+                    All
+                    <ArrowUpRight />
+                  </button>
+                </div>
+              </div>
+
+              {recentDuels.length === 0 ? (
+                <div className="hub-history-empty">
+                  <Trophy />
+                  <div>
+                    <strong>No duels recorded yet</strong>
+                    <p>
+                      Challenge King, a friend, or an online rival—your recent results and 1-click
+                      Stockfish reviews appear here.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="hub-history-list">
+                  {recentDuels.map((row) => (
+                    <div key={row.id} className="hub-history-row">
+                      <span className={'hub-wl-badge ' + row.outcome}>
+                        {row.outcome === 'win' ? 'W' : row.outcome === 'loss' ? 'L' : 'D'}
+                      </span>
+                      <div className="hub-history-meta">
+                        <strong>vs {row.opponent}</strong>
+                        <small>{row.subtitle}</small>
                       </div>
-                      <p>{q.desc}</p>
-                      <progress value={pct} max={100} aria-label={`${q.title} progress`} />
-                      <div className="dash-quest-rewards">
-                        <span>+{q.xp} XP</span>
-                        <span>
-                          <GoldCoinIcon />+{q.coins}
-                        </span>
-                        {q.gems && (
-                          <span>
-                            <BlueGemIcon />+{q.gems}
-                          </span>
+                      <div className="hub-history-right">
+                        <span className={'hub-delta-tag ' + row.badgeTone}>{row.badge}</span>
+                        {row.canReview && (
+                          <button
+                            type="button"
+                            className="hub-review-btn"
+                            disabled={loadingReplayId === row.id}
+                            onClick={() => handleOpenReplay(row)}
+                            title="Open Stockfish 19 Post-Game Review"
+                            aria-label={`Review match against ${row.opponent}`}
+                          >
+                            <BarChart3 />
+                          </button>
                         )}
                       </div>
                     </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
-                    {claimed ? (
-                      <strong className="claimed" aria-label="Claimed">
-                        <Check />
-                      </strong>
-                    ) : completed ? (
-                      <button
-                        type="button"
-                        className="primary dash-quest-claim"
-                        onClick={(e) => onClaimQuest(q.id, getElementCenter(e.currentTarget))}
-                      >
-                        <Gift />
-                        Claim
-                      </button>
-                    ) : (
-                      <strong>+{q.xp} XP</strong>
-                    )}
+            {/* Daily Quests + Quick 6-Char Room Code Join Card */}
+            <div className="dash-card dash-quests-join-card">
+              <div className="dash-card-head">
+                <div className="dash-quests-title inline-flex items-baseline gap-2">
+                  <h2>Daily Quests</h2>
+                  <small>
+                    {(() => {
+                      const claimable = QUEST_DEFS.filter(
+                        (q) =>
+                          (progression.questProgress[q.id] ?? 0) >= q.target &&
+                          !progression.claimedQuests.includes(q.id),
+                      ).length;
+                      if (claimable > 0) return `${claimable} Ready`;
+                      return `${progression.claimedQuests.length}/${QUEST_DEFS.length}`;
+                    })()}
+                  </small>
+                </div>
+                {questTotalPages > 1 && (
+                  <div
+                    className="dash-quest-pager inline-flex items-center gap-1"
+                    role="navigation"
+                    aria-label="Daily quests pages"
+                  >
+                    <button
+                      type="button"
+                      className="dash-pager-btn !w-7 !h-7 !min-h-7 !p-0 rounded-lg"
+                      disabled={safeQuestPage <= 0}
+                      onClick={() => setQuestPage((p) => Math.max(0, p - 1))}
+                      aria-label="Previous quests"
+                    >
+                      <ChevronLeft />
+                    </button>
+                    <span
+                      className="dash-pager-label min-w-[32px] text-center font-mono text-xs font-bold"
+                      aria-live="polite"
+                    >
+                      {safeQuestPage + 1}/{questTotalPages}
+                    </span>
+                    <button
+                      type="button"
+                      className="dash-pager-btn !w-7 !h-7 !min-h-7 !p-0 rounded-lg"
+                      disabled={safeQuestPage >= questTotalPages - 1}
+                      onClick={() => setQuestPage((p) => Math.min(questTotalPages - 1, p + 1))}
+                      aria-label="Next quests"
+                    >
+                      <ChevronRight />
+                    </button>
                   </div>
-                );
-              })}
-            </div>
-          </div>
+                )}
+              </div>
 
-          <form className="dash-card dash-join-card" onSubmit={handleJoinSubmit}>
-            <div className="dash-card-head">
-              <h2>Join Friend Room</h2>
-              <small>6-Char Code</small>
+              <div className="hub-quest-stack">
+                {visibleHubQuests.map((q) => {
+                  const current = Math.min(q.target, progression.questProgress[q.id] ?? 0);
+                  const completed = current >= q.target;
+                  const claimed = progression.claimedQuests.includes(q.id);
+                  const pct = Math.round((current / q.target) * 100);
+
+                  return (
+                    <div
+                      key={q.id}
+                      className={
+                        'dash-quest-item' + (claimed ? ' claimed' : completed ? ' done' : '')
+                      }
+                    >
+                      <div className="dash-quest-info">
+                        <div className="dash-quest-top">
+                          <h3>{q.title}</h3>
+                          <span className="dash-quest-count">
+                            {current}/{q.target}
+                          </span>
+                        </div>
+                        <progress value={pct} max={100} aria-label={`${q.title} progress`} />
+                        <div className="dash-quest-rewards">
+                          {(claimed || completed) && <span>+{q.xp} XP</span>}
+                          <span>
+                            <GoldCoinIcon />+{q.coins}
+                          </span>
+                          {q.gems && (
+                            <span>
+                              <BlueGemIcon />+{q.gems}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {claimed ? (
+                        <strong className="claimed" aria-label="Claimed">
+                          <Check />
+                        </strong>
+                      ) : completed ? (
+                        <button
+                          type="button"
+                          className="primary dash-quest-claim"
+                          onClick={(e) => onClaimQuest(q.id, getElementCenter(e.currentTarget))}
+                        >
+                          <Gift />
+                          Claim
+                        </button>
+                      ) : (
+                        <strong>+{q.xp} XP</strong>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <form className="hub-join-strip" onSubmit={handleJoinSubmit}>
+                <div className="dash-join-row">
+                  <input
+                    aria-label="Friend room code"
+                    autoComplete="off"
+                    placeholder="ROOM CODE"
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                  />
+                  <button
+                    type="submit"
+                    className="soft dash-join-btn"
+                    disabled={code.length !== 6 || friend.connecting || queued || !!room}
+                  >
+                    {friend.connecting ? 'Joining…' : 'Join'}
+                  </button>
+                </div>
+              </form>
             </div>
-            <div className="dash-join-row">
-              <input
-                aria-label="Friend room code"
-                autoComplete="off"
-                placeholder="ENTER CODE"
-                maxLength={6}
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-              />
-              <button
-                type="submit"
-                className="soft dash-join-btn"
-                disabled={code.length !== 6 || friend.connecting || queued || !!room}
-              >
-                {friend.connecting ? 'Joining…' : 'Join'}
-              </button>
-            </div>
-            <p className="dash-join-hint">
-              Join a friend’s open room—or paste an active match code to watch live as a spectator!
-            </p>
-          </form>
+          </aside>
         </section>
       </div>
+
       {friend.ratedInvite && (
         <Dialog title="Join a rated room?" onClose={friend.leave}>
-          <p>Room {friend.ratedInvite} affects your PvP rank. In best of three, Elo changes once when a player wins twice.</p>
-          <button className="primary" onClick={() =>
-            friend.enter(name, { ...options, mode: 'friend', rated: true }, friend.ratedInvite)
-          }>
+          <p>
+            Room {friend.ratedInvite} affects your PvP rank. In best of three, Elo changes once when
+            a player wins twice.
+          </p>
+          <button
+            className="primary"
+            onClick={() =>
+              friend.enter(name, { ...options, mode: 'friend', rated: true }, friend.ratedInvite)
+            }
+          >
             <Trophy /> Join Rated
           </button>
-          <button className="soft" onClick={friend.leave}>Cancel</button>
+          <button className="soft" onClick={friend.leave}>
+            Cancel
+          </button>
         </Dialog>
       )}
+
       {importOpen && (
-        <ImportAnalysisDialog
-          preferences={preferences}
-          onClose={() => setImportOpen(false)}
-        />
+        <ImportAnalysisDialog preferences={preferences} onClose={() => setImportOpen(false)} />
       )}
+
+      {reviewMatch && (
+        <Suspense fallback={null}>
+          <ReviewReplayDialog
+            match={reviewMatch}
+            preferences={preferences}
+            onClose={() => setReviewMatch(null)}
+          />
+        </Suspense>
+      )}
+
       {socialModal && (
         <Suspense fallback={null}>
           <SocialArenaModal

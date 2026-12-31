@@ -57,7 +57,7 @@ export function PromotionPicker({
       <div
         role="dialog"
         aria-label="Choose pawn promotion piece"
-        className="absolute flex flex-col overflow-hidden rounded-xl border-2 border-[#F6C544] bg-[#233367] shadow-[0_14px_32px_rgba(6,11,20,0.68)]"
+        className="absolute flex flex-col overflow-hidden rounded-xl border-2 border-(--pri) bg-white shadow-[0_4px_0_var(--pri-lip)]"
         style={{
           left: `${col * 12.5}%`,
           width: '12.5%',
@@ -72,7 +72,7 @@ export function PromotionPicker({
             title={`Promote to ${PIECE_LABELS[piece]}`}
             aria-label={`Promote to ${PIECE_LABELS[piece]}`}
             onClick={() => onSelect(piece)}
-            className="group relative flex min-h-0 flex-1 cursor-pointer items-center justify-center border-b border-[#3B5172] last:border-b-0 bg-[#fff1d6] transition-colors hover:bg-[#ffdc66] focus:bg-[#ffdc66] focus:outline-none"
+            className="group relative flex min-h-0 flex-1 cursor-pointer items-center justify-center border-b border-(--border) last:border-b-0 bg-white transition-colors hover:bg-[#FFE066] focus:bg-[#FFE066] focus:outline-none"
           >
             <img
               src={getPieceAssetPath(pending.color, piece, pieceSet)}

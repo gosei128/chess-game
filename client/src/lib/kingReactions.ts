@@ -6,7 +6,21 @@ export const frames = {
   queen: 109, rook: 113, streak: 141, mate: 239,
 } as const;
 export type KingClip = keyof typeof frames;
-export type KingCue = { clip: KingClip; line: string };
+// Each sheet is sampled at 30 fps in design/king-match/speech.mjs.
+export const performances = {
+  start: ['Your move.', 63], open: ['I’ll open.', 63], think: ['Hmm…', 45],
+  check: ['Check!', 50], take: ['I’ll take that.', 54], crown: ['My crown!', 54],
+  streak: ['Another one?!', 71], queen: ['My queen!', 54], pawn: ['I liked that pawn.', 80],
+  rook: ['I needed that rook.', 58], bishop: ['There goes my bishop.', 81], knight: ['My knight!', 54],
+  mate: ['Well played.', 120], win: ['Good game!', 65], draw: ['An even match.', 60], loss: ['You got me!', 55],
+} as const;
+export type KingVoice = keyof typeof performances;
+export const kingVoices = Object.keys(performances) as KingVoice[];
+export type KingCue = { clip: KingClip; line: string; voice?: KingVoice };
+
+function cue(clip: KingClip, voice: KingVoice): KingCue {
+  return { clip, voice, line: performances[voice][0] };
+}
 
 export function kingCue(
   moves: readonly MoveRecord[],
@@ -14,32 +28,50 @@ export function kingCue(
   result: GameResult | null,
 ): KingCue | null {
   if (result) {
-    if (result.winner === 'draw') return { clip: 'idle', line: 'An even match.' };
-    if (result.winner !== player) return { clip: 'laugh', line: 'Good game!' };
-    return result.reason === 'checkmate'
-      ? { clip: 'mate', line: 'Well played.' }
-      : { clip: 'rook', line: 'You got me!' };
+    if (result.winner === 'draw') return cue('idle', 'draw');
+    if (result.winner !== player) return cue('laugh', 'win');
+    return result.reason === 'checkmate' ? cue('mate', 'mate') : cue('pawn', 'loss');
   }
   const last = moves.at(-1);
-  if (!last) return player === 'b' ? { clip: 'thinking', line: 'I’ll open.' } : null;
+  if (!last) return player === 'b' ? cue('thinking', 'open') : null;
   if (last.color !== player) {
     // A quick reply should not cut short the reaction to the player's move.
     const previous = moves.at(-2);
     if (previous?.captured || previous?.isCheck) return null;
-    if (last.isCheck) return { clip: 'laugh', line: 'Check!' };
-    if (last.captured) return { clip: 'laugh', line: 'I’ll take that.' };
+    if (last.isCheck) return cue('laugh', 'check');
+    if (last.captured) return cue('laugh', 'take');
     return null;
   }
-  if (last.isCheck) return { clip: 'check', line: 'My crown!' };
+  if (last.isCheck) return cue('check', 'crown');
   if (last.captured) {
-    if (moves.at(-3)?.captured) return { clip: 'streak', line: 'Another one?!' };
+    if (moves.at(-3)?.captured) return cue('streak', 'streak');
     switch (last.captured) {
-      case 'q': return { clip: 'queen', line: 'My queen!' };
-      case 'r': return { clip: 'rook', line: 'I needed that rook.' };
-      case 'b': return { clip: 'rook', line: 'There goes my bishop.' };
-      case 'n': return { clip: 'rook', line: 'My knight!' };
-      default: return { clip: 'pawn', line: 'I liked that pawn.' };
+      case 'q': return cue('queen', 'queen');
+      case 'r': return cue('rook', 'rook');
+      case 'b': return cue('rook', 'bishop');
+      case 'n': return cue('rook', 'knight');
+      default: return cue('pawn', 'pawn');
     }
   }
-  return { clip: 'thinking', line: 'Hmm…' };
+  return cue('thinking', 'think');
+}
+
+// Keep the board responsive during blitz. Never queue commentary behind a move.
+export function createKingCommentary() {
+  let previous = -1;
+  let lastSpoken = -Infinity;
+  let busyUntil = -Infinity;
+  const recent = new Map<KingVoice, number>();
+  return (ply: number, voice: KingVoice | undefined, now: number): KingVoice | undefined => {
+    const advancing = ply > previous;
+    previous = ply;
+    if (!advancing || !voice) return;
+    const gap = voice === 'think' ? 5500 : 1550;
+    const repeat = voice === 'think' ? 22000 : 6000;
+    if (now < busyUntil || now - lastSpoken < gap || now - (recent.get(voice) ?? -Infinity) < repeat) return;
+    recent.set(voice, now);
+    lastSpoken = now;
+    busyUntil = now + (performances[voice][1] - 5) * 1000 / 30;
+    return voice;
+  };
 }

@@ -43,7 +43,7 @@ export function ShopPage({
   const items = SHOP_CATALOG.filter((item) => item.category === category);
 
   function isEquipped(item: ShopItem): boolean {
-    if (item.category === 'boards') return (preferences.boardTheme ?? 'emerald') === (item.value as BoardThemeId);
+    if (item.category === 'boards') return (preferences.boardTheme ?? 'ivory') === (item.value as BoardThemeId);
     if (item.category === 'trails') return (preferences.trailFx ?? 'cloud') === (item.value as TrailFxId);
     return (preferences.pennantFrame ?? 'classic') === (item.value as PennantFrameId);
   }
@@ -183,7 +183,7 @@ export function ShopPage({
                     <div
                       className="shop-frame-swatch"
                       style={{
-                        background: `linear-gradient(145deg, ${item.swatch[0]}, ${item.swatch[1]})`,
+                        background: item.swatch[0],
                         borderColor: item.swatch[2],
                       }}
                     >

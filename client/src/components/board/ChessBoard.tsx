@@ -1,4 +1,4 @@
-import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   getBoardSquares,
@@ -63,12 +63,14 @@ interface ChessBoardProps {
   checkedKingSquare: Square | null;
   checkmateFx?: CheckmateFxState | null;
   soundEnabled?: boolean;
+  kingSpeaking?: boolean;
   onCheckmateImpact?: () => void;
   onFinishCheckmate?: (skipped?: boolean) => void;
   pendingPromotion: PendingPromotion | null;
   activePopup: BoardPopupFx | null;
   shakeKey: number;
   pov3d?: boolean;
+  topEdgeSlot?: ReactNode;
   reducedFx?: boolean;
   disabled?: boolean;
   allowedColors?: PieceColor[];
@@ -123,7 +125,7 @@ export const ChessBoard = memo(function ChessBoard({
   turn,
   orientation,
   pieceSet,
-  boardTheme = 'emerald',
+  boardTheme = 'ivory',
   trailFx = 'cloud',
   selectedSquare,
   legalTargets,
@@ -133,12 +135,14 @@ export const ChessBoard = memo(function ChessBoard({
   checkedKingSquare,
   checkmateFx = null,
   soundEnabled = true,
+  kingSpeaking = false,
   onCheckmateImpact,
   onFinishCheckmate,
   pendingPromotion,
   activePopup,
   shakeKey,
   pov3d = true,
+  topEdgeSlot,
   reducedFx = false,
   disabled = false,
   allowedColors = ['w', 'b'],
@@ -628,6 +632,7 @@ export const ChessBoard = memo(function ChessBoard({
       className="board-pov-stage relative select-none"
     >
       <div className="duel-board relative" data-pieces={pieceSet} data-board-theme={boardTheme}>
+        {topEdgeSlot}
         <div
           ref={boardRef}
           onContextMenu={(e) => e.preventDefault()}
@@ -636,7 +641,7 @@ export const ChessBoard = memo(function ChessBoard({
             const sq = pointToSquare(e.clientX, e.clientY);
             if (sq) handleSquarePointerDown(sq, e);
           }}
-          className="board-grid relative grid aspect-square w-full grid-cols-8 grid-rows-8 rounded-[4px] border border-[#3B2616] shadow-[inset_0_2px_6px_rgba(12,8,5,0.45)] touch-none"
+          className="board-grid relative grid aspect-square w-full grid-cols-8 grid-rows-8 rounded-[4px] touch-none"
         >
           {squares.map((square, index) => {
             const row = Math.floor(index / 8);
@@ -720,7 +725,7 @@ export const ChessBoard = memo(function ChessBoard({
 
                 {/* Selected piece square */}
                 {isSelected && (
-                  <div className="pointer-events-none absolute inset-0 bg-[#ffdc66] ring-3 ring-inset ring-[#bf7726]" />
+                  <div className="pointer-events-none absolute inset-0 bg-[#FFE066] ring-3 ring-inset ring-[#bf7726]" />
                 )}
 
                 {/* Queued premove highlight */}
@@ -761,6 +766,7 @@ export const ChessBoard = memo(function ChessBoard({
                 {piece && (
                   <img
                     src={getPieceAssetPath(piece.color, piece.type, pieceSet)}
+                    data-color={piece.color}
                     alt={`${piece.color === 'w' ? 'White' : 'Black'} ${piece.type}`}
                     draggable={false}
                     className={`board-piece-img pointer-events-none relative z-20 h-[91%] w-[91%] select-none object-contain ${
@@ -978,6 +984,7 @@ export const ChessBoard = memo(function ChessBoard({
               winner={checkmateFx.winner}
               pov3d={pov3d}
               soundEnabled={soundEnabled}
+              kingSpeaking={kingSpeaking}
               onImpact={onCheckmateImpact}
               ribbonRef={ribbonRef}
               onFinish={onFinishCheckmate}

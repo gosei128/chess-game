@@ -47,7 +47,7 @@ export function SettingsPage({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (preview || e.key !== 'Escape') return;
+      if (preview || e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       e.preventDefault();
