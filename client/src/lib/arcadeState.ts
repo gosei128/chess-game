@@ -57,8 +57,8 @@ export interface ArcadeProfile {
   level: number;
   xp: number;
   xpToNext: number;
-  coins: number;
-  gems: number;
+  diamonds: number;
+  botWinStreak: number;
   winStreak: number;
   rating: number;
 }
@@ -69,9 +69,9 @@ export const DEFAULT_ARCADE_PROFILE: ArcadeProfile = {
   level: 18,
   xp: 2450,
   xpToNext: 3000,
-  coins: 1250,
-  gems: 320,
-  winStreak: 3,
+  diamonds: 300,
+  botWinStreak: 0,
+  winStreak: 0,
   rating: DEFAULT_RATING,
 };
 
@@ -79,13 +79,16 @@ export function loadArcadeProfile(): ArcadeProfile {
   try {
     const raw = window.localStorage.getItem(PROFILE_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_ARCADE_PROFILE };
-    const parsed = JSON.parse(raw) as Partial<ArcadeProfile>;
+    const parsed = JSON.parse(raw) as Partial<ArcadeProfile> & { coins?: number; gems?: number };
     return {
       level: typeof parsed.level === 'number' ? parsed.level : DEFAULT_ARCADE_PROFILE.level,
       xp: typeof parsed.xp === 'number' ? parsed.xp : DEFAULT_ARCADE_PROFILE.xp,
       xpToNext: typeof parsed.xpToNext === 'number' ? parsed.xpToNext : DEFAULT_ARCADE_PROFILE.xpToNext,
-      coins: typeof parsed.coins === 'number' ? parsed.coins : DEFAULT_ARCADE_PROFILE.coins,
-      gems: typeof parsed.gems === 'number' ? parsed.gems : DEFAULT_ARCADE_PROFILE.gems,
+      diamonds: typeof parsed.diamonds === 'number' ? parsed.diamonds :
+        typeof parsed.coins === 'number' || typeof parsed.gems === 'number'
+          ? (Number(parsed.coins) || 0) + (Number(parsed.gems) || 0)
+          : DEFAULT_ARCADE_PROFILE.diamonds,
+      botWinStreak: parsed.botWinStreak ?? 0,
       winStreak: typeof parsed.winStreak === 'number' ? parsed.winStreak : DEFAULT_ARCADE_PROFILE.winStreak,
       rating: typeof parsed.rating === 'number' ? parsed.rating : DEFAULT_RATING,
     };
@@ -106,7 +109,7 @@ export function applyXpReward(
   profile: ArcadeProfile,
   earnedXp: number,
   didWin: boolean,
-  coinsEarned = 50,
+  diamondsEarned = 50,
 ): ArcadeProfile {
   let xp = profile.xp + earnedXp;
   let level = profile.level;
@@ -123,7 +126,7 @@ export function applyXpReward(
     level,
     xp,
     xpToNext,
-    coins: profile.coins + coinsEarned,
+    diamonds: profile.diamonds + diamondsEarned,
     winStreak: didWin ? profile.winStreak + 1 : 0,
   };
 }

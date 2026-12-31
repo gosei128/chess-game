@@ -250,7 +250,7 @@ export function AuthModal({
         <div className="auth-guest-banner">
           <span>
             Upgrading keeps your <b>{account.rating} Elo</b>,{' '}
-            <b>{account.coins.toLocaleString()} coins</b>, unlocked items, and puts you on the
+            <b>{account.diamonds.toLocaleString()} diamonds</b>, unlocked items, and puts you on the
             Global Leaderboard!
           </span>
         </div>

@@ -635,9 +635,9 @@
   box-shadow: 0 4px 0 var(--acc-lip);
 }
 .shop-price-pill {
-  background: var(--amber-tint);
-  border: 2px solid var(--amber);
-  color: var(--amber-text);
+  background: var(--pri-tint);
+  border: 2px solid var(--pri);
+  color: var(--pri-lip);
 }
 .shop-toast {
   background: var(--acc);

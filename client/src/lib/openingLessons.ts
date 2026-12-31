@@ -14,7 +14,7 @@ export interface HandbookLesson {
   summary: string;
   keyIdea: string;
   xpReward: number;
-  coinsReward: number;
+  diamondReward: number;
   /** Alternating moves. The player plays the moves matching `side`. */
   steps: readonly LessonStep[];
 }
@@ -35,7 +35,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'Rapid development targeting Black’s vulnerable f7 square and fighting for the center.',
     keyIdea: 'Control e4, castle fast, and prepare a central d2–d4 break.',
     xpReward: 45,
-    coinsReward: 35,
+    diamondReward: 35,
     steps: [
       { uci: 'e2e4', note: 'Claim the center and open lines for your Queen and light-squared Bishop.' },
       { uci: 'e7e5', note: 'Black mirrors in the center.' },
@@ -57,7 +57,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'The Spanish Torture — put long-term pressure on the defender of Black’s e5 pawn.',
     keyIdea: 'Pin/pressure the c6 Knight, castle early, and squeeze Black’s center.',
     xpReward: 50,
-    coinsReward: 40,
+    diamondReward: 40,
     steps: [
       { uci: 'e2e4', note: 'Take central space immediately.' },
       { uci: 'e7e5', note: 'Black meets e4 symmetrically.' },
@@ -79,7 +79,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'Offer the flank c-pawn to deflect Black’s central d5 pawn and dominate the board.',
     keyIdea: 'Trade a wing pawn for central control and easy piece development.',
     xpReward: 45,
-    coinsReward: 35,
+    diamondReward: 35,
     steps: [
       { uci: 'd2d4', note: 'Stake out the center with your Queen’s pawn, defended by the Queen.' },
       { uci: 'd7d5', note: 'Black matches in the center.' },
@@ -99,7 +99,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'A rock-solid pyramid structure that works reliably against almost any Black defense.',
     keyIdea: 'Get the dark-squared Bishop out to f4 BEFORE closing the diagonal with e3.',
     xpReward: 45,
-    coinsReward: 35,
+    diamondReward: 35,
     steps: [
       { uci: 'd2d4', note: 'Claim the d4 square and open the dark-squared Bishop.' },
       { uci: 'd7d5', note: 'Black claims d5.' },
@@ -119,7 +119,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'An explosive arcade attack piling both Bishop and Knight onto f7 on move 4!',
     keyIdea: 'Force Black onto the defensive immediately with a double attack on f7.',
     xpReward: 55,
-    coinsReward: 45,
+    diamondReward: 45,
     steps: [
       { uci: 'e2e4', note: 'Open the center for a fast tactical game.' },
       { uci: 'e7e5', note: 'Black responds symmetrically.' },
@@ -141,7 +141,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'A venomous King’s Gambit upgrade that crushes Black if they accept carelessly.',
     keyIdea: 'Play Nc3 first, then unleash f2–f4 to kick Black’s Knight and seize the center.',
     xpReward: 55,
-    coinsReward: 45,
+    diamondReward: 45,
     steps: [
       { uci: 'e2e4', note: 'Take the center.' },
       { uci: 'e7e5', note: 'Black mirrors.' },
@@ -163,7 +163,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'Chess’s sharpest counterattacking weapon — unbalance the board from Move 1.',
     keyIdea: 'Trade a flank c-pawn for White’s central d-pawn and fight for the win as Black.',
     xpReward: 55,
-    coinsReward: 45,
+    diamondReward: 45,
     steps: [
       { uci: 'e2e4', note: 'White opens with the King’s pawn.' },
       { uci: 'c7c5', note: 'Sicilian Defense! Fight for d4 asymmetrically from move 1.' },
@@ -186,7 +186,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'Fortify d5 on move 2, then counterattack White’s central pawn chain.',
     keyIdea: 'Play e6 → d5 to challenge e4 immediately and undermine White’s center.',
     xpReward: 45,
-    coinsReward: 35,
+    diamondReward: 35,
     steps: [
       { uci: 'e2e4', note: 'White opens e4.' },
       { uci: 'e7e6', note: 'French Defense! Prepare a rock-solid d7–d5 push next move.' },
@@ -205,7 +205,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'Support d5 with the c-pawn so your light-squared Bishop never gets trapped inside.',
     keyIdea: 'Play c6 → d5 for an ultra-clean pawn structure and active light-squared Bishop.',
     xpReward: 45,
-    coinsReward: 35,
+    diamondReward: 35,
     steps: [
       { uci: 'e2e4', note: 'White opens e4.' },
       { uci: 'c7c6', note: 'Caro-Kann! Prepare d7–d5 while keeping the c8 Bishop diagonal wide open.' },
@@ -226,7 +226,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'Let White build a broad center, then fianchetto your Bishop and blow it apart!',
     keyIdea: 'Fianchetto Bg7, castle fast, then counterattack with e5 or c5.',
     xpReward: 50,
-    coinsReward: 40,
+    diamondReward: 40,
     steps: [
       { uci: 'd2d4', note: 'White opens d4.' },
       { uci: 'g8f6', note: 'Develop flexibly and stop White from playing e4 immediately.' },
@@ -247,7 +247,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'Challenge e4 on Move 1 — simple to learn and forces White out of theory instantly.',
     keyIdea: 'Trade central pawns immediately, tuck the Queen to a5, and develop rapidly.',
     xpReward: 45,
-    coinsReward: 35,
+    diamondReward: 35,
     steps: [
       { uci: 'e2e4', note: 'White opens e4.' },
       { uci: 'd7d5', note: 'Scandinavian Defense! Attack e4 on move 1 with zero hesitation.' },
@@ -266,7 +266,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'A treacherous blitz gambit sacrificing a pawn for blazing piece activity and mating traps.',
     keyIdea: 'Recapture with dxc6 to unleash both Bishops and the Queen at White’s King.',
     xpReward: 55,
-    coinsReward: 45,
+    diamondReward: 45,
     steps: [
       { uci: 'e2e4', note: 'White opens e4.' },
       { uci: 'e7e5', note: 'Answer in the center.' },
@@ -289,7 +289,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'The #1 viral TikTok chess trap! Lure White’s Bishop to c3 and deliver an instant back-rank checkmate.',
     keyIdea: 'Attack b2 with Qb4+, pin the c3 Bishop with Bb4, and slam Qc1#!',
     xpReward: 70,
-    coinsReward: 60,
+    diamondReward: 60,
     steps: [
       { uci: 'd2d4', note: 'White opens with the Queen’s pawn.' },
       { uci: 'e7e5', note: 'Englund Gambit! Sacrifice the e-pawn to lure White into the trap.' },
@@ -318,7 +318,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'Viral Queen-sacrifice checkmate! Bait Black’s pinned Bishop into grabbing your Queen, then mate in 2.',
     keyIdea: 'Play Nxe5!! leaving your Queen en prise, then deliver Bxf7+ and Nd5#!',
     xpReward: 70,
-    coinsReward: 60,
+    diamondReward: 60,
     steps: [
       { uci: 'e2e4', note: 'Take the center and open diagonals for your Bishop and Queen.' },
       { uci: 'e7e5', note: 'Black replies symmetrically.' },
@@ -344,7 +344,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'A cheeky blitz trap offering your e5 pawn to unleash a brutal smothered Knight checkmate on f3.',
     keyIdea: 'Play 3...Nd4?!; if White takes e5, counterattack with Qg5, Qxg2, Qxe4+, and Nf3#!',
     xpReward: 70,
-    coinsReward: 60,
+    diamondReward: 60,
     steps: [
       { uci: 'e2e4', note: 'White opens e4.' },
       { uci: 'e7e5', note: 'Claim the center.' },
@@ -371,7 +371,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'The Intercontinental Ballistic Missile Gambit — sacrifice a Knight and Bishop to snipe Black’s Queen on Move 8!',
     keyIdea: 'Sacrifice Nxf7 and Bg6+ to deflect Black’s King off the Queen!',
     xpReward: 70,
-    coinsReward: 60,
+    diamondReward: 60,
     steps: [
       { uci: 'g1f3', note: 'Start flexibly with the Reti Knight.' },
       { uci: 'd7d5', note: 'Black grabs the center.' },
@@ -399,7 +399,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'Dangle your Knight on g4 like bait — when White takes it, open the h-file for an unstoppable mating attack!',
     keyIdea: 'Play Ng4 + h5; after hxg4 hxg4, swing Qh4 to force mate on the h-file.',
     xpReward: 65,
-    coinsReward: 55,
+    diamondReward: 55,
     steps: [
       { uci: 'e2e4', note: 'White opens e4.' },
       { uci: 'e7e5', note: 'Match in the center.' },
@@ -426,7 +426,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'The wildest counter-trap in chess! Answer the Fried Liver by ignoring f7 and blowing open White’s King with Bxf2+!',
     keyIdea: 'Play 4...Bc5!! and after Nxf7, unleash Bxf2+! Kxf2 Nxe4+ and Qh4!',
     xpReward: 70,
-    coinsReward: 60,
+    diamondReward: 60,
     steps: [
       { uci: 'e2e4', note: 'White opens e4.' },
       { uci: 'e7e5', note: 'Mirror in the center.' },
@@ -453,7 +453,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'Punish early Queen-spam players! Defend cleanly, jump Nd4, and trap White’s overextended Queen and Bishop.',
     keyIdea: 'Block with g6 + Nf6, counterattack with Nd4, and strike b5 to win material.',
     xpReward: 60,
-    coinsReward: 50,
+    diamondReward: 50,
     steps: [
       { uci: 'e2e4', note: 'White opens e4.' },
       { uci: 'e7e5', note: 'Take the center.' },
@@ -480,7 +480,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'A terrifying TikTok blitz weapon — sacrifice a FULL Knight on Move 4 to crush Black’s pieces with a pawn tsunami!',
     keyIdea: 'Sacrifice Nxe5! then march d4–d5–f4–e5 to chase Black’s Knights off the board.',
     xpReward: 65,
-    coinsReward: 55,
+    diamondReward: 55,
     steps: [
       { uci: 'e2e4', note: 'Claim the center.' },
       { uci: 'e7e5', note: 'Black mirrors.' },
@@ -508,7 +508,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'Give away TWO pawns by Move 4 to unleash twin sniper Bishops cutting straight across Black’s entire board.',
     keyIdea: 'Play d4, c3, Bc4, Bxb2 — rapid development and crushing diagonal pressure.',
     xpReward: 55,
-    coinsReward: 45,
+    diamondReward: 45,
     steps: [
       { uci: 'e2e4', note: 'Open e4.' },
       { uci: 'e7e5', note: 'Black mirrors.' },
@@ -530,7 +530,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'Shred the Sicilian Defense in blitz! Sacrifice the c-pawn for open files, rapid Knights, and f7 tactics.',
     keyIdea: 'After 1.e4 c5 2.d4 cxd4 3.c3 dxc3 4.Nxc3, flood the center with Nf3 + Bc4 + O-O.',
     xpReward: 55,
-    coinsReward: 45,
+    diamondReward: 45,
     steps: [
       { uci: 'e2e4', note: 'Open e4.' },
       { uci: 'c7c5', note: 'Black plays the Sicilian Defense.' },
@@ -554,7 +554,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'A sneaky reverse King’s Gambit against the Italian Game — catch e4 players completely off guard!',
     keyIdea: 'Strike 3...f5! to shatter White’s center and open the f-file for your Rook.',
     xpReward: 55,
-    coinsReward: 45,
+    diamondReward: 45,
     steps: [
       { uci: 'e2e4', note: 'White opens e4.' },
       { uci: 'e7e5', note: 'Match in the center.' },
@@ -577,7 +577,7 @@ export const OPENING_LESSONS: readonly OpeningLesson[] = [
     summary: 'Paul Morphy’s favorite fireworks! Sacrifice the b4 pawn to deflect Black’s Bishop and build a monstrous center.',
     keyIdea: 'Play 4.b4! Bxb4 5.c3 Ba5 6.d4 to seize the center and attack relentlessly.',
     xpReward: 60,
-    coinsReward: 50,
+    diamondReward: 50,
     steps: [
       { uci: 'e2e4', note: 'Open e4.' },
       { uci: 'e7e5', note: 'Black mirrors.' },

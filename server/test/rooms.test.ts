@@ -13,6 +13,44 @@ function createDuel(series = true) {
   return new Duel('ABC123', 'Sam', { mode: 'friend', series, seconds: 180, difficulty: 'Medium' }, 4);
 }
 
+test('legacy balances combine once across repeat purchases and rewards', () => {
+  const store = new AccountStore(null);
+  try {
+    const { account } = store.createGuest();
+    store['db'].prepare('UPDATE users SET coins = 275, gems = 100 WHERE id = ?').run(account.id);
+    assert.equal(store.getAccountProfile(account.id)!.diamonds, 375);
+    assert.equal(store.purchaseShopItem(account.id, 'board-midnight').ok, true);
+    assert.equal(store.getAccountProfile(account.id)!.diamonds, 25);
+    assert.equal(store.purchaseShopItem(account.id, 'board-midnight').ok, true);
+    assert.equal(store.claimQuest(account.id, 'daily-puzzle', '2026-12-31').ok, true);
+    assert.equal(store.getAccountProfile(account.id)!.diamonds, 115);
+  } finally {
+    store.close();
+  }
+});
+
+test('a single diamond wallet covers both shop tiers and keeps the bot streak separate', () => {
+  const store = new AccountStore(null);
+  try {
+    const { account } = store.createGuest();
+    const id = account.id;
+    assert.equal(store.purchaseShopItem(id, 'board-obsidian').ok, true);
+    assert.equal(store.getAccountProfile(id)!.diamonds, 160);
+    assert.equal(store.claimQuest(id, 'arena-victor', '2026-12-31').ok, true);
+    assert.equal(store.getAccountProfile(id)!.diamonds, 305);
+    const win = store.recordBotMatch(id, 'win', 'Easy')!;
+    assert.equal(win.diamondsAwarded, 50);
+    assert.equal(win.account.botWinStreak, 1);
+    assert.equal(win.account.winStreak, 0);
+    assert.equal(store.purchaseShopItem(id, 'board-midnight').ok, true);
+    assert.equal(store.getAccountProfile(id)!.diamonds, 5);
+    assert.equal(store.recordBotMatch(id, 'draw', 'Easy')!.account.botWinStreak, 1);
+    assert.equal(store.recordBotMatch(id, 'loss', 'Easy')!.account.botWinStreak, 0);
+  } finally {
+    store.close();
+  }
+});
+
 test('rejects illegal moves and turns belonging to the other seat', () => {
   const duel = createDuel();
   duel.move(1, { from: 'e2', to: 'e4' });
@@ -455,7 +493,7 @@ test('Normal best-of-three records both rounds and rewards without changing eith
       assert.equal(after.rating, account.rating);
       assert.equal(after.gamesPlayed, 0);
       assert.equal(after.poolRatings?.series, undefined);
-      assert.ok(after.coins > account.coins);
+      assert.ok(after.diamonds > account.diamonds);
       assert.deepEqual(env.store.getRecentMatches(account.id).map((m) => m.rated), [false, false]);
     }
   } finally {
@@ -526,7 +564,7 @@ for (const source of ['queue', 'friend'] as const) {
         const profile = env.store.getAccountProfile(a.account.id)!;
         assert.equal(profile.gamesPlayed, 0);
         assert.equal(profile.poolRatings?.series, undefined);
-        assert.ok(profile.coins > a.account.coins);
+        assert.ok(profile.diamonds > a.account.diamonds);
         assert.equal(env.store.getRating(b.account.id), 420);
         await next();
       }
@@ -594,7 +632,7 @@ test('leaving before the opening move forfeits the rated series exactly once', a
     assert.equal(env.store.getRating(b), 420);
     assert.equal(env.store.getAccountProfile(b)!.poolRatings?.series?.wins, 1);
     assert.equal(env.store.getRecentMatches(b).length, 1);
-    assert.equal(env.store.getAccountProfile(b)!.coins, 250);
+    assert.equal(env.store.getAccountProfile(b)!.diamonds, 300);
   } finally {
     await env.cleanup();
   }
@@ -611,7 +649,7 @@ test('departing while ahead between rounds preserves the round and awards the op
     await emitAction(bob, 'resign', undefined, state.matchId);
     assert.deepEqual((await first).wins, [1, 0]);
     await emitAction(bob, 'next', undefined, state.matchId);
-    const coins = env.store.getAccountProfile(b)!.coins;
+    const diamonds = env.store.getAccountProfile(b)!.diamonds;
     const ended = waitForEvent<RoomState>(bob, 'state', (s) => s.result?.reason === 'forfeit');
     alice.disconnect();
     const final = await ended;
@@ -619,7 +657,7 @@ test('departing while ahead between rounds preserves the round and awards the op
     assert.deepEqual(final.wins, [1, 2]);
     assert.deepEqual(final.ready, [false, false]);
     assert.equal(final.away, null);
-    assert.equal(env.store.getAccountProfile(b)!.coins, coins);
+    assert.equal(env.store.getAccountProfile(b)!.diamonds, diamonds);
     assert.equal(env.store.getAccountProfile(a)!.losses, 1);
     assert.equal(env.store.getAccountProfile(b)!.wins, 1);
     const history = env.store.getRecentMatches(b);
@@ -895,13 +933,13 @@ test('Auth + Guest lifecycle: Guest earns rated Elo, stays off public podium, th
     assert.notEqual(newCookie, guestCookie); // Session rotated
     const upgraded = (await upgradeRes.json()) as {
       upgradedGuest: boolean;
-      account: { id: string; kind: string; rating: number; coins: number; username: string };
+      account: { id: string; kind: string; rating: number; diamonds: number; username: string };
     };
     assert.equal(upgraded.upgradedGuest, true);
     assert.equal(upgraded.account.id, guestData.account.id);
     assert.equal(upgraded.account.kind, 'registered');
     assert.equal(upgraded.account.rating, 420);
-    assert.equal(upgraded.account.coins, guestData.account.coins + 85);
+    assert.equal(upgraded.account.diamonds, guestData.account.diamonds + 85);
 
     // Old guest session cookie must now be invalid
     const staleMe = (await (
@@ -944,7 +982,7 @@ test('Security & Anti-Abuse: abort guard, casual friend default, bot Elo isolati
       body: JSON.stringify({ username: 'GuardTest', email: 'guard@example.com', password: 'password123' }),
     });
     const cookie = extractCookie(reg);
-    const { account } = (await reg.json()) as { account: { id: string; rating: number; coins: number } };
+    const { account } = (await reg.json()) as { account: { id: string; rating: number; diamonds: number } };
 
     // 1. CSRF cross-origin POST rejected with 403
     const csrfRes = await fetch(`${env.url}/api/auth/logout`, {
@@ -953,23 +991,25 @@ test('Security & Anti-Abuse: abort guard, casual friend default, bot Elo isolati
     });
     assert.equal(csrfRes.status, 403);
 
-    // 2. Bot match updates isolated botRating & coins, NEVER PvP Elo
+    // 2. Bot match updates isolated botRating & diamonds, NEVER PvP Elo
     const botRes = await fetch(`${env.url}/api/matches/bot`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie },
       body: JSON.stringify({ outcome: 'win', difficulty: 'Hard' }),
     });
     assert.equal(botRes.status, 200);
-    const botData = (await botRes.json()) as { account: { rating: number; botRating: number; coins: number } };
+    const botData = (await botRes.json()) as { account: { rating: number; botRating: number; diamonds: number } };
     assert.equal(botData.account.rating, 400); // PvP Elo untouched!
     assert.ok(botData.account.botRating > 400);
-    assert.equal(botData.account.coins, account.coins + 50);
+    assert.equal(botData.account.diamonds, account.diamonds + 50);
+    assert.equal(account.diamonds, 300);
+    assert.ok(!('coins' in account) && !('gems' in account));
 
-    // 3. Server-authoritative shop rejects unaffordable item (350 coins > 300 coins), succeeds after quest claim
+    // 3. Server-authoritative shop rejects unaffordable item (400 diamonds > 350 diamonds), succeeds after quest claim
     const buyFail = await fetch(`${env.url}/api/shop/purchase`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie },
-      body: JSON.stringify({ sku: 'board-midnight' }),
+      body: JSON.stringify({ sku: 'trail-gold' }),
     });
     assert.equal(buyFail.status, 400);
 
@@ -990,12 +1030,12 @@ test('Security & Anti-Abuse: abort guard, casual friend default, bot Elo isolati
     const buyOk = await fetch(`${env.url}/api/shop/purchase`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie },
-      body: JSON.stringify({ sku: 'board-midnight' }),
+      body: JSON.stringify({ sku: 'trail-gold' }),
     });
     assert.equal(buyOk.status, 200);
-    const bought = (await buyOk.json()) as { account: { ownedIds: string[]; coins: number } };
-    assert.ok(bought.account.ownedIds.includes('board-midnight'));
-    assert.equal(bought.account.coins, 10); // 250 + 50 + 60 - 350 = 10
+    const bought = (await buyOk.json()) as { account: { ownedIds: string[]; diamonds: number } };
+    assert.ok(bought.account.ownedIds.includes('trail-gold'));
+    assert.equal(bought.account.diamonds, 10); // 300 + 50 + 60 - 400 = 10
 
     // 4. Abort guard (< 4 plies) on rated Quick-Play leaves Elo untouched
     const oppReg = await fetch(`${env.url}/api/auth/register`, {
@@ -1299,14 +1339,14 @@ test('Player search, public profile + achievements view, and add-friend from vie
         friendship: string;
         achievements: Array<{ id: string; title: string; unlocked: boolean; progress: number; target: number }>;
         email?: string;
-        coins?: number;
+        diamonds?: number;
       };
     };
     assert.equal(profData.ok, true);
     assert.equal(profData.profile.username, 'GambitHunter');
     assert.equal(profData.profile.friendship, 'none');
     assert.equal(profData.profile.email, undefined, 'Private email must never be leaked on public profile');
-    assert.equal(profData.profile.coins, undefined, 'Private coins must never be leaked on public profile');
+    assert.equal(profData.profile.diamonds, undefined, 'Private diamonds must never be leaked on public profile');
     assert.ok(profData.profile.achievements.length >= 6, 'Public profile should return achievements list');
     const goldAch = profData.profile.achievements.find((a) => a.id === 'gold-contender');
     assert.ok(goldAch, 'Expected gold-contender achievement entry');
@@ -1348,6 +1388,189 @@ test('Player search, public profile + achievements view, and add-friend from vie
     ).json()) as { profile: { friendship: string } };
     assert.equal(profFriends.profile.friendship, 'friends');
   } finally {
+    await env.cleanup();
+  }
+});
+
+test('Real-time SSE /api/challenges/stream pushes direct duel invites, declines, and cancellations', async () => {
+  const env = await startTestServer();
+  const acChallenger = new AbortController();
+  const acTarget = new AbortController();
+  try {
+    const chUser = env.store.registerAccount({
+      username: 'StreamHost',
+      email: 'streamhost@example.com',
+      passwordHash: 'test-hash-host',
+      displayName: 'StreamHost',
+    });
+    const tgUser = env.store.registerAccount({
+      username: 'StreamTarget',
+      email: 'streamtarget@example.com',
+      passwordHash: 'test-hash-target',
+      displayName: 'StreamTarget',
+    });
+    assert.equal(chUser.ok, true);
+    assert.equal(tgUser.ok, true);
+    if (!chUser.ok || !tgUser.ok) return;
+
+    const cHost = `${SESSION_COOKIE_NAME}=${encodeURIComponent(chUser.sessionToken)}`;
+    const cTarget = `${SESSION_COOKIE_NAME}=${encodeURIComponent(tgUser.sessionToken)}`;
+
+    // Establish accepted friendship via API
+    await fetch(`${env.url}/api/friends/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cHost },
+      body: JSON.stringify({ userId: tgUser.account.id }),
+    });
+    await fetch(`${env.url}/api/friends/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cTarget },
+      body: JSON.stringify({ requesterId: chUser.account.id, accept: true }),
+    });
+
+    // Helper to read SSE events from a fetch Response stream
+    const openStream = async (cookie: string, signal: AbortSignal) => {
+      const res = await fetch(`${env.url}/api/challenges/stream`, {
+        headers: { cookie },
+        signal,
+      });
+      assert.equal(res.status, 200);
+      assert.ok(res.body);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      const events: Array<{ event: string; data: unknown }> = [];
+      const waiters: Array<() => void> = [];
+
+      const pump = (async () => {
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+            let idx: number;
+            while ((idx = buf.indexOf('\n\n')) !== -1) {
+              const block = buf.slice(0, idx);
+              buf = buf.slice(idx + 2);
+              let ev = 'message';
+              let dataStr = '';
+              for (const line of block.split('\n')) {
+                if (line.startsWith('event:')) ev = line.slice(6).trim();
+                else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+              }
+              if (dataStr) {
+                events.push({ event: ev, data: JSON.parse(dataStr) });
+                while (waiters.length) waiters.shift()?.();
+              }
+            }
+          }
+        } catch {
+          // Stream aborted on cleanup
+        }
+      })();
+
+      const waitFor = async (predicate: (e: { event: string; data: unknown }) => boolean) => {
+        const deadline = Date.now() + 4000;
+        while (Date.now() < deadline) {
+          const found = events.find(predicate);
+          if (found) return found;
+          await new Promise<void>((resolve) => {
+            waiters.push(resolve);
+            setTimeout(resolve, 100);
+          });
+        }
+        throw new Error(`Timed out waiting for SSE event. Received: ${JSON.stringify(events)}`);
+      };
+
+      return { waitFor, pump };
+    };
+
+    const hostStream = await openStream(cHost, acChallenger.signal);
+    const targetStream = await openStream(cTarget, acTarget.signal);
+    await targetStream.waitFor((e) => e.event === 'challenges');
+
+    // Host opens a waiting room and sends direct challenge
+    const sHost = await env.connect(cHost);
+    const roomP = waitForEvent<RoomState>(sHost, 'state', (s) => s.names.length === 1);
+    sHost.emit(
+      'enter',
+      'StreamHost',
+      { mode: 'friend', seconds: 300, series: true, rated: false, difficulty: 'Medium' },
+      null,
+      1,
+    );
+    const room = await roomP;
+
+    const sendRes = await fetch(`${env.url}/api/challenges`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cHost },
+      body: JSON.stringify({
+        toUserId: tgUser.account.id,
+        roomCode: room.code,
+        options: room.options,
+      }),
+    });
+    assert.equal(sendRes.status, 200);
+    const sentBody = (await sendRes.json()) as { challenge: { id: string } };
+
+    // 1. Target immediately receives 'challenge' over SSE
+    const received = await targetStream.waitFor(
+      (e) => e.event === 'challenge' && (e.data as { id?: string }).id === sentBody.challenge.id,
+    );
+    assert.equal((received.data as { fromNickname: string }).fromNickname, 'StreamHost');
+
+    // 2. Target declines -> target gets 'challenge_removed' AND host gets 'challenge_declined'
+    const decRes = await fetch(`${env.url}/api/challenges/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cTarget },
+      body: JSON.stringify({ challengeId: sentBody.challenge.id, accept: false }),
+    });
+    assert.equal(decRes.status, 200);
+
+    await targetStream.waitFor(
+      (e) =>
+        e.event === 'challenge_removed' &&
+        (e.data as { id?: string }).id === sentBody.challenge.id,
+    );
+    const declined = await hostStream.waitFor(
+      (e) =>
+        e.event === 'challenge_declined' &&
+        (e.data as { roomCode?: string }).roomCode === room.code,
+    );
+    assert.equal((declined.data as { byNickname: string }).byNickname, 'StreamTarget');
+
+    // 3. Host sends another challenge, then cancels -> target receives 'challenge_removed'
+    const send2 = await fetch(`${env.url}/api/challenges`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cHost },
+      body: JSON.stringify({
+        toUserId: tgUser.account.id,
+        roomCode: room.code,
+        options: room.options,
+      }),
+    });
+    assert.equal(send2.status, 200);
+    const sent2Body = (await send2.json()) as { challenge: { id: string } };
+
+    await targetStream.waitFor(
+      (e) => e.event === 'challenge' && (e.data as { id?: string }).id === sent2Body.challenge.id,
+    );
+
+    const cancelRes = await fetch(`${env.url}/api/challenges/cancel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cHost },
+      body: JSON.stringify({ roomCode: room.code }),
+    });
+    assert.equal(cancelRes.status, 200);
+
+    await targetStream.waitFor(
+      (e) =>
+        e.event === 'challenge_removed' &&
+        (e.data as { id?: string }).id === sent2Body.challenge.id,
+    );
+  } finally {
+    acChallenger.abort();
+    acTarget.abort();
     await env.cleanup();
   }
 });

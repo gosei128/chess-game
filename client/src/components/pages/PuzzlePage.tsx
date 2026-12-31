@@ -39,12 +39,12 @@ import {
 import { MATE_GROUPS, MATE_LESSONS, type MateLesson } from '../../lib/mateLessons';
 import { soundEngine } from '../../lib/sfx';
 import { ChessBoard, type CheckmateFxState } from '../board/ChessBoard';
-import { GoldCoinIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
+import { DiamondIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
 
 interface PuzzlePageProps {
   preferences: UserPreferences;
   progression: ProgressionState;
-  onPuzzleSolved: (puzzleId: string, xp: number, coins: number) => void;
+  onPuzzleSolved: (puzzleId: string, xp: number, diamonds: number) => void;
   equippedOpeningId?: string | null;
   onEquipOpening?: (id: string | null) => void;
   onTryOpeningInNormalPlay?: (id: string) => void;
@@ -438,20 +438,20 @@ export function PuzzlePage({
         }
 
         setStatus('solved');
-        const { id, xpReward, coinsReward } = activeLesson;
+        const { id, xpReward, diamondReward } = activeLesson;
         if ('group' in activeLesson) {
           // Keep the final position visible so players can study the escape squares.
           soundEngine.playCheckmate(preferences.soundEnabled);
           if (!progression.solvedPuzzles.includes(`mate-${id}`)) {
-            onPuzzleSolved(`mate-${id}`, xpReward, coinsReward);
+            onPuzzleSolved(`mate-${id}`, xpReward, diamondReward);
           }
         } else {
-          soundEngine.playCoinReward(preferences.soundEnabled);
+          soundEngine.playDiamondReward(preferences.soundEnabled);
           if (!masteredOpenings.includes(id)) {
             const nextMastered = [...masteredOpenings, id];
             setMasteredOpenings(nextMastered);
             saveMasteredOpenings(nextMastered);
-            onPuzzleSolved(`opening-${id}`, xpReward, coinsReward);
+            onPuzzleSolved(`opening-${id}`, xpReward, diamondReward);
           }
         }
         return true;
@@ -543,9 +543,9 @@ export function PuzzlePage({
             soundEngine.playCheckmate(preferences.soundEnabled);
           }
         } else {
-          soundEngine.playCoinReward(preferences.soundEnabled);
+          soundEngine.playDiamondReward(preferences.soundEnabled);
         }
-        onPuzzleSolved(puzzle.id, puzzle.xpReward, puzzle.coinsReward);
+        onPuzzleSolved(puzzle.id, puzzle.xpReward, puzzle.diamondReward);
 
         if (mode === 'rush' && rushActive) {
           const nextScore = rushScore + 1;
@@ -727,7 +727,7 @@ export function PuzzlePage({
               </button>
             </div>
             <span className="hud-pill streak">
-              <WinStreakFlameIcon />
+              <WinStreakFlameIcon value={progression.puzzleStreak} />
               {inHandbook
                 ? `${lessons.filter(isMastered).length}/${lessons.length} Mastered`
                 : mode === 'rush'
@@ -1224,7 +1224,7 @@ export function PuzzlePage({
                   <div className="quest-rewards-row">
                     <span className="quest-reward-chip">+{puzzle.xpReward} XP</span>
                     <span className="quest-reward-chip">
-                      <GoldCoinIcon />+{puzzle.coinsReward}
+                      <DiamondIcon />+{puzzle.diamondReward}
                     </span>
                     <span className="quest-reward-chip">{puzzle.difficulty}</span>
                   </div>

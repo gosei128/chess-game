@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { WinStreakFlameIcon } from '../hud/ArcadeIcons';
 import {
   ArrowLeft,
   Award,
@@ -23,6 +24,7 @@ import {
 import type {
   AccountProfile,
   FriendEntry,
+  FriendPresenceStatus,
   PlayerAchievement,
   PlayerSearchResult,
   PoolRatingSummary,
@@ -35,10 +37,10 @@ import {
   searchPlayers,
   sendFriendRequest,
 } from '../../lib/socialClient';
+import { cn } from '../../lib/cn';
 import type { AuthModalMode } from '../hud/AuthModal';
 import { RankBadge, RankPill } from '../hud/RankBadge';
-import '../hud/FriendsHubCard.css';
-import './PlayerProfilePage.css';
+import { ChunkyButton, IvoryCard, PillBadge } from '../ui';
 
 interface PlayerProfilePageProps {
   playerIdOrUsername: string;
@@ -52,20 +54,26 @@ interface PlayerProfilePageProps {
   onOpenAuth?: (mode: AuthModalMode) => void;
 }
 
+const STATUS_DOT: Record<FriendPresenceStatus, string> = {
+  online: 'bg-mint',
+  'in-match': 'bg-amber',
+  offline: 'bg-[#9AA4B8]',
+};
+
 function AchievementIcon({ icon }: { icon: PlayerAchievement['icon'] }) {
   switch (icon) {
     case 'crown':
-      return <Crown />;
+      return <Crown className="size-[17px]" />;
     case 'flame':
-      return <Flame />;
+      return <Flame className="size-[17px]" />;
     case 'swords':
-      return <Swords />;
+      return <Swords className="size-[17px]" />;
     case 'shield':
-      return <Shield />;
+      return <Shield className="size-[17px]" />;
     case 'star':
-      return <Star />;
+      return <Star className="size-[17px]" />;
     default:
-      return <Trophy />;
+      return <Trophy className="size-[17px]" />;
   }
 }
 
@@ -105,7 +113,6 @@ export function PlayerProfilePage({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
-  // Quick player search bar in the page header
   const [query, setQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PlayerSearchResult[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -225,28 +232,28 @@ export function PlayerProfilePage({
           id: 'blitz',
           label: 'Blitz',
           sub: '3–5 min duels',
-          icon: <Flame />,
+          icon: <Flame className="size-[15px]" />,
           summary: profile.poolRatings.blitz,
         },
         {
           id: 'bullet',
           label: 'Bullet',
           sub: '1 min sprint',
-          icon: <Timer />,
+          icon: <Timer className="size-[15px]" />,
           summary: profile.poolRatings.bullet,
         },
         {
           id: 'series',
           label: 'Best of 3',
           sub: 'Series ladder',
-          icon: <Swords />,
+          icon: <Swords className="size-[15px]" />,
           summary: profile.poolRatings.series,
         },
         {
           id: 'bot',
-          label: 'Vs. King',
+          label: 'Vs. King Simon',
           sub: 'Bot ladder',
-          icon: <Bot />,
+          icon: <Bot className="size-[15px]" />,
           summary: profile.poolRatings.bot,
           fallbackElo: profile.botRating,
         },
@@ -254,21 +261,23 @@ export function PlayerProfilePage({
     : [];
 
   return (
-    <main className="subpage player-profile-page">
-      <div className="subpage-shell player-page-shell">
-        {/* Top Page Bar: Back + Quick Search Another Player */}
-        <header className="player-page-topbar">
-          <button type="button" className="soft player-back-btn" onClick={onBack}>
+    <main className="player-profile-page flex flex-1 justify-center px-[clamp(16px,3vw,40px)] pt-[clamp(20px,3vh,34px)] pb-24 lg:pb-12">
+      <div className="grid w-full max-w-[1120px] content-start gap-[18px]">
+        {/* Top Page Bar: Back + Quick Player Switcher */}
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <ChunkyButton variant="secondary" size="md" onClick={onBack}>
             <ArrowLeft />
             {backLabel}
-          </button>
+          </ChunkyButton>
 
-          <div className="player-quick-search">
-            <div className="friends-search-wrap">
-              <Search className="friends-search-ico" aria-hidden="true" />
+          <div className="relative w-full max-w-[300px]">
+            <div className="relative flex items-center">
+              <Search
+                className="pointer-events-none absolute left-3 size-4 text-muted"
+                aria-hidden="true"
+              />
               <input
                 type="text"
-                className="friends-search-input"
                 aria-label="Search another player"
                 placeholder="Find another player…"
                 value={query}
@@ -278,52 +287,63 @@ export function PlayerProfilePage({
                   setQuery(e.target.value);
                   setSearchOpen(true);
                 }}
+                className="mt-0 h-[42px] w-full rounded-[13px] border-2 border-sand bg-surface pr-9 pl-9 font-sans text-[13.5px] font-semibold text-ink placeholder:text-muted focus:border-cobalt focus:outline-none"
               />
               {query && (
                 <button
                   type="button"
-                  className="friends-search-clear"
                   onClick={() => {
                     setQuery('');
                     setSearchResults([]);
                   }}
                   aria-label="Clear player search"
+                  className="absolute right-1.5 grid size-7 min-h-7 place-items-center rounded-lg border-0 bg-transparent p-0 text-muted hover:bg-ink/5 hover:text-ink"
                 >
-                  <X />
+                  <X className="size-4" />
                 </button>
               )}
             </div>
 
             {searchOpen && query.trim().length > 0 && (
-              <div className="player-search-dropdown" role="listbox" aria-label="Matching players">
+              <div
+                role="listbox"
+                aria-label="Matching players"
+                className="absolute inset-x-0 top-[calc(100%+6px)] z-40 grid gap-1.5 rounded-2xl border-2 border-sand bg-surface p-2 shadow-lip-lg"
+              >
                 {searchResults.length === 0 ? (
-                  <p className="player-dropdown-empty">No players matched “{query.trim()}”</p>
+                  <p className="m-0 p-2.5 text-center text-xs font-bold text-muted">
+                    No players matched “{query.trim()}”
+                  </p>
                 ) : (
                   searchResults.map((p) => (
                     <button
                       key={p.id}
                       type="button"
-                      className="player-dropdown-row"
                       onMouseDown={(e) => {
                         e.preventDefault();
                         setQuery('');
                         setSearchOpen(false);
                         onSelectPlayer(p.id);
                       }}
+                      className="flex w-full items-center justify-start gap-2.5 rounded-xl border-2 border-transparent bg-surface-2 px-2.5 py-2 text-left transition-colors hover:border-cobalt hover:bg-cobalt-tint"
                     >
                       <img
                         src={`/assets/emote-${p.champion}.webp`}
                         alt=""
-                        className="player-dropdown-avatar"
+                        className="size-8 shrink-0 rounded-[9px] border-2 border-sand bg-surface object-contain"
                       />
-                      <span className="player-dropdown-copy">
-                        <b>{p.nickname}</b>
-                        <small>
+                      <span className="grid min-w-0 flex-1 gap-0.5">
+                        <b className="truncate font-sans text-[13px] leading-tight font-extrabold text-ink">
+                          {p.nickname}
+                        </b>
+                        <small className="inline-flex items-center gap-1 truncate font-mono text-[10.5px] font-bold text-muted">
                           <RankBadge rating={p.rating} size={13} />
                           {p.rating} Elo{p.username ? ` · @${p.username}` : ''}
                         </small>
                       </span>
-                      <span className="player-dropdown-go">View</span>
+                      <span className="shrink-0 rounded-lg border border-sand bg-surface px-2 py-1 font-sans text-[10.5px] leading-none font-extrabold uppercase text-cobalt">
+                        View
+                      </span>
                     </button>
                   ))
                 )}
@@ -333,32 +353,42 @@ export function PlayerProfilePage({
         </header>
 
         {loading ? (
-          <div className="dash-card player-state-card">
-            <strong>Loading player profile…</strong>
-            <p>Fetching Elo pools, achievements, and recent duels.</p>
-          </div>
+          <IvoryCard className="items-center gap-2.5 px-6 py-9 text-center">
+            <strong className="text-lg font-extrabold text-ink">Loading player profile…</strong>
+            <p className="m-0 text-sm text-muted">
+              Fetching Elo pools, achievements, and recent duels.
+            </p>
+          </IvoryCard>
         ) : !profile ? (
-          <div className="dash-card player-state-card">
-            <strong>Player not found</strong>
-            <p>This profile doesn’t exist or may have been removed.</p>
-            <button type="button" className="primary" onClick={onBack}>
+          <IvoryCard className="items-center gap-3 px-6 py-9 text-center">
+            <strong className="text-lg font-extrabold text-ink">Player not found</strong>
+            <p className="m-0 text-sm text-muted">
+              This profile doesn’t exist or may have been removed.
+            </p>
+            <ChunkyButton variant="primary" onClick={onBack}>
               Return to Play Hub
-            </button>
-          </div>
+            </ChunkyButton>
+          </IvoryCard>
         ) : (
           <>
             {/* Hero Identity Card */}
-            <section className="dash-card player-hero-card" aria-label="Player overview">
-              <div className="player-hero-left">
-                <div className="player-hero-avatar-wrap">
+            <IvoryCard
+              aria-label="Player overview"
+              className="flex-row flex-wrap items-center justify-between gap-4"
+            >
+              <div className="flex min-w-[260px] flex-1 items-center gap-4">
+                <div className="relative shrink-0">
                   <img
                     src={`/assets/emote-${profile.champion}.webp`}
                     alt=""
-                    className="player-hero-avatar"
                     decoding="async"
+                    className="size-[82px] rounded-[20px] border-2 border-sand bg-surface-2 object-contain"
                   />
                   <span
-                    className={'status-dot ' + profile.status}
+                    className={cn(
+                      'absolute right-0 bottom-0 size-3.5 rounded-full border-2 border-surface',
+                      STATUS_DOT[profile.status],
+                    )}
                     title={
                       profile.status === 'in-match'
                         ? 'In a live match'
@@ -369,44 +399,60 @@ export function PlayerProfilePage({
                   />
                 </div>
 
-                <div className="player-hero-copy">
-                  <div className="player-hero-title-row">
-                    <h1>{profile.nickname}</h1>
-                    <span className="pp-level-tag">Lv. {profile.level}</span>
-                    {profile.isSeed && <span className="pp-house-tag">House Rival</span>}
-                    <span className={'player-presence-badge ' + profile.status}>
-                      <i aria-hidden="true" />
+                <div className="grid min-w-0 gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="m-0 font-display text-[clamp(24px,2.6vw,34px)] leading-none font-normal text-ink">
+                      {profile.nickname}
+                    </h1>
+                    <PillBadge tone="cobalt">Lv. {profile.level}</PillBadge>
+                    {profile.isSeed && <PillBadge tone="amber">House Rival</PillBadge>}
+                    <PillBadge
+                      tone={
+                        profile.status === 'online'
+                          ? 'mint'
+                          : profile.status === 'in-match'
+                            ? 'amber'
+                            : 'neutral'
+                      }
+                      className="rounded-full"
+                    >
+                      <span
+                        className={cn('size-[7px] rounded-full', STATUS_DOT[profile.status])}
+                        aria-hidden="true"
+                      />
                       {profile.status === 'in-match'
                         ? 'In Match'
                         : profile.status === 'online'
                           ? 'Online'
                           : 'Offline'}
-                    </span>
+                    </PillBadge>
                   </div>
 
-                  <div className="player-hero-meta">
-                    {profile.username && <span className="pp-handle">@{profile.username}</span>}
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[12.5px] font-bold text-muted">
+                    {profile.username && (
+                      <span className="font-mono text-cobalt">@{profile.username}</span>
+                    )}
                     <RankPill rating={profile.rating} />
-                    <span className="player-elo-chip">
+                    <span className="rounded-[9px] border-2 border-sand bg-surface-2 px-2.5 py-1 font-mono text-xs leading-none font-extrabold text-ink">
                       {profile.rating}
                       {profile.provisional ? '?' : ''} Elo
                     </span>
-                    <span className="pp-joined">Joined {formatMemberSince(profile.createdAt)}</span>
+                    <span>Joined {formatMemberSince(profile.createdAt)}</span>
                   </div>
                 </div>
               </div>
 
-              <div className="player-hero-actions">
+              {/* Contextual Friend & Duel Actions */}
+              <div className="flex flex-wrap items-center gap-2">
                 {profile.friendship === 'self' ? (
-                  <span className="pp-status-pill">Your Profile</span>
+                  <PillBadge tone="neutral">Your Profile</PillBadge>
                 ) : profile.isSeed ? (
-                  <span className="pp-status-pill muted">Bot Ladder Rival</span>
+                  <PillBadge tone="neutral">Bot Ladder Rival</PillBadge>
                 ) : profile.friendship === 'friends' ? (
                   <>
                     {onChallengeFriend && (
-                      <button
-                        type="button"
-                        className="primary"
+                      <ChunkyButton
+                        variant="primary"
                         onClick={() =>
                           onChallengeFriend({
                             id: profile.id,
@@ -422,131 +468,158 @@ export function PlayerProfilePage({
                         }
                       >
                         <Swords /> Challenge
-                      </button>
+                      </ChunkyButton>
                     )}
                     {profile.activeRoomCode && onSpectate && (
-                      <button
-                        type="button"
-                        className="soft"
+                      <ChunkyButton
+                        variant="secondary"
                         onClick={() => onSpectate(profile.activeRoomCode!)}
                       >
                         <Eye /> Watch Live
-                      </button>
+                      </ChunkyButton>
                     )}
-                    <button
-                      type="button"
-                      className="soft"
+                    <ChunkyButton
+                      variant="secondary"
                       disabled={busy}
                       onClick={() => void handleRemove()}
                     >
                       <UserMinus /> Unfriend
-                    </button>
+                    </ChunkyButton>
                   </>
                 ) : profile.friendship === 'incoming' ? (
                   <>
-                    <button
-                      type="button"
-                      className="primary pp-accept-btn"
+                    <ChunkyButton
+                      variant="mint"
                       disabled={busy}
                       onClick={() => void handleRespond(true)}
                     >
                       <Check /> Accept Friend
-                    </button>
-                    <button
-                      type="button"
-                      className="soft"
+                    </ChunkyButton>
+                    <ChunkyButton
+                      variant="secondary"
                       disabled={busy}
                       onClick={() => void handleRespond(false)}
                     >
                       <X /> Decline
-                    </button>
+                    </ChunkyButton>
                   </>
                 ) : profile.friendship === 'outgoing' ? (
                   <>
-                    <span className="pp-status-pill pending">
+                    <PillBadge tone="amber" className="py-2">
                       <Clock /> Request Sent
-                    </span>
-                    <button
-                      type="button"
-                      className="soft"
+                    </PillBadge>
+                    <ChunkyButton
+                      variant="secondary"
                       disabled={busy}
                       onClick={() => void handleRemove()}
                     >
                       Cancel Request
-                    </button>
+                    </ChunkyButton>
                   </>
                 ) : (
-                  <button
-                    type="button"
-                    className="primary"
+                  <ChunkyButton
+                    variant="primary"
                     disabled={busy}
                     onClick={() => void handleAddFriend()}
                   >
                     {isRegisteredViewer ? <UserPlus /> : <UserCheck />}
                     {isRegisteredViewer ? 'Add Friend' : 'Sign In to Add'}
-                  </button>
+                  </ChunkyButton>
                 )}
               </div>
-            </section>
+            </IvoryCard>
 
             {notice && (
-              <p className={'pp-notice ' + notice.kind} role="status">
+              <p
+                role="status"
+                className={cn(
+                  'm-0 rounded-xl border-2 px-3 py-2 text-[12.5px] font-bold',
+                  notice.kind === 'ok'
+                    ? 'border-mint bg-mint-tint text-mint-lip'
+                    : 'border-crimson bg-crimson-tint text-crimson-lip',
+                )}
+              >
                 {notice.text}
               </p>
             )}
 
-            {/* Main 2-Column Stage: Left Stats + Achievements · Right Recent Duels */}
-            <div className="player-page-grid">
-              <div className="player-main-col">
-                {/* Performance & Rating Pools Card */}
-                <section className="dash-card player-card-block" aria-label="Ratings and stats">
-                  <div className="dash-card-head">
-                    <h2>
-                      <Trophy />
+            {/* Main 2-Column Stage */}
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.38fr)_minmax(290px,0.85fr)]">
+              <div className="grid min-w-0 gap-[18px]">
+                {/* Ratings & Performance Card */}
+                <IvoryCard aria-label="Ratings and stats" className="gap-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="inline-flex items-center gap-2 font-display text-[21px] leading-tight font-normal text-ink">
+                      <Trophy className="size-5 shrink-0 text-cobalt" />
                       Ratings &amp; Performance
                     </h2>
-                    <small>{totalGames} Total Duels</small>
+                    <span className="font-mono text-[11.5px] font-bold uppercase tracking-[0.05em] text-muted">
+                      {totalGames} Total Duels
+                    </span>
                   </div>
 
-                  <div className="pp-stats-grid">
-                    <div className="pp-stat">
-                      <span>Current Elo</span>
-                      <strong>{profile.rating}</strong>
-                    </div>
-                    <div className="pp-stat">
-                      <span>Peak Elo</span>
-                      <strong>{profile.peakRating}</strong>
-                    </div>
-                    <div className="pp-stat">
-                      <span>Record ({winRate}% W)</span>
-                      <strong>
+                  {/* 4 Core KPI Tiles */}
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    <IvoryCard tone="inset" className="gap-1 px-3 py-2.5">
+                      <span className="font-mono text-[10px] font-extrabold uppercase tracking-[0.05em] text-muted">
+                        Current Elo
+                      </span>
+                      <strong className="font-mono text-base leading-tight font-extrabold text-ink">
+                        {profile.rating}
+                      </strong>
+                    </IvoryCard>
+                    <IvoryCard tone="inset" className="gap-1 px-3 py-2.5">
+                      <span className="font-mono text-[10px] font-extrabold uppercase tracking-[0.05em] text-muted">
+                        Peak Elo
+                      </span>
+                      <strong className="font-mono text-base leading-tight font-extrabold text-ink">
+                        {profile.peakRating}
+                      </strong>
+                    </IvoryCard>
+                    <IvoryCard tone="inset" className="gap-1 px-3 py-2.5">
+                      <span className="font-mono text-[10px] font-extrabold uppercase tracking-[0.05em] text-muted">
+                        Record ({winRate}% W)
+                      </span>
+                      <strong className="font-mono text-[15px] leading-tight font-extrabold text-ink">
                         {profile.wins}W · {profile.losses}L · {profile.draws}D
                       </strong>
-                    </div>
-                    <div className="pp-stat">
-                      <span>Best Streak</span>
-                      <strong>
-                        <Flame className="pp-flame" /> {profile.bestStreak}
+                    </IvoryCard>
+                    <IvoryCard tone="inset" className="gap-1 px-3 py-2.5">
+                      <span className="font-mono text-[10px] font-extrabold uppercase tracking-[0.05em] text-muted">
+                        Best Streak
+                      </span>
+                      <strong className="inline-flex items-center gap-1 font-mono text-base leading-tight font-extrabold text-ink">
+                        <WinStreakFlameIcon />
+                        {profile.bestStreak}
                       </strong>
-                    </div>
+                    </IvoryCard>
                   </div>
 
-                  <div className="player-pools-grid">
+                  {/* 4 Rating Pool Cards */}
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                     {poolCards.map((pc) => {
                       const elo = pc.summary?.elo ?? pc.fallbackElo;
                       const games = pc.summary?.gamesPlayed ?? 0;
                       return (
-                        <div key={pc.id} className="player-pool-tile">
-                          <div className="player-pool-head">
-                            <span className="player-pool-ico">{pc.icon}</span>
-                            <div>
-                              <b>{pc.label}</b>
-                              <small>{pc.sub}</small>
+                        <IvoryCard key={pc.id} tone="inset" className="gap-2.5 p-3">
+                          <div className="flex items-center gap-2">
+                            <span className="grid size-[30px] shrink-0 place-items-center rounded-[9px] border-2 border-sand bg-surface text-cobalt">
+                              {pc.icon}
+                            </span>
+                            <div className="min-w-0">
+                              <b className="block truncate text-[12.5px] leading-tight font-extrabold text-ink">
+                                {pc.label}
+                              </b>
+                              <small className="block truncate text-[10.5px] font-semibold text-muted">
+                                {pc.sub}
+                              </small>
                             </div>
                           </div>
-                          <div className="player-pool-val">
-                            <strong>{elo !== undefined ? elo : '—'}</strong>
-                            <span>
+                          <div className="flex items-baseline justify-between gap-1.5">
+                            <strong className="font-mono text-lg leading-none font-extrabold text-ink">
+                              {elo !== undefined ? elo : '—'}
+                            </strong>
+                            <span className="font-mono text-[10.5px] font-bold text-muted">
                               {games > 0
                                 ? `${pc.summary!.wins}W-${pc.summary!.losses}L`
                                 : elo !== undefined
@@ -554,53 +627,89 @@ export function PlayerProfilePage({
                                   : 'Unrated'}
                             </span>
                           </div>
-                        </div>
+                        </IvoryCard>
                       );
                     })}
                   </div>
-                </section>
+                </IvoryCard>
 
                 {/* Achievements Showcase Card */}
-                <section className="dash-card player-card-block" aria-label="Achievements">
-                  <div className="dash-card-head">
-                    <h2>
-                      <Award />
+                <IvoryCard aria-label="Achievements" className="gap-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="inline-flex items-center gap-2 font-display text-[21px] leading-tight font-normal text-ink">
+                      <Award className="size-5 shrink-0 text-cobalt" />
                       Achievements
                     </h2>
-                    <div className="player-ach-meta">
-                      <span className="pp-ach-count">
-                        {unlockedCount} / {profile.achievements.length} Unlocked
-                      </span>
-                    </div>
+                    <PillBadge tone="cobalt">
+                      {unlockedCount} / {profile.achievements.length} Unlocked
+                    </PillBadge>
                   </div>
 
-                  <div className="pp-ach-grid">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     {profile.achievements.map((ach) => {
                       const pct = Math.min(
                         100,
                         Math.round((ach.progress / Math.max(1, ach.target)) * 100),
                       );
+                      const cardStyle = ach.unlocked
+                        ? ach.tier === 'gold'
+                          ? 'border-amber bg-surface shadow-lip-amber-sm'
+                          : ach.tier === 'diamond'
+                            ? 'border-mint bg-surface shadow-lip-mint-sm'
+                            : 'border-cobalt bg-surface shadow-lip-cobalt-sm'
+                        : 'border-sand bg-surface-2 opacity-80';
+                      const iconStyle = ach.unlocked
+                        ? ach.tier === 'gold'
+                          ? 'border-amber bg-amber-tint text-amber-ink'
+                          : ach.tier === 'diamond'
+                            ? 'border-mint bg-mint-tint text-mint-lip'
+                            : 'border-cobalt bg-cobalt-tint text-cobalt'
+                        : 'border-sand bg-surface text-muted';
+
                       return (
                         <div
                           key={ach.id}
-                          className={
-                            'pp-ach-card ' + ach.tier + (ach.unlocked ? ' unlocked' : ' locked')
-                          }
+                          className={cn(
+                            'flex items-start gap-2.5 rounded-[14px] border-2 p-2.5',
+                            cardStyle,
+                          )}
                         >
-                          <div className="pp-ach-ico" aria-hidden="true">
-                            {ach.unlocked ? <AchievementIcon icon={ach.icon} /> : <Lock />}
+                          <div
+                            aria-hidden="true"
+                            className={cn(
+                              'grid size-[34px] shrink-0 place-items-center rounded-[10px] border-2',
+                              iconStyle,
+                            )}
+                          >
+                            {ach.unlocked ? (
+                              <AchievementIcon icon={ach.icon} />
+                            ) : (
+                              <Lock className="size-[17px]" />
+                            )}
                           </div>
-                          <div className="pp-ach-body">
-                            <div className="pp-ach-top">
-                              <strong>{ach.title}</strong>
-                              <small>
+                          <div className="grid min-w-0 flex-1 gap-0.5">
+                            <div className="flex items-baseline justify-between gap-1.5">
+                              <strong className="text-[13px] leading-tight font-extrabold text-ink">
+                                {ach.title}
+                              </strong>
+                              <small
+                                className={cn(
+                                  'font-mono text-[10.5px] leading-none font-extrabold whitespace-nowrap',
+                                  ach.unlocked ? 'text-mint-lip' : 'text-muted',
+                                )}
+                              >
                                 {ach.unlocked ? 'Unlocked' : `${ach.progress}/${ach.target}`}
                               </small>
                             </div>
-                            <p>{ach.description}</p>
+                            <p className="m-0 text-[11.5px] leading-snug text-muted">
+                              {ach.description}
+                            </p>
                             {!ach.unlocked && (
-                              <div className="pp-ach-bar">
-                                <span style={{ width: `${pct}%` }} />
+                              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-sand">
+                                <span
+                                  className="block h-full rounded-full bg-cobalt"
+                                  style={{ width: `${pct}%` }}
+                                />
                               </div>
                             )}
                           </div>
@@ -608,35 +717,37 @@ export function PlayerProfilePage({
                       );
                     })}
                   </div>
-                </section>
+                </IvoryCard>
               </div>
 
               {/* Right Column: Recent Duels */}
-              <aside className="player-side-col">
-                <section className="dash-card player-card-block" aria-label="Recent duels">
-                  <div className="dash-card-head">
-                    <h2>
-                      <Swords />
+              <aside className="grid min-w-0 gap-[18px]">
+                <IvoryCard aria-label="Recent duels" className="gap-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="inline-flex items-center gap-2 font-display text-[21px] leading-tight font-normal text-ink">
+                      <Swords className="size-5 shrink-0 text-cobalt" />
                       Recent Duels
                     </h2>
-                    <small>
+                    <span className="font-mono text-[11.5px] font-bold uppercase tracking-[0.05em] text-muted">
                       {profile.recentMatches.length > 0
                         ? `Last ${profile.recentMatches.length}`
                         : '0 Recorded'}
-                    </small>
+                    </span>
                   </div>
 
                   {profile.recentMatches.length === 0 ? (
-                    <div className="friends-empty-box">
-                      <strong>No recent duels recorded</strong>
-                      <p>
+                    <IvoryCard tone="inset" className="items-center text-center">
+                      <strong className="text-[13.5px] font-extrabold text-ink">
+                        No recent duels recorded
+                      </strong>
+                      <p className="mt-1 text-xs text-muted">
                         {profile.friendship === 'friends'
                           ? `Challenge ${profile.nickname} to start a match history together!`
                           : `Recorded games played by ${profile.nickname} will appear here.`}
                       </p>
-                    </div>
+                    </IvoryCard>
                   ) : (
-                    <div className="player-duels-list">
+                    <div className="grid gap-2">
                       {profile.recentMatches.map((m) => {
                         const isWhite = m.whiteId === profile.id;
                         const opp = isWhite ? m.blackName : m.whiteName;
@@ -653,22 +764,40 @@ export function PlayerProfilePage({
                             ? eloAfter - eloBefore
                             : null;
                         return (
-                          <div key={m.id} className="pp-match-row">
-                            <span className={'hub-wl-badge ' + outcome}>
+                          <div
+                            key={m.id}
+                            className="flex min-w-0 items-center justify-between gap-2.5 rounded-xl border-2 border-sand bg-surface-2 px-2.5 py-2"
+                          >
+                            <span
+                              className={cn(
+                                'grid size-7 shrink-0 place-items-center rounded-[9px] font-mono text-xs leading-none font-extrabold',
+                                outcome === 'win'
+                                  ? 'bg-mint text-white'
+                                  : outcome === 'loss'
+                                    ? 'bg-crimson text-white'
+                                    : 'bg-sand text-ink',
+                              )}
+                            >
                               {outcome === 'win' ? 'W' : outcome === 'loss' ? 'L' : 'D'}
                             </span>
-                            <div className="pp-match-copy">
-                              <b>vs {opp}</b>
-                              <small>
+                            <div className="grid min-w-0 flex-1 gap-0.5">
+                              <b className="truncate font-sans text-[12.5px] leading-tight font-extrabold text-ink">
+                                vs {opp}
+                              </b>
+                              <small className="truncate font-mono text-[10.5px] font-semibold text-muted">
                                 {m.pool.toUpperCase()} · {Math.ceil(m.plyCount / 2)}m ·{' '}
                                 {formatRelativeTime(m.finishedAt)}
                               </small>
                             </div>
                             <span
-                              className={
-                                'hub-delta-tag ' +
-                                (delta !== null ? (delta >= 0 ? 'up' : 'down') : '')
-                              }
+                              className={cn(
+                                'shrink-0 rounded-lg border px-2 py-1 font-mono text-[11px] leading-none font-extrabold tabular-nums',
+                                delta !== null
+                                  ? delta >= 0
+                                    ? 'border-mint bg-mint-tint text-mint-lip'
+                                    : 'border-crimson bg-crimson-tint text-crimson-lip'
+                                  : 'border-sand bg-surface text-muted',
+                              )}
                             >
                               {delta !== null
                                 ? `${delta >= 0 ? '+' : ''}${delta}`
@@ -681,7 +810,7 @@ export function PlayerProfilePage({
                       })}
                     </div>
                   )}
-                </section>
+                </IvoryCard>
               </aside>
             </div>
           </>

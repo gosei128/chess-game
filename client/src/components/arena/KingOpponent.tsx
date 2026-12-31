@@ -66,7 +66,7 @@ export function KingOpponent({ moves, player, difficulty, result, reduced, muted
         <img key={greeting ? 'intro' : art + beat?.id}
           src={greeting ? '/king/speech/intro.webp' : `/king/${art}.webp`} alt="" draggable={false} />}
       <div className="king-speech">
-        <strong>King <span>· {difficulty}</span></strong>
+        <strong>King Simon <span>· {difficulty}</span></strong>
         <span aria-live="polite">{message}</span>
       </div>
     </div>

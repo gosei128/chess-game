@@ -1,5 +1,120 @@
 @import 'tailwindcss';
 
+/* ==========================================================================
+   TAILWIND CSS v4 — GRANDMASTER IVORY DESIGN TOKENS (@theme)
+   Generates semantic utilities: bg-ivory, bg-surface, border-sand, text-ink,
+   bg-cobalt, shadow-lip, shadow-lip-cobalt, font-display, font-mono, etc.
+   ========================================================================== */
+@theme {
+  /* Typography */
+  --font-display: 'Lilita One', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Flat Ivory Surfaces & Structural Borders */
+  --color-ivory: #F6F4EC;
+  --color-surface: #FFFFFF;
+  --color-surface-2: #EFECE1;
+  --color-surface-3: #E6E1D2;
+  --color-sand: #DFD9C7;
+  --color-sand-lip: #CFC8B2;
+  --color-ink: #1D2432;
+  --color-muted: #646E82;
+
+  /* Semantic Flat Brand & Status Colors */
+  --color-cobalt: #3B66FF;
+  --color-cobalt-hover: #4B74FF;
+  --color-cobalt-lip: #2145C7;
+  --color-cobalt-tint: #EBF0FF;
+
+  --color-tangerine: #FF8A1E;
+  --color-tangerine-lip: #CF6404;
+  --color-tangerine-ink: #291200;
+  --color-tangerine-tint: #FFF2E3;
+
+  --color-mint: #14BA7A;
+  --color-mint-lip: #0D8C5B;
+  --color-mint-tint: #E6F9F0;
+
+  --color-crimson: #F04452;
+  --color-crimson-lip: #BD2633;
+  --color-crimson-tint: #FEECEE;
+
+  --color-amber: #FFB800;
+  --color-amber-lip: #C98A00;
+  --color-amber-ink: #9E6200;
+  --color-amber-tint: #FFF7DB;
+
+  /* Chunky Tactile Bottom-Lip Elevations */
+  --shadow-lip-sm: 0 3px 0 #CFC8B2;
+  --shadow-lip: 0 4px 0 #CFC8B2;
+  --shadow-lip-lg: 0 6px 0 #CFC8B2;
+  --shadow-lip-cobalt-sm: 0 3px 0 #2145C7;
+  --shadow-lip-cobalt: 0 4px 0 #2145C7;
+  --shadow-lip-mint-sm: 0 3px 0 #0D8C5B;
+  --shadow-lip-mint: 0 4px 0 #0D8C5B;
+  --shadow-lip-amber-sm: 0 3px 0 #C98A00;
+  --shadow-lip-amber: 0 4px 0 #C98A00;
+  --shadow-lip-crimson: 0 4px 0 #BD2633;
+  --shadow-lip-tangerine: 0 4px 0 #CF6404;
+
+  /* Spring Press Timing */
+  --ease-tactile: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+
+  /* Floating Banner Enter / Exit Transitions */
+  --animate-banner-in: banner-slide-in 300ms cubic-bezier(0.18, 0.96, 0.32, 1.12) both;
+  --animate-banner-out: banner-slide-out 210ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes banner-slide-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(36px, -6px, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes banner-slide-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(32px, -4px, 0) scale(0.96);
+  }
+}
+
+@keyframes banner-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes banner-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-banner-in {
+    animation: banner-fade-in 140ms ease both;
+  }
+  .animate-banner-out {
+    animation: banner-fade-out 140ms ease forwards;
+  }
+}
+
+html[data-reduced-fx='true'] .animate-banner-in {
+  animation: banner-fade-in 140ms ease both;
+}
+
+html[data-reduced-fx='true'] .animate-banner-out {
+  animation: banner-fade-out 140ms ease forwards;
+}
+
 @font-face {
   font-family: 'Plus Jakarta Sans';
   font-style: normal;
@@ -6587,11 +6702,7 @@ body.dragging-piece * {
   will-change: transform;
 }
 
-.reward-hit-coins {
-  box-shadow: 0 0 0 2px #ffe066, 0 0 16px rgba(255, 212, 73, 0.65) !important;
-}
-
-.reward-hit-gems {
+.reward-hit-diamonds {
   box-shadow: 0 0 0 2px #7ce0ff, 0 0 16px rgba(57, 185, 248, 0.65) !important;
 }
 

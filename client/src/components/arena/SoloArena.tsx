@@ -106,7 +106,7 @@ interface SoloArenaProps {
   paused: boolean;
   onQuestEvent: (id: QuestId, delta?: number) => void;
   onPlaying: (playing: boolean) => void;
-  onAward: (xp: number, won: boolean, draw: boolean) => void;
+  onAward: (xp: number, won: boolean, draw: boolean) => Promise<number>;
   onContinue: (score: [number, number], complete: boolean) => void;
   onHome: () => void;
   onOpenAuth?: (mode: AuthModalMode) => void;
@@ -153,7 +153,7 @@ export function SoloArena({
   const trapCelebratedRef = useRef(false);
   const other: Seat = seat ? 0 : 1;
   const name = room?.names[seat] || preferences.nickname.trim() || 'Sam';
-  const opponent = room?.names[other] || (shared ? 'Player 2' : vsKing ? 'King' : 'Opponent');
+  const opponent = room?.names[other] || (shared ? 'Player 2' : vsKing ? 'King Simon' : 'Opponent');
   const rivalName = opponent === name ? opponent + ' (rival)' : opponent;
   const {
     state,
@@ -187,6 +187,7 @@ export function SoloArena({
   const [rewardPhase, setRewardPhase] = useState<'pending' | 'flying' | 'landed' | 'done'>('pending');
   const orientation = shared && preferences.autoFlipSolo ? state.turn : manual;
   const [pendingXp, setPendingXp] = useState(0);
+  const [diamondsEarned, setDiamondsEarned] = useState<number | null>(null);
   const clockStoreRef = useRef<MatchClockStore | null>(null);
   if (!clockStoreRef.current) {
     clockStoreRef.current = new MatchClockStore(roundSecs * 1000, roundSecs * 1000);
@@ -371,7 +372,7 @@ export function SoloArena({
         : pendingXp + (win ? 80 : draw ? 40 : 25);
       setPendingXp(earned);
       if (!spectator) {
-        onAward(earned, win, draw);
+        void onAward(earned, win, draw).then(setDiamondsEarned);
         if (win && earned > 0) onQuestEvent('arena-victor', 1);
       }
 
@@ -504,7 +505,7 @@ export function SoloArena({
   useEffect(() => {
     if (trapState?.completed && !trapCelebratedRef.current) {
       trapCelebratedRef.current = true;
-      soundEngine.playCoinReward(preferences.soundEnabled);
+      soundEngine.playDiamondReward(preferences.soundEnabled);
     } else if (state.moves.length === 0) {
       trapCelebratedRef.current = false;
     }
@@ -1424,7 +1425,7 @@ export function SoloArena({
           playerChampion={resolvedPlayerChamp}
           playerColor={player}
           playerRating={playerElo}
-          playerStreak={profile.winStreak}
+          playerStreak={vsKing ? profile.botWinStreak : profile.winStreak}
           playerSubtitle={<InlineRank rating={account?.rating ?? profile.rating} />}
           rivalName={rivalName}
           rivalChampion={resolvedRivalChamp}
@@ -1466,6 +1467,7 @@ export function SoloArena({
             phase={drawPhase}
             opponent={room ? rivalName : shared ? (state.turn === 'w' ? 'White' : 'Black') : name}
             reducedFx={preferences.reducedFx}
+            soundEnabled={preferences.soundEnabled}
             onAnswer={answerDraw}
             onFinish={draw.finish}
           />
@@ -1474,6 +1476,7 @@ export function SoloArena({
             phase="confirm"
             opponent={rivalName}
             reducedFx={preferences.reducedFx}
+            soundEnabled={preferences.soundEnabled}
             onAnswer={(offer) => offer ? confirm() : setPanel(null)}
             onFinish={() => setPanel(null)}
           />
@@ -1492,7 +1495,9 @@ export function SoloArena({
             moves={state.moves}
             profile={profile}
             pieceSet={preferences.pieceSet}
-            xp={pendingXp}
+            xp={spectator || (room && state.moves.length < MIN_RATED_PLIES) ? 0 : pendingXp}
+            diamondsEarned={diamondsEarned}
+            bot={vsKing}
             name={name}
             rival={rivalName}
             complete={complete}

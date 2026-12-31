@@ -1,3 +1,4 @@
+import { RewardIcon, type IconProps } from './RewardIcon';
 // Crisp custom SVG badges & arcade emblems for Chess Arcade (consistent stroke weight, zero raw emoji)
 
 export function ChessArcadeLogo() {
@@ -20,35 +21,22 @@ export function ChessArcadeLogo() {
   );
 }
 
-export function GoldCoinIcon({ className = 'h-5 w-5' }: { className?: string }) {
+export function DiamondIcon(props: IconProps) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-      <circle cx="12" cy="12" r="10" fill="#F5A623" stroke="#7A4806" strokeWidth="1.6" />
-      <circle cx="12" cy="12" r="7.4" fill="#FFD449" stroke="#D98213" strokeWidth="1.2" />
-      <path
-        d="M12 7.5V16.5M9.5 10.2C9.5 9.1 10.6 8.5 12 8.5C13.4 8.5 14.4 9.1 14.4 10.1C14.4 11.1 13.4 11.6 12 11.9C10.6 12.2 9.5 12.8 9.5 13.9C9.5 15 10.6 15.6 12 15.6C13.4 15.6 14.5 15 14.5 13.9"
-        stroke="#A45E08"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-export function BlueGemIcon({ className = 'h-5 w-5' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-      <path
-        d="M6.5 4.5H17.5L22 9.8L12 20.5L2 9.8L6.5 4.5Z"
-        fill="#39B9F8"
-        stroke="#0D4B7A"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-      <path d="M6.5 4.5L9 9.8L12 20.5L15 9.8L17.5 4.5" stroke="#9BE2FF" strokeWidth="1.2" strokeLinejoin="round" />
-      <path d="M2 9.8H22" stroke="#9BE2FF" strokeWidth="1.2" />
-      <path d="M9 9.8L12 4.5L15 9.8H9Z" fill="#A6E6FF" fillOpacity="0.65" />
-    </svg>
+    <RewardIcon kind="diamond" {...props}>
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M6.5 4.5H17.5L22 9.8L12 20.5L2 9.8L6.5 4.5Z"
+          fill="#39B9F8"
+          stroke="#0D4B7A"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <path d="M6.5 4.5L9 9.8L12 20.5L15 9.8L17.5 4.5" stroke="#9BE2FF" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M2 9.8H22" stroke="#9BE2FF" strokeWidth="1.2" />
+        <path d="M9 9.8L12 4.5L15 9.8H9Z" fill="#A6E6FF" fillOpacity="0.65" />
+      </svg>
+    </RewardIcon>
   );
 }
 
@@ -110,20 +98,22 @@ export function IronShieldCrest({ className = 'h-4 w-4' }: { className?: string 
   );
 }
 
-export function WinStreakFlameIcon({ className = 'h-4 w-4' }: { className?: string }) {
+export function WinStreakFlameIcon(props: IconProps) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-      <path
-        d="M12.5 2.5C12.5 2.5 17.5 6.8 17.5 12.4C17.5 16.4 14.9 19.8 11.8 20.5C8.1 20.2 5.5 17.2 5.5 13.4C5.5 10.2 7.3 7.7 9 6.2C8.7 8.4 9.7 9.6 10.6 10.2C10.1 7.4 11 4.4 12.5 2.5Z"
-        fill="#FF8C24"
-        stroke="#6B2804"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M12.2 11.2C12.2 11.2 14.5 13.2 14.5 15.6C14.5 17.4 13.3 18.8 11.8 19C10.1 18.8 9 17.5 9 15.8C9 14.2 10.2 12.6 12.2 11.2Z"
-        fill="#FFE059"
-      />
-    </svg>
+    <RewardIcon kind="streak" {...props}>
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M12.5 2.5C12.5 2.5 17.5 6.8 17.5 12.4C17.5 16.4 14.9 19.8 11.8 20.5C8.1 20.2 5.5 17.2 5.5 13.4C5.5 10.2 7.3 7.7 9 6.2C8.7 8.4 9.7 9.6 10.6 10.2C10.1 7.4 11 4.4 12.5 2.5Z"
+          fill="#FF8C24"
+          stroke="#6B2804"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M12.2 11.2C12.2 11.2 14.5 13.2 14.5 15.6C14.5 17.4 13.3 18.8 11.8 19C10.1 18.8 9 17.5 9 15.8C9 14.2 10.2 12.6 12.2 11.2Z"
+          fill="#FFE059"
+        />
+      </svg>
+    </RewardIcon>
   );
 }

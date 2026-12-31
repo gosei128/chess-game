@@ -326,7 +326,7 @@ export async function handleApiRequest(
     return true;
   }
 
-  // ---- Bot Practice Match (Isolated bot pool + XP + daily-capped coins; NEVER alters PvP Elo) ----
+  // ---- Bot Practice Match (Isolated bot pool + XP + daily-capped diamonds; NEVER alters PvP Elo) ----
   if (method === 'POST' && url === '/api/matches/bot') {
     if (!actionLimiter.allow(ip)) {
       sendJson(res, 429, { ok: false, error: 'Slow down — too many match reports.' });
@@ -592,6 +592,60 @@ export async function handleApiRequest(
     return true;
   }
 
+  // ---- Real-Time Challenge Invite Stream (SSE) ----
+  if (method === 'GET' && url === '/api/challenges/stream') {
+    const account = store.resolveSession(rawToken);
+    if (!account || account.kind !== 'registered') {
+      sendJson(res, 403, { ok: false, error: 'Sign in with a free account for live invites.' });
+      return true;
+    }
+
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const subscribed = presenceHub.subscribeUser(account.id, res);
+    if (!subscribed) {
+      res.write(`event: error\ndata: ${JSON.stringify({ error: 'Stream capacity reached' })}\n\n`);
+      res.end();
+      return true;
+    }
+
+    const roomsHandle = getRooms();
+    const initial = presenceHub.getIncomingChallenges(
+      account.id,
+      roomsHandle ? (code) => roomsHandle.hasWaitingRoom(code) : undefined,
+    );
+    res.write(`event: challenges\ndata: ${JSON.stringify({ challenges: initial })}\n\n`);
+
+    const keepAlive = setInterval(() => {
+      if (res.writableEnded || res.destroyed) {
+        clearInterval(keepAlive);
+        presenceHub.unsubscribeUser(account.id, res);
+        return;
+      }
+      presenceHub.touch(`sse_${account.id}`, account.id);
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(keepAlive);
+        presenceHub.unsubscribeUser(account.id, res);
+      }
+    }, 25_000);
+    keepAlive.unref();
+
+    const cleanup = () => {
+      clearInterval(keepAlive);
+      presenceHub.unsubscribeUser(account.id, res);
+    };
+    req.on('close', cleanup);
+    req.on('aborted', cleanup);
+    return true;
+  }
+
   // ---- Direct Friend Challenge (uses challenger's waiting room) ----
   if (method === 'POST' && url === '/api/challenges') {
     if (!actionLimiter.allow(ip)) {
@@ -678,6 +732,7 @@ export async function handleApiRequest(
       return true;
     }
     if (!accept) {
+      presenceHub.notifyChallengeDeclined(challenge, account.nickname);
       sendJson(res, 200, { ok: true });
       return true;
     }
@@ -687,6 +742,28 @@ export async function handleApiRequest(
       return true;
     }
     sendJson(res, 200, { ok: true, challenge });
+    return true;
+  }
+
+  // ---- Cancel Pending Challenges for a Waiting Room ----
+  if (method === 'POST' && url === '/api/challenges/cancel') {
+    if (!actionLimiter.allow(ip)) {
+      sendJson(res, 429, { ok: false, error: 'Too many requests.' });
+      return true;
+    }
+    const account = store.resolveSession(rawToken);
+    if (!account || account.kind !== 'registered') {
+      sendJson(res, 403, { ok: false, error: 'Not authenticated.' });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const roomCode = typeof body.roomCode === 'string' ? body.roomCode.trim().toUpperCase() : '';
+    if (!roomCode) {
+      sendJson(res, 400, { ok: false, error: 'Missing roomCode.' });
+      return true;
+    }
+    const removed = presenceHub.cancelChallengesForRoom(roomCode, account.id);
+    sendJson(res, 200, { ok: true, removed });
     return true;
   }
 

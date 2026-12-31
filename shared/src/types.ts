@@ -209,8 +209,8 @@ export interface AccountProfile {
   };
   level: number;
   xp: number;
-  coins: number;
-  gems: number;
+  diamonds: number;
+  botWinStreak: number;
   wins: number;
   losses: number;
   draws: number;

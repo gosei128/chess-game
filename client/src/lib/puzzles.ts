@@ -12,7 +12,7 @@ export interface TacticalPuzzle {
   /** Alternating player move, forced opponent reply, player move... in UCI form (e.g. 'd1d8') */
   line: readonly string[];
   xpReward: number;
-  coinsReward: number;
+  diamondReward: number;
 }
 
 export const TACTICAL_PUZZLES: readonly TacticalPuzzle[] = [
@@ -27,7 +27,7 @@ export const TACTICAL_PUZZLES: readonly TacticalPuzzle[] = [
     hintSquare: 'd1',
     line: ['d1d8'],
     xpReward: 40,
-    coinsReward: 35,
+    diamondReward: 35,
   },
   {
     id: 'arabian-mate',
@@ -40,7 +40,7 @@ export const TACTICAL_PUZZLES: readonly TacticalPuzzle[] = [
     hintSquare: 'a7',
     line: ['a7h7'],
     xpReward: 45,
-    coinsReward: 40,
+    diamondReward: 40,
   },
   {
     id: 'black-back-rank',
@@ -53,7 +53,7 @@ export const TACTICAL_PUZZLES: readonly TacticalPuzzle[] = [
     hintSquare: 'c8',
     line: ['c8c1'],
     xpReward: 45,
-    coinsReward: 40,
+    diamondReward: 40,
   },
   {
     id: 'kiss-of-death',
@@ -66,7 +66,7 @@ export const TACTICAL_PUZZLES: readonly TacticalPuzzle[] = [
     hintSquare: 'f6',
     line: ['f6g7'],
     xpReward: 45,
-    coinsReward: 40,
+    diamondReward: 40,
   },
   {
     id: 'smothered-crown',
@@ -79,7 +79,7 @@ export const TACTICAL_PUZZLES: readonly TacticalPuzzle[] = [
     hintSquare: 'g5',
     line: ['g5f7'],
     xpReward: 55,
-    coinsReward: 45,
+    diamondReward: 45,
   },
   {
     id: 'scholars-strike',
@@ -92,7 +92,7 @@ export const TACTICAL_PUZZLES: readonly TacticalPuzzle[] = [
     hintSquare: 'f3',
     line: ['f3f7'],
     xpReward: 45,
-    coinsReward: 40,
+    diamondReward: 40,
   },
   {
     id: 'anastasia-edge',
@@ -105,7 +105,7 @@ export const TACTICAL_PUZZLES: readonly TacticalPuzzle[] = [
     hintSquare: 'a3',
     line: ['a3h3'],
     xpReward: 55,
-    coinsReward: 50,
+    diamondReward: 50,
   },
   {
     id: 'black-smothered',
@@ -118,7 +118,7 @@ export const TACTICAL_PUZZLES: readonly TacticalPuzzle[] = [
     hintSquare: 'g4',
     line: ['g4f2'],
     xpReward: 60,
-    coinsReward: 50,
+    diamondReward: 50,
   },
   {
     id: 'royal-knight-fork',
@@ -131,7 +131,7 @@ export const TACTICAL_PUZZLES: readonly TacticalPuzzle[] = [
     hintSquare: 'b5',
     line: ['b5c7', 'e8e7', 'c7a8'],
     xpReward: 65,
-    coinsReward: 55,
+    diamondReward: 55,
   },
   {
     id: 'royal-skewer',
@@ -144,7 +144,7 @@ export const TACTICAL_PUZZLES: readonly TacticalPuzzle[] = [
     hintSquare: 'a1',
     line: ['a1a8', 'd8e7', 'a8h8'],
     xpReward: 70,
-    coinsReward: 60,
+    diamondReward: 60,
   },
   {
     id: 'queen-sac-corridor',
@@ -157,7 +157,7 @@ export const TACTICAL_PUZZLES: readonly TacticalPuzzle[] = [
     hintSquare: 'e2',
     line: ['e2e8', 'a8e8', 'e1e8'],
     xpReward: 85,
-    coinsReward: 75,
+    diamondReward: 75,
   },
   {
     id: 'dark-queen-sac',
@@ -170,6 +170,6 @@ export const TACTICAL_PUZZLES: readonly TacticalPuzzle[] = [
     hintSquare: 'e7',
     line: ['e7e1', 'a1e1', 'e8e1'],
     xpReward: 90,
-    coinsReward: 80,
+    diamondReward: 80,
   },
 ];

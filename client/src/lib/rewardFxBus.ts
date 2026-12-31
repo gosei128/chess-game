@@ -1,4 +1,4 @@
-export type RewardKind = 'coins' | 'gems' | 'xp';
+export type RewardKind = 'diamonds' | 'xp';
 
 export interface RewardOrigin {
   x: number;
@@ -6,8 +6,7 @@ export interface RewardOrigin {
 }
 
 export interface RewardBurstRequest {
-  coins?: number;
-  gems?: number;
+  diamonds?: number;
   xp?: number;
   origin?: RewardOrigin;
   /** Prefer HUD targets inside an open <dialog> (e.g. GameOverModal). */

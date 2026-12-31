@@ -3,6 +3,7 @@ import { isOpenRatedSeries } from '@arcade-chess/shared';
 import type {
   AccountProfile,
   BoardThemeId,
+  FriendChallenge,
   FriendEntry,
   MatchOptions,
   PennantFrameId,
@@ -13,6 +14,10 @@ import { type Section } from './components/hud/TopNavBar';
 import { SidebarNav } from './components/hud/SidebarNav';
 import type { AuthModalMode } from './components/hud/AuthModal';
 import { Dialog } from './components/hud/NavOverlays';
+import {
+  DuelInviteBanner,
+  type OutgoingDuelInvite,
+} from './components/hud/DuelInviteBanner';
 import { RewardClaimOverlay } from './components/hud/RewardClaimOverlay';
 import { emitRewardClaim, getElementCenter, type RewardOrigin } from './lib/rewardFxBus';
 import { loadPreferences, savePreferences } from './lib/preferences';
@@ -25,6 +30,11 @@ import {
   recordServerBotMatch,
   updateServerProfile,
 } from './lib/accountClient';
+import {
+  cancelFriendChallenge,
+  respondFriendChallenge,
+  sendFriendChallenge,
+} from './lib/socialClient';
 import {
   QUEST_DEFS,
   advanceQuest,
@@ -40,6 +50,7 @@ import {
   loadEquippedOpeningId,
   saveEquippedOpeningId,
 } from './lib/openingLessons';
+import { useChallengeInvites } from './hooks/useChallengeInvites';
 import { useFriendRoom } from './hooks/useFriendRoom';
 
 const SoloArena = lazy(() =>
@@ -88,6 +99,7 @@ const invite =
     .slice(0, 6) || '';
 
 const SESSION_HINT_KEY = 'arcade-chess:has-session:v1';
+const EMPTY_CHALLENGES: FriendChallenge[] = [];
 
 function readInitialEnteredHub(): boolean {
   if (invite) return true;
@@ -111,7 +123,7 @@ function writeSessionHint(active: boolean) {
 export default function App() {
   const [preferences, setPreferences] = useState(loadPreferences);
   const [profile, setProfile] = useState(loadArcadeProfile);
-  const [pendingDisplay, setPendingDisplay] = useState({ coins: 0, gems: 0, xp: 0 });
+  const [pendingDisplay, setPendingDisplay] = useState({ diamonds: 0, xp: 0 });
   const pendingResetTimerRef = useRef<number | null>(null);
   const profileRef = useRef(profile);
   profileRef.current = profile;
@@ -123,7 +135,13 @@ export default function App() {
   const [viewedPlayerId, setViewedPlayerId] = useState<string | null>(() => readPlayerHash());
   const [playerBackSection, setPlayerBackSection] = useState<Section | null>(null);
   const [friendsRefresh, setFriendsRefresh] = useState(0);
-  const [pendingChallengeFriend, setPendingChallengeFriend] = useState<FriendEntry | null>(null);
+  const [outgoingInvite, setOutgoingInvite] = useState<OutgoingDuelInvite | null>(null);
+  const [busyChallengeId, setBusyChallengeId] = useState<string | null>(null);
+  const [inviteNotice, setInviteNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(
+    null,
+  );
+  const pendingOutgoingTargetRef = useRef<FriendEntry | null>(null);
+  const inviteNoticeTimerRef = useRef<number | null>(null);
   const [section, setSection] = useState<Section | 'Settings' | 'PlayerProfile' | 'Leave' | null>(() =>
     location.hash === '#settings'
       ? 'Settings'
@@ -146,8 +164,8 @@ export default function App() {
       level: next.level,
       xp: next.xp,
       xpToNext: Math.max(250, Math.round(250 * Math.pow(1.12, Math.max(0, next.level - 1)))),
-      coins: next.coins,
-      gems: next.gems,
+      diamonds: next.diamonds,
+      botWinStreak: next.botWinStreak,
       winStreak: next.winStreak,
       rating: next.rating,
     }));
@@ -170,6 +188,189 @@ export default function App() {
   const online = room?.names.length === 2;
   const match = online ? room.options : options;
   const atRisk = !!room && !friend.spectator && isOpenRatedSeries(room);
+
+  const showInviteNotice = useCallback((kind: 'info' | 'error', text: string) => {
+    setInviteNotice({ kind, text });
+    if (inviteNoticeTimerRef.current) window.clearTimeout(inviteNoticeTimerRef.current);
+    inviteNoticeTimerRef.current = window.setTimeout(() => {
+      inviteNoticeTimerRef.current = null;
+      setInviteNotice(null);
+    }, 5000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (inviteNoticeTimerRef.current) window.clearTimeout(inviteNoticeTimerRef.current);
+    };
+  }, []);
+
+  const {
+    incomingChallenges,
+    declinedEvent,
+    clearDeclinedEvent,
+    removeLocalChallenge,
+  } = useChallengeInvites(
+    account?.kind === 'registered',
+    account?.id,
+    preferences.soundEnabled,
+  );
+
+  // Dispatch direct server challenge the moment the host's waiting room code is ready
+  useEffect(() => {
+    const target = pendingOutgoingTargetRef.current;
+    if (!target || !room?.code || room.names.length !== 1) return;
+    pendingOutgoingTargetRef.current = null;
+    void sendFriendChallenge(target.id, room.code, room.options).then((res) => {
+      if (res.ok) {
+        setOutgoingInvite({
+          target,
+          roomCode: room.code,
+          status: 'sent',
+          message: 'Waiting for them to accept…',
+          options: room.options,
+        });
+      } else {
+        setOutgoingInvite({
+          target,
+          roomCode: room.code,
+          status: 'error',
+          message: res.error ?? 'Could not send invite — share room code instead.',
+          options: room.options,
+        });
+      }
+    });
+  }, [room?.code, room?.names.length, room?.options]);
+
+  // Clear outgoing invite banner as soon as the friend joins or the waiting room closes
+  useEffect(() => {
+    if (online) {
+      pendingOutgoingTargetRef.current = null;
+      setOutgoingInvite(null);
+    }
+  }, [online]);
+
+  useEffect(() => {
+    if (!room && !friend.connecting && !pendingOutgoingTargetRef.current) {
+      setOutgoingInvite((prev) => (prev && prev.status !== 'error' ? null : prev));
+    }
+  }, [room, friend.connecting]);
+
+  useEffect(() => {
+    if (!friend.problem || !pendingOutgoingTargetRef.current) return;
+    pendingOutgoingTargetRef.current = null;
+    setOutgoingInvite(null);
+    showInviteNotice('error', friend.problem);
+  }, [friend.problem, showInviteNotice]);
+
+  // Handle instant decline push from the invited friend
+  useEffect(() => {
+    if (!declinedEvent) return;
+    clearDeclinedEvent();
+    if (
+      outgoingInvite &&
+      (!declinedEvent.roomCode || outgoingInvite.roomCode === declinedEvent.roomCode)
+    ) {
+      pendingOutgoingTargetRef.current = null;
+      setOutgoingInvite(null);
+      if (room && room.names.length === 1) {
+        friend.leave();
+      }
+    }
+    showInviteNotice('info', `${declinedEvent.byNickname} declined your duel invite.`);
+  }, [declinedEvent, clearDeclinedEvent, outgoingInvite, room, friend, showInviteNotice]);
+
+  const handleDirectDuelInvite = useCallback(
+    (target: FriendEntry, customOptions?: Partial<MatchOptions>) => {
+      if (account?.kind !== 'registered') {
+        setAuthModal(account?.kind === 'guest' ? 'register' : 'login');
+        return;
+      }
+      if (outgoingInvite?.roomCode) {
+        void cancelFriendChallenge(outgoingInvite.roomCode);
+      }
+      const nextOpts: MatchOptions = {
+        mode: 'friend',
+        series: customOptions?.series ?? true,
+        escalating: customOptions?.escalating ?? false,
+        rated: customOptions?.rated ?? false,
+        seconds: customOptions?.seconds ?? 300,
+        increment: customOptions?.increment ?? 0,
+        difficulty: 'Medium',
+        playerColor: customOptions?.playerColor ?? 'w',
+      };
+      const displayName = preferences.nickname.trim() || account.nickname || 'Sam';
+      pendingOutgoingTargetRef.current = target;
+      setOutgoingInvite({
+        target,
+        roomCode: null,
+        status: 'opening',
+        message: 'Sending duel invite…',
+        options: nextOpts,
+      });
+      void friend.enter(displayName, nextOpts, null);
+    },
+    [account, friend, outgoingInvite?.roomCode, preferences.nickname],
+  );
+
+  const handleCancelOutgoingInvite = useCallback(() => {
+    const activeCode = outgoingInvite?.roomCode ?? room?.code ?? null;
+    if (activeCode) {
+      void cancelFriendChallenge(activeCode);
+    }
+    pendingOutgoingTargetRef.current = null;
+    setOutgoingInvite(null);
+    if (room && room.names.length === 1) {
+      friend.leave();
+    }
+  }, [friend, outgoingInvite?.roomCode, room]);
+
+  const handleAcceptChallenge = useCallback(
+    async (ch: FriendChallenge) => {
+      setBusyChallengeId(ch.id);
+      const res = await respondFriendChallenge(ch.id, true);
+      setBusyChallengeId(null);
+      removeLocalChallenge(ch.id);
+      if (!res.ok || !res.challenge) {
+        showInviteNotice('error', res.error ?? 'This duel invite expired or was cancelled.');
+        return;
+      }
+      if (outgoingInvite?.roomCode) {
+        void cancelFriendChallenge(outgoingInvite.roomCode);
+      }
+      pendingOutgoingTargetRef.current = null;
+      setOutgoingInvite(null);
+      setViewedPlayerId(null);
+      setPlayerBackSection(null);
+      setSection(null);
+      if (location.hash === '#settings' || location.hash.startsWith('#player/')) {
+        history.replaceState(null, '', location.pathname + location.search);
+      }
+      const displayName = preferences.nickname.trim() || account?.nickname || 'Sam';
+      void friend.enter(
+        displayName,
+        { ...res.challenge.options, mode: 'friend' },
+        res.challenge.roomCode,
+      );
+    },
+    [
+      account?.nickname,
+      friend,
+      outgoingInvite?.roomCode,
+      preferences.nickname,
+      removeLocalChallenge,
+      showInviteNotice,
+    ],
+  );
+
+  const handleDeclineChallenge = useCallback(
+    async (ch: FriendChallenge) => {
+      setBusyChallengeId(ch.id);
+      await respondFriendChallenge(ch.id, false);
+      setBusyChallengeId(null);
+      removeLocalChallenge(ch.id);
+    },
+    [removeLocalChallenge],
+  );
   const [leaving, setLeaving] = useState(false);
   const [equippedOpeningId, setEquippedOpeningId] = useState<string | null>(loadEquippedOpeningId);
   const [puzzleInitialMode, setPuzzleInitialMode] = useState<'practice' | 'openings'>('practice');
@@ -192,7 +393,7 @@ export default function App() {
     });
   }, [applyServerAccount]);
 
-  // Refresh server account right after an online match finishes so Elo, coins & XP update live
+  // Refresh server account right after an online match finishes so Elo, diamonds & XP update live
   useEffect(() => {
     if (!room?.result) return;
     const timer = window.setTimeout(() => {
@@ -293,15 +494,12 @@ export default function App() {
     }
   }, [playerBackSection]);
 
-  const handleChallengeFromProfile = useCallback((target: FriendEntry) => {
-    setViewedPlayerId(null);
-    setPlayerBackSection(null);
-    setSection(null);
-    if (location.hash.startsWith('#player/')) {
-      history.replaceState(null, '', location.pathname + location.search);
-    }
-    setPendingChallengeFriend(target);
-  }, []);
+  const handleChallengeFromProfile = useCallback(
+    (target: FriendEntry) => {
+      handleDirectDuelInvite(target);
+    },
+    [handleDirectDuelInvite],
+  );
 
   const handleSpectateFromProfile = useCallback(
     (roomCode: string) => {
@@ -340,30 +538,41 @@ export default function App() {
   );
 
   const award = useCallback(
-    (xp: number, won: boolean, draw: boolean) => {
+    async (xp: number, won: boolean, draw: boolean) => {
+      const bot = !online && options?.mode === 'bot';
+      const reward = bot ? (won ? 50 : draw ? 30 : 20) : (won ? 85 : draw ? 45 : 30);
+      setPlaying(false);
+      setSection(null);
       if (!online) {
-        setProfile((p) => applyXpReward(p, xp, won, won ? 85 : draw ? 45 : 30));
+        setProfile((p) => {
+          const next = applyXpReward(p, xp, won, reward);
+          if (bot) return {
+            ...next,
+            winStreak: p.winStreak,
+            botWinStreak: won ? p.botWinStreak + 1 : draw ? p.botWinStreak : 0,
+          };
+          return draw ? { ...next, winStreak: p.winStreak } : next;
+        });
       }
       if (won) setProgression((pr) => ({ ...pr, totalWins: pr.totalWins + 1 }));
-      if (!online && options?.mode === 'bot') {
+      if (bot) {
         if (won) {
           const defeatedDifficulty = options.difficulty;
           void import('./lib/botEngine').then(({ recordDefeatedBot }) => {
             recordDefeatedBot(defeatedDifficulty);
           });
         }
-        void (async () => {
-          const ensured = account ?? (await ensureGuestSession(preferences.nickname.trim() || undefined, preferences.champion ?? 4));
-          if (ensured && !account) applyServerAccount(ensured);
-          const updated = await recordServerBotMatch(
-            won ? 'win' : draw ? 'draw' : 'loss',
-            options.difficulty,
-          );
-          if (updated?.account) applyServerAccount(updated.account);
-        })();
+        if (!account) await ensureGuestSession(preferences.nickname.trim() || undefined, preferences.champion ?? 4);
+        const updated = await recordServerBotMatch(
+          won ? 'win' : draw ? 'draw' : 'loss',
+          options.difficulty,
+        );
+        if (updated) {
+          applyServerAccount(updated.account);
+          return updated.diamondsAwarded;
+        }
       }
-      setPlaying(false);
-      setSection(null);
+      return reward;
     },
     [account, applyServerAccount, online, options?.difficulty, options?.mode, preferences.champion, preferences.nickname],
   );
@@ -374,25 +583,22 @@ export default function App() {
 
   const animateRewardRollup = useCallback(
     (
-      rewards: { coins?: number; gems?: number; xp?: number },
+      rewards: { diamonds?: number; xp?: number },
       origin?: RewardOrigin,
       leveledUp = false,
       newLevel?: number,
     ) => {
-      const coins = rewards.coins ?? 0;
-      const gems = rewards.gems ?? 0;
+      const diamonds = rewards.diamonds ?? 0;
       const xp = rewards.xp ?? 0;
-      if (coins <= 0 && gems <= 0 && xp <= 0) return;
+      if (diamonds <= 0 && xp <= 0) return;
 
       setPendingDisplay((prev) => ({
-        coins: prev.coins + coins,
-        gems: prev.gems + gems,
+        diamonds: prev.diamonds + diamonds,
         xp: prev.xp + xp,
       }));
 
       const started = emitRewardClaim({
-        coins,
-        gems,
+        diamonds,
         xp,
         origin,
         leveledUp,
@@ -406,14 +612,14 @@ export default function App() {
       });
 
       if (!started) {
-        setPendingDisplay({ coins: 0, gems: 0, xp: 0 });
+        setPendingDisplay({ diamonds: 0, xp: 0 });
         return;
       }
 
       if (pendingResetTimerRef.current) window.clearTimeout(pendingResetTimerRef.current);
       pendingResetTimerRef.current = window.setTimeout(() => {
         pendingResetTimerRef.current = null;
-        setPendingDisplay({ coins: 0, gems: 0, xp: 0 });
+        setPendingDisplay({ diamonds: 0, xp: 0 });
       }, 1900);
     },
     [],
@@ -426,23 +632,21 @@ export default function App() {
   }, []);
 
   const displayProfile = useMemo(() => {
-    if (pendingDisplay.coins === 0 && pendingDisplay.gems === 0 && pendingDisplay.xp === 0) {
+    if (pendingDisplay.diamonds === 0 && pendingDisplay.xp === 0) {
       return profile;
     }
-    const baseCoins = Math.max(0, profile.coins - pendingDisplay.coins);
-    const baseGems = Math.max(0, profile.gems - pendingDisplay.gems);
+    const baseDiamonds = Math.max(0, profile.diamonds - pendingDisplay.diamonds);
     if (pendingDisplay.xp <= 0) {
-      return { ...profile, coins: baseCoins, gems: baseGems };
+      return { ...profile, diamonds: baseDiamonds };
     }
     if (profile.xp >= pendingDisplay.xp) {
-      return { ...profile, coins: baseCoins, gems: baseGems, xp: profile.xp - pendingDisplay.xp };
+      return { ...profile, diamonds: baseDiamonds, xp: profile.xp - pendingDisplay.xp };
     }
     const prevLevel = Math.max(1, profile.level - 1);
     const prevMax = Math.max(250, Math.round(250 * Math.pow(1.12, Math.max(0, prevLevel - 1))));
     return {
       ...profile,
-      coins: baseCoins,
-      gems: baseGems,
+      diamonds: baseDiamonds,
       level: prevLevel,
       xpToNext: prevMax,
       xp: Math.max(0, prevMax - (pendingDisplay.xp - profile.xp)),
@@ -454,7 +658,7 @@ export default function App() {
       const def = QUEST_DEFS.find((q) => q.id === id);
       if (!def) return;
       const before = profileRef.current;
-      const projected = applyXpReward(before, def.xp, false, def.coins);
+      const projected = applyXpReward(before, def.xp, false, def.diamonds);
       const leveledUp = projected.level > before.level;
 
       setProgression((prev) => {
@@ -463,21 +667,20 @@ export default function App() {
         return { ...prev, claimedQuests: [...prev.claimedQuests, id] };
       });
       setProfile((p) => {
-        const rewarded = applyXpReward(p, def.xp, false, def.coins);
+        const rewarded = applyXpReward(p, def.xp, false, def.diamonds);
         return {
           ...rewarded,
           winStreak: p.winStreak,
-          gems: rewarded.gems + (def.gems ?? 0),
         };
       });
       animateRewardRollup(
-        { coins: def.coins, gems: def.gems ?? 0, xp: def.xp },
+        { diamonds: def.diamonds, xp: def.xp },
         origin,
         leveledUp,
         projected.level,
       );
       if (preferences.reducedFx) {
-        soundEngine.playCoinReward(preferences.soundEnabled);
+        soundEngine.playDiamondReward(preferences.soundEnabled);
       }
       void (async () => {
         if (!account) {
@@ -510,7 +713,7 @@ export default function App() {
 
   const buyAndEquipShopItem = useCallback(
     (item: ShopItem) => {
-      const balance = item.currency === 'coins' ? profile.coins : profile.gems;
+      const balance = profile.diamonds;
       if (balance < item.price) return;
       void (async () => {
         if (!account) {
@@ -524,13 +727,12 @@ export default function App() {
         if (res.ok && res.account) {
           applyServerAccount(res.account);
           equipShopItem(item);
-          soundEngine.playCoinReward(preferences.soundEnabled);
+          soundEngine.playDiamondReward(preferences.soundEnabled);
         } else if (!account) {
           // Offline fallback only when server is unreachable
           setProfile((p) => ({
             ...p,
-            coins: item.currency === 'coins' ? Math.max(0, p.coins - item.price) : p.coins,
-            gems: item.currency === 'gems' ? Math.max(0, p.gems - item.price) : p.gems,
+            diamonds: Math.max(0, p.diamonds - item.price),
           }));
           setProgression((prev) =>
             prev.ownedIds.includes(item.id)
@@ -538,7 +740,7 @@ export default function App() {
               : { ...prev, ownedIds: [...prev.ownedIds, item.id] },
           );
           equipShopItem(item);
-          soundEngine.playCoinReward(preferences.soundEnabled);
+          soundEngine.playDiamondReward(preferences.soundEnabled);
         }
       })();
     },
@@ -549,15 +751,14 @@ export default function App() {
       preferences.champion,
       preferences.nickname,
       preferences.soundEnabled,
-      profile.coins,
-      profile.gems,
+      profile.diamonds,
     ],
   );
 
   const handlePuzzleSolved = useCallback(
-    (puzzleId: string, xp: number, coins: number) => {
+    (puzzleId: string, xp: number, diamonds: number) => {
       const before = profileRef.current;
-      const projected = applyXpReward(before, xp, false, coins);
+      const projected = applyXpReward(before, xp, false, diamonds);
       const leveledUp = projected.level > before.level;
       const boardOrigin = getElementCenter(document.querySelector('.board-grid'));
 
@@ -571,10 +772,10 @@ export default function App() {
         };
       });
       setProfile((p) => {
-        const rewarded = applyXpReward(p, xp, false, coins);
+        const rewarded = applyXpReward(p, xp, false, diamonds);
         return { ...rewarded, winStreak: p.winStreak };
       });
-      animateRewardRollup({ coins, xp }, boardOrigin, leveledUp, projected.level);
+      animateRewardRollup({ diamonds, xp }, boardOrigin, leveledUp, projected.level);
     },
     [animateRewardRollup],
   );
@@ -673,6 +874,16 @@ export default function App() {
           soundEnabled={preferences.soundEnabled}
           reducedFx={preferences.reducedFx}
         />
+        <DuelInviteBanner
+          incomingChallenges={online ? EMPTY_CHALLENGES : incomingChallenges}
+          outgoingInvite={online ? null : outgoingInvite}
+          notice={inviteNotice}
+          busyChallengeId={busyChallengeId}
+          onAccept={(ch) => void handleAcceptChallenge(ch)}
+          onDecline={(ch) => void handleDeclineChallenge(ch)}
+          onCancelOutgoing={handleCancelOutgoingInvite}
+          onDismissNotice={() => setInviteNotice(null)}
+        />
         <SidebarNav
           {...common}
           profile={displayProfile}
@@ -751,14 +962,21 @@ export default function App() {
                   onEquipOpening={handleEquipOpening}
                   onOpenTrapPicker={handleOpenTrapPicker}
                   onClaimQuest={handleClaimQuest}
-                  onOpenSettings={openSettings}
                   onOpenSection={openSection}
                   onOpenAuth={(mode) => setAuthModal(mode)}
                   onViewPlayer={openPlayerProfile}
                   friendsRefresh={friendsRefresh}
                   onFriendsChanged={() => setFriendsRefresh((n) => n + 1)}
-                  pendingChallengeFriend={pendingChallengeFriend}
-                  onConsumeChallengeFriend={() => setPendingChallengeFriend(null)}
+                  onChallengeFriend={handleDirectDuelInvite}
+                  onCancelOutgoingInvite={handleCancelOutgoingInvite}
+                  outgoingInviteMessage={
+                    outgoingInvite
+                      ? outgoingInvite.status === 'sent'
+                        ? `Duel invite sent to ${outgoingInvite.target.nickname}! Waiting for them to accept…`
+                        : outgoingInvite.message
+                      : ''
+                  }
+                  incomingChallengeCount={incomingChallenges.length}
                   initialCode={seriesId === 0 ? invite : ''}
                   initialQueue={initialQueue}
                 />

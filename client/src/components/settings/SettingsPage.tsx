@@ -16,8 +16,7 @@ import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
 import { soundEngine } from '../../lib/sfx';
 import {
-  BlueGemIcon,
-  GoldCoinIcon,
+  DiamondIcon,
   WinStreakFlameIcon,
 } from '../hud/ArcadeIcons';
 import { Dialog, Nickname } from '../hud/NavOverlays';
@@ -93,16 +92,12 @@ export function SettingsPage({
               <div className="rewards">
                 <LevelBar profile={profile} />
                 <div className="balances">
-                  <span className="hud-pill coins">
-                    <GoldCoinIcon />
-                    {profile.coins.toLocaleString()}
-                  </span>
-                  <span className="hud-pill gems">
-                    <BlueGemIcon />
-                    {profile.gems.toLocaleString()}
+                  <span className="hud-pill diamonds" title="Diamonds">
+                    <DiamondIcon value={profile.diamonds} />
+                    {profile.diamonds.toLocaleString()}
                   </span>
                   <span className="hud-pill streak">
-                    <WinStreakFlameIcon />
+                    <WinStreakFlameIcon value={profile.winStreak} />
                     {profile.winStreak} streak
                   </span>
                 </div>

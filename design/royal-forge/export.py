@@ -5,7 +5,7 @@ import struct
 from xml.etree import ElementTree
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('scene', nargs='?', default='royal-forge', choices=['royal-forge', 'royal-accord'])
+parser.add_argument('scene', nargs='?', default='royal-forge', choices=['royal-forge', 'royal-accord', 'streak', 'diamond'])
 root = Path(__file__).resolve().parents[1] / parser.parse_args().scene
 board = ElementTree.parse(root / "rive/scene.rml").find("Artboard")
 timeline = board.find("LinearAnimation")
@@ -38,7 +38,7 @@ def record(kind, *properties):
 
 record(23)  # Backboard
 record(1, (4, name(board)), (7, number(board.get("width"))), (8, number(board.get("height"))))
-# Only the component types used by the two local RML projects.
+# Only the component types used by the local RML projects.
 types = dict(Node=2, Shape=3, CubicDetachedVertex=6, PointsPath=16,
              SolidColor=18, GradientStop=19, Fill=20, LinearGradient=22)
 transform = dict(x=13, y=14, rotation=15, scaleX=16, scaleY=17, opacity=18)

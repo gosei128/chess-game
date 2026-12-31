@@ -64,8 +64,8 @@
 .king-setup .bot-chip span { font-size: 12px; }
 .king-setup .bot-chip small { font-size: 10px; }
 .arena[data-king] {
-  --king-height: clamp(122px, 19dvh, 184px);
-  --king-headroom: calc(var(--king-height) * 0.71);
+  --king-height: clamp(150px, 23.5dvh, 224px);
+  --king-headroom: calc(var(--king-height) * 0.68);
   --stage-overhead: calc(106px + var(--king-headroom));
 }
 .arena[data-king][data-series] {
@@ -101,12 +101,12 @@
   position: relative;
   z-index: 1;
 }
-/* Anchor the King directly onto the 3D tilted board's back rim so he never floats */
+/* Anchor King Simon directly onto the 3D tilted board's back rim so he never floats */
 .duel-board > .king-opponent {
   position: absolute;
   left: clamp(8px, 2%, 16px);
   right: clamp(8px, 2%, 16px);
-  bottom: calc(100% - 9px);
+  bottom: calc(100% - 11px);
   margin-bottom: 0;
   transform-origin: 50% 100%;
   transform: translateZ(-3px) rotateX(-21deg);
@@ -115,7 +115,7 @@
 .king-opponent :is(img, canvas) {
   height: 100%;
   width: calc(var(--king-height) * 1.06667);
-  max-width: 46%;
+  max-width: 52%;
   object-position: bottom;
   object-fit: contain;
   flex: none;
@@ -155,8 +155,8 @@
 }
 @media (max-width: 880px), (max-height: 495px) {
   .arena[data-king] {
-    --king-height: clamp(94px, 14.8dvh, 134px);
-    --king-headroom: calc(var(--king-height) * 0.7);
+    --king-height: clamp(112px, 17.5dvh, 158px);
+    --king-headroom: calc(var(--king-height) * 0.66);
     /* Reserve both player rows, controls, gaps and the fixed bottom navigation. */
     --match-ui: 320px;
     --round-ui: 48px;

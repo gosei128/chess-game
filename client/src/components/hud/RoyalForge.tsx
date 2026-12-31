@@ -55,7 +55,7 @@ export function RoyalForge({ before, after, soundEnabled, onFinish }: Props) {
           if (current !== previous) {
             instance.draw(current / 60);
             if (previous < 112 && current >= 112) soundEngine.playFinisherImpact(sound.current, 'strike');
-            if (previous < 161 && current >= 161) soundEngine.playCoinReward(sound.current);
+            if (previous < 161 && current >= 161) soundEngine.playDiamondReward(sound.current);
             previous = current;
           }
           if (seconds < instance.duration) frame = requestAnimationFrame(tick);

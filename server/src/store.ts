@@ -34,7 +34,7 @@ export { computeEloDelta, DEFAULT_RATING, MIN_RATING, PROVISIONAL_GAMES_THRESHOL
 export { kFactorFor } from '@arcade-chess/shared';
 export { MIN_RATED_PLIES };
 export const MAX_RATED_FRIEND_MATCHES_PER_DAY = 3;
-export const MAX_BOT_COIN_MATCHES_PER_DAY = 15;
+export const MAX_BOT_DIAMOND_MATCHES_PER_DAY = 15;
 
 function xpThresholdForLevel(level: number): number {
   return Math.max(250, Math.round(250 * Math.pow(1.12, Math.max(0, level - 1))));
@@ -58,8 +58,7 @@ interface SeedAccountDef {
   rating: number;
   level: number;
   xp: number;
-  coins: number;
-  gems: number;
+  diamonds: number;
   wins: number;
   losses: number;
   draws: number;
@@ -77,8 +76,7 @@ const SEED_ACCOUNTS: readonly SeedAccountDef[] = [
     rating: 1620,
     level: 29,
     xp: 80,
-    coins: 3400,
-    gems: 510,
+    diamonds: 3910,
     wins: 142,
     losses: 48,
     draws: 11,
@@ -94,8 +92,7 @@ const SEED_ACCOUNTS: readonly SeedAccountDef[] = [
     rating: 1510,
     level: 26,
     xp: 60,
-    coins: 2850,
-    gems: 420,
+    diamonds: 3270,
     wins: 128,
     losses: 53,
     draws: 14,
@@ -111,8 +108,7 @@ const SEED_ACCOUNTS: readonly SeedAccountDef[] = [
     rating: 1380,
     level: 22,
     xp: 40,
-    coins: 1920,
-    gems: 290,
+    diamonds: 2210,
     wins: 94,
     losses: 61,
     draws: 9,
@@ -128,8 +124,7 @@ const SEED_ACCOUNTS: readonly SeedAccountDef[] = [
     rating: 1160,
     level: 16,
     xp: 55,
-    coins: 1140,
-    gems: 180,
+    diamonds: 1320,
     wins: 67,
     losses: 59,
     draws: 8,
@@ -145,8 +140,7 @@ const SEED_ACCOUNTS: readonly SeedAccountDef[] = [
     rating: 1085,
     level: 14,
     xp: 30,
-    coins: 920,
-    gems: 140,
+    diamonds: 1060,
     wins: 52,
     losses: 57,
     draws: 6,
@@ -286,7 +280,7 @@ export class AccountStore {
       VALUES (?, ?, ?, ?, 0, 0, 0, 0, 0, 0, ?)
     `);
     this.stmtSelectAllRatings = this.db.prepare(
-      'SELECT pool, elo, peak_elo, games_played, wins, losses, draws FROM ratings WHERE user_id = ?',
+      'SELECT pool, elo, peak_elo, games_played, wins, losses, draws, win_streak FROM ratings WHERE user_id = ?',
     );
     this.stmtSelectEntitlements = this.db.prepare(
       'SELECT sku FROM entitlements WHERE user_id = ? AND (expires_at IS NULL OR expires_at > ?)',
@@ -351,8 +345,8 @@ export class AccountStore {
         plan_expires_at INTEGER,
         level           INTEGER NOT NULL DEFAULT 1,
         xp              INTEGER NOT NULL DEFAULT 0,
-        coins           INTEGER NOT NULL DEFAULT 250,
-        gems            INTEGER NOT NULL DEFAULT 50,
+        coins           INTEGER NOT NULL DEFAULT 0,
+        gems            INTEGER NOT NULL DEFAULT 300,
         is_seed         INTEGER NOT NULL DEFAULT 0,
         created_at      INTEGER NOT NULL,
         updated_at      INTEGER NOT NULL,
@@ -521,8 +515,8 @@ export class AccountStore {
           s.champion,
           s.level,
           s.xp,
-          s.coins,
-          s.gems,
+          0,
+          s.diamonds,
           now,
           now,
           now,
@@ -692,6 +686,7 @@ export class AccountStore {
       wins: number;
       losses: number;
       draws: number;
+      win_streak: number;
     }>;
 
     const poolRatings: AccountProfile['poolRatings'] = {};
@@ -743,8 +738,8 @@ export class AccountStore {
       poolRatings,
       level: user.level,
       xp: user.xp,
-      coins: user.coins,
-      gems: user.gems,
+      diamonds: user.coins + user.gems,
+      botWinStreak: allRatings.find((r) => r.pool === 'bot')?.win_streak ?? 0,
       wins: pvp.wins,
       losses: pvp.losses,
       draws: pvp.draws,
@@ -851,7 +846,7 @@ export class AccountStore {
         .prepare(`
           INSERT INTO users
             (id, kind, username, display_name, champion, plan, level, xp, coins, gems, is_seed, created_at, updated_at, last_seen_at)
-          VALUES (?, 'guest', NULL, ?, ?, 'free', 1, 0, 250, 50, 0, ?, ?, ?)
+          VALUES (?, 'guest', NULL, ?, ?, 'free', 1, 0, 0, 300, 0, ?, ?, ?)
         `)
         .run(id, displayName, champion, now, now, now);
 
@@ -876,7 +871,7 @@ export class AccountStore {
 
   /**
    * Registers a permanent account. If `guestUserId` points to an active guest user,
-   * upgrades that user IN PLACE preserving their exact Elo, match history, coins, gems & cosmetics,
+   * upgrades that user IN PLACE preserving their exact Elo, match history, diamonds & cosmetics,
    * and rotates their session token to prevent session fixation.
    */
   registerAccount(input: {
@@ -942,7 +937,7 @@ export class AccountStore {
           .prepare(`
             INSERT INTO users
               (id, kind, username, display_name, champion, plan, level, xp, coins, gems, is_seed, created_at, updated_at, last_seen_at)
-            VALUES (?, 'registered', ?, ?, ?, 'free', 1, 0, 250, 50, 0, ?, ?, ?)
+            VALUES (?, 'registered', ?, ?, ?, 'free', 1, 0, 0, 300, 0, ?, ?, ?)
           `)
           .run(targetUserId, username, displayName, champion, now, now, now);
 
@@ -1044,25 +1039,24 @@ export class AccountStore {
 
   private creditLedger(
     userId: string,
-    currency: 'coins' | 'gems',
     delta: number,
     reason: string,
     refId?: string,
   ): number {
-    const col = currency === 'coins' ? 'coins' : 'gems';
-    const row = this.db.prepare(`SELECT ${col} AS bal FROM users WHERE id = ?`).get(userId) as
+    // Retain SQLite storage names and fold legacy coins into diamonds on first write.
+    const row = this.db.prepare('SELECT coins + gems AS bal FROM users WHERE id = ?').get(userId) as
       | { bal: number }
       | undefined;
     if (!row) return 0;
     const nextBal = Math.max(0, row.bal + delta);
     const now = Date.now();
-    this.db.prepare(`UPDATE users SET ${col} = ?, updated_at = ? WHERE id = ?`).run(nextBal, now, userId);
+    this.db.prepare(`UPDATE users SET coins = 0, gems = ?, updated_at = ? WHERE id = ?`).run(nextBal, now, userId);
     this.db
       .prepare(`
         INSERT INTO ledger_entries (id, user_id, currency, delta, balance_after, reason, ref_id, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `)
-      .run('led_' + randomBytes(8).toString('hex'), userId, currency, delta, nextBal, reason, refId ?? null, now);
+      .run('led_' + randomBytes(8).toString('hex'), userId, 'gems', delta, nextBal, reason, refId ?? null, now);
     return nextBal;
   }
 
@@ -1071,7 +1065,7 @@ export class AccountStore {
    * - Idempotent via `idempotencyKey` (immune to double-scoring)
    * - Enforces the four-ply minimum except for rated series forfeits
    * - Enforces Friend-room anti-boost cap (max 3 rated matches per pair per 24h)
-   * - Atomically updates both players' Elo, peak rating, streaks, XP, coins & match history
+   * - Atomically updates both players' Elo, peak rating, streaks, XP, diamonds & match history
    */
   recordOnlineMatch(input: OnlineMatchInput): OnlineMatchResult | null {
     const existing = this.db
@@ -1215,13 +1209,13 @@ export class AccountStore {
           }
         }
         if (input.plyCount >= MIN_RATED_PLIES) {
-          const coins = outcome === 'win' ? 85 : outcome === 'draw' ? 45 : 30;
+          const diamonds = outcome === 'win' ? 85 : outcome === 'draw' ? 45 : 30;
           const xpGain = outcome === 'win' ? 80 : outcome === 'draw' ? 40 : 25;
           const { level, xp } = applyLevelXp(user.level, user.xp, xpGain);
           this.db
             .prepare('UPDATE users SET level = ?, xp = ?, updated_at = ?, last_seen_at = ? WHERE id = ?')
             .run(level, xp, now, now, user.id);
-          this.creditLedger(user.id, 'coins', coins, 'match_reward', matchId);
+          this.creditLedger(user.id, diamonds, 'match_reward', matchId);
         }
       };
 
@@ -1282,14 +1276,14 @@ export class AccountStore {
   }
 
   /**
-   * Bot matches update ONLY the isolated 'bot' practice pool + XP + daily-capped coins.
+   * Bot matches update ONLY the isolated 'bot' practice pool + XP + daily-capped diamonds.
    * They NEVER modify PvP Elo or the global PvP leaderboard (closing the bot-farming exploit).
    */
   recordBotMatch(
     userId: string,
     outcome: 'win' | 'loss' | 'draw',
     difficulty: 'Easy' | 'Medium' | 'Hard' | 'Master' | 'Grandmaster' = 'Medium',
-  ): { account: AccountProfile; coinsAwarded: number; botDelta: number } | null {
+  ): { account: AccountProfile; diamondsAwarded: number; botDelta: number } | null {
     const user = this.db
       .prepare('SELECT id, level, xp, is_seed FROM users WHERE id = ?')
       .get(userId) as { id: string; level: number; xp: number; is_seed: number } | undefined;
@@ -1299,7 +1293,7 @@ export class AccountStore {
     const botRating = KING_RATINGS[difficulty];
     const score: 0 | 0.5 | 1 = outcome === 'win' ? 1 : outcome === 'draw' ? 0.5 : 0;
 
-    let coinsAwarded = 0;
+    let diamondsAwarded = 0;
     let botDelta = 0;
 
     const tx = this.db.transaction(() => {
@@ -1338,7 +1332,7 @@ export class AccountStore {
         .prepare('UPDATE users SET level = ?, xp = ?, updated_at = ?, last_seen_at = ? WHERE id = ?')
         .run(level, xp, now, now, userId);
 
-      // Daily server cap on bot coin payouts to prevent automated farming
+      // Daily server cap on bot diamond payouts to prevent automated farming
       const since24h = now - 24 * 60 * 60 * 1000;
       const recentBotPayouts = (
         this.db
@@ -1349,16 +1343,16 @@ export class AccountStore {
           .get(userId, since24h) as { c: number }
       ).c;
 
-      if (recentBotPayouts < MAX_BOT_COIN_MATCHES_PER_DAY) {
-        coinsAwarded = outcome === 'win' ? 50 : outcome === 'draw' ? 30 : 20;
-        this.creditLedger(userId, 'coins', coinsAwarded, 'bot_match_reward', difficulty);
+      if (recentBotPayouts < MAX_BOT_DIAMOND_MATCHES_PER_DAY) {
+        diamondsAwarded = outcome === 'win' ? 50 : outcome === 'draw' ? 30 : 20;
+        this.creditLedger(userId, diamondsAwarded, 'bot_match_reward', difficulty);
       }
     });
 
     tx();
     this.invalidateUserCache(userId);
     const account = this.getAccountProfile(userId, true)!;
-    return { account, coinsAwarded, botDelta };
+    return { account, diamondsAwarded, botDelta };
   }
 
   purchaseShopItem(
@@ -1383,13 +1377,13 @@ export class AccountStore {
         return { ok: true };
       }
 
-      const balance = item.currency === 'coins' ? user.coins : user.gems;
+      const balance = user.coins + user.gems;
       if (balance < item.price) {
         return { ok: false, error: `Not enough ${item.currency}.`, status: 400 };
       }
 
       if (item.price > 0) {
-        this.creditLedger(userId, item.currency, -item.price, 'shop_purchase', sku);
+        this.creditLedger(userId, -item.price, 'shop_purchase', sku);
       }
       this.db
         .prepare('INSERT OR IGNORE INTO entitlements (user_id, sku, source, granted_at) VALUES (?, ?, ?, ?)')
@@ -1437,8 +1431,7 @@ export class AccountStore {
         .prepare('UPDATE users SET level = ?, xp = ?, updated_at = ? WHERE id = ?')
         .run(level, xp, now, userId);
 
-      if (quest.coins > 0) this.creditLedger(userId, 'coins', quest.coins, 'quest_claim', questId);
-      if (quest.gems > 0) this.creditLedger(userId, 'gems', quest.gems, 'quest_claim', questId);
+      if (quest.diamonds > 0) this.creditLedger(userId, quest.diamonds, 'quest_claim', questId);
       return { ok: true };
     });
 

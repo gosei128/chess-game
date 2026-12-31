@@ -2,83 +2,7 @@
 // Run with Node from any directory. Coordinates use the reference's 1344px width.
 import { writeFileSync } from 'node:fs';
 
-let nextId = 10;
-const tracks = [];
-const round = n => +n.toFixed(4);
-const tag = (type, attrs, body = '') => {
-  const fields = Object.entries(attrs).map(([k, v]) => ` ${k}="${v}"`).join('');
-  return body ? `<${type}${fields}>\n${body}\n</${type}>` : `<${type}${fields} />`;
-};
-const ease = '<CubicEaseInterpolator x1=".36" y1="0" x2=".38" y2="1" />';
-function animated(type, attrs, keys, body) {
-  const id = '0:' + nextId++;
-  const channels = Object.entries(keys).map(([property, frames]) => {
-    const keyframes = frames.map(([frame, value, mode = 'cubic'], i) => {
-      const interpolationType = i === frames.length - 1 ? 'hold' : mode;
-      return tag('KeyFrameDouble', { frame, value: round(value), interpolationType },
-        interpolationType === 'cubic' ? ease : '');
-    });
-    return tag('KeyedProperty', { property }, keyframes.join('\n'));
-  });
-  if (!channels.length) return tag(type, attrs, body);
-  tracks.push(tag('KeyedObject', { objectId: id }, channels.join('\n')));
-  return tag(type, { ...attrs, id }, body);
-}
-
-// Rive places the frontmost child first. Author each group back to front.
-function group(name, children, keys = {}, attrs = {}) {
-  return animated('Node', { name, ...attrs }, keys, children.reverse().join('\n'));
-}
-function paint(color) {
-  if (typeof color === 'string') return tag('SolidColor', { colorValue: 'FF' + color });
-  const [startX, startY, endX, endY, a, b] = color;
-  return tag('LinearGradient', { startX, startY, endX, endY },
-    [a,b].map((hex, position) => tag('GradientStop', {colorValue:'FF' + hex, position})).join('\n'));
-}
-
-// Each contour starts with a point followed by cubic segments. Convert the
-// control points to Rive's local handle angles and lengths, including the seam.
-function vertices(path) {
-  const [x, y, ...coords] = path;
-  const points = [{x, y}];
-  if (coords.length % 6) throw Error('Incomplete curve');
-  for (let i = 0; i < coords.length; i += 6) {
-    const [a,b,c,d,x,y] = coords.slice(i, i+6);
-    const p = points.at(-1);
-    p.outRotation = Math.atan2(b-p.y, a-p.x);
-    p.outDistance = Math.hypot(b-p.y, a-p.x);
-    const q = x === points[0].x && y === points[0].y ? points[0] : {x,y};
-    q.inRotation = Math.atan2(d-y, c-x);
-    q.inDistance = Math.hypot(d-y, c-x);
-    if (q !== points[0]) points.push(q);
-  }
-  return points;
-}
-
-function shape(name, color, open, closed) {
-  const end = closed && vertices(closed);
-  const start = vertices(open);
-  if (end && start.length !== end.length) throw Error(name + ' point count');
-  const points = start.map((point, i) => {
-    const keys = {};
-    const attrs = {};
-    for (const [prop, from] of Object.entries(point)) {
-      attrs[prop] = round(from);
-      if (!end) continue;
-      let to = end[i][prop];
-      if (!Number.isFinite(to)) throw Error(name + ' handle mismatch');
-      if (prop.endsWith('Rotation')) {
-        const delta = to-from;
-        to = from + Math.atan2(Math.sin(delta), Math.cos(delta));
-      }
-      if (Math.abs(from-to) > .001)
-        keys[prop] = [[47,from],[65,to],[144,to,'hold'],[150,from]];
-    }
-    return animated('CubicDetachedVertex', attrs, keys);
-  });
-  return tag('Shape', {name}, tag('PointsPath', {isClosed:'true'}, points.join('\n')) +
-    '\n' + tag('Fill', {}, paint(color)));
-}
+import { group, shape, tracks, format, round } from '../rive-vector.mjs';
 
 function sleeve(right) {
   const base = right ? 'E96828' : 'ECB334';
@@ -104,11 +28,12 @@ function sleeve(right) {
 
 const peach = [481,285,428,537,'FFCCB3','FFBFA8'];
 const coral = [398,283,540,506,'F7A68D','F59A82'];
-function hand(right) {
+function hand(right, grip = true) {
+  const contour = (name, color, open, closed) => shape(name, color, open, grip ? closed : null);
   const skin = right ? coral : peach;
   const crease = right ? 'DF7666' : 'EB907A';
   // The answering thumb wraps OVER the other hand, with the palm behind it.
-  const palm = shape('Palm and extended fingers', skin, [
+  const palm = contour('Palm and extended fingers', skin, [
     300,329, 324,329,320,325,338,305, 365,272,426,268,453,310,
     498,322,583,325,617,344, 644,359,637,396,600,396,
     631,401,657,407,648,438, 644,455,628,461,600,458,
@@ -133,7 +58,7 @@ function hand(right) {
     383,504,355,496,325,495, 313,495,300,498,286,497,
     273,454,276,384,300,329
   ]);
-  const underside = shape('Heel of palm',right?'EC8973':'F4AA94',[
+  const underside = contour('Heel of palm',right?'EC8973':'F4AA94',[
     300,329, 291,384,290,454,313,472, 351,509,394,513,443,518,
     473,522,540,548,566,534, 560,565,499,546,464,539,
     410,529,379,543,321,504, 313,499,303,499,286,497, 273,454,276,384,300,329
@@ -143,11 +68,11 @@ function hand(right) {
     418,509,385,508,325,495, 313,495,300,498,286,497, 273,454,276,384,300,329
   ]);
   const details = [
-    shape('Index fold',crease, [600,396, 576,390,492,388,501,377, 507,370,580,386,600,396],
+    contour('Index fold',crease, [600,396, 576,390,492,388,501,377, 507,370,580,386,600,396],
       [653,430, 617,414,558,369,566,365, 572,360,632,412,653,430]),
-    shape('Middle fold',crease,[600,458, 565,451,488,441,495,433, 498,425,572,444,600,458],
+    contour('Middle fold',crease,[600,458, 565,451,488,441,495,433, 498,425,572,444,600,458],
       [605,474, 576,461,529,423,534,417, 541,412,587,459,605,474]),
-    shape('Ring fold',crease,[548,505, 531,503,474,491,477,484, 481,477,537,498,548,505],
+    contour('Ring fold',crease,[548,505, 531,503,474,491,477,484, 481,477,537,498,548,505],
       [537,502, 518,494,491,476,495,471, 499,467,528,493,537,502])
   ];
   if (right) details.push(
@@ -174,8 +99,8 @@ const farThumb = shape('Answering thumb',coral,raised,[
 
 // Open hands slide in on different beats. Each returns to the same pose at
 // the start of the accept, decline and breathing sections for clean seeks.
-const approach = [[0,-395],[19,9],[36,0],[49,36],[65,150],[144,150,'hold'],[150,0],[158,10],[187,-466],[202,-490,'hold'],[210,0],[270,6],[330,0]];
-const answer = [[0,1720],[6,1720],[27,1337],[36,1344],[49,1280],[65,1194],[144,1194,'hold'],[150,1344],[163,1400],[188,1820],[202,1834,'hold'],[210,1344],[270,1356],[330,1344]];
+const approach = [[0,-395],[19,9],[36,0],[49,36],[65,150],[144,150,'hold'],[150,0],[240,0],[300,6],[360,0]];
+const answer = [[0,1720],[6,1720],[27,1337],[36,1344],[49,1280],[65,1194],[144,1194,'hold'],[150,1344],[240,1344],[300,1356],[360,1344]];
 const mirror = {x:1344, scaleX:-1};
 const far = group('Responder', [sleeve(true),hand(true)],{x:answer},mirror);
 const near = group('Offerer',[sleeve(false),nearThumb,hand(false)],{x:approach});
@@ -209,8 +134,9 @@ const shake = group('Handshake', [
   group('Hands',[far,near,thumb,fingers],{},{x:-672,y:-378})
 ],{
   y:[[0,303],[25,276],[36,280],[49,274],[64,287],[75,235],[88,322],[101,251],[113,301],[126,277],[140,280],
-     [150,280],[162,266],[187,343],[202,343,'hold'],[210,280],[270,273],[330,280]],
-  rotation:[[36,0],[64,-.018],[75,.028],[88,-.035],[101,.021],[113,-.016],[127,0],[150,0],[185,.03],[210,0],[270,.011],[330,0]]
+     [150,280],[240,280],[300,273],[360,280]],
+  rotation:[[36,0],[64,-.018],[75,.028],[88,-.035],[101,.021],[113,-.016],[127,0],[240,0],[300,.011],[360,0]],
+  opacity:[[0,1,'hold'],[150,0,'hold'],[240,1]]
 },{x:672,y:280});
 
 const sparks = [];
@@ -223,11 +149,95 @@ for (const [x,y,s,delay] of [[525,102,22,2],[667,57,34,0],[804,98,19,5],[450,149
   ], {y:[[61+delay,y+71],[87+delay,y-32]],scaleX:pop,scaleY:pop}, {x,y,scaleX:0,scaleY:0}));
 }
 
+// A separate open-palm rig puts orange in front for the slap. The cuff
+// follows the forearm, while the palm can whip around the wrist independently.
+// Each key is frame, wrist x/y, forearm angle, wrist bend, palm width/height.
+function slapArm(right, poses) {
+  const channel = index => poses.map(([frame, ...pose]) => [
+    frame, pose[index], frame >= 167 && frame < 171 ? 'linear' : 'cubic'
+  ]);
+  const pivot = {x:-290, y:-410};
+  const fabric = group('Forearm', [sleeve(right)], {}, pivot);
+  const palm = group('Wrist', [
+    group('Open palm', [shape('Thumb',right ? coral : peach,raised), hand(right,false)], {}, pivot)
+  ], {rotation:channel(3), scaleX:channel(4), scaleY:channel(5)});
+  return group(right ? 'Swat' : 'Double take', [fabric,palm],
+    {x:channel(0), y:channel(1), rotation:channel(2)}, {scaleX:right ? -1 : 1});
+}
+
+const swat = slapArm(true, [
+  [150,1054,312, 0,0,1,1],
+  [156,1017,333,-.04,.04,1,1],
+  [165,1153,282,.17,-.14,.94,1],
+  [167,1142,276,.17,-.12,.96,1],
+  [169,1015,248,.11,-.07,1.07,.95],
+  [171,843,259,-.04,.05,1.12,.90],
+  [173,836,266,-.045,.05,1.09,.88],
+  [179,750,334,-.13,.10,1.01,1.02],
+  [188,906,292,.025,-.03,.98,1],
+  [196,866,322,-.02,.03,1,1],
+  // A smaller fake-out sends the returning fingertips scurrying away.
+  [205,960,283,.16,-.11,.98,1],
+  [211,786,312,-.04,.03,1.04,.98],
+  [219,947,298,.015,-.035,1,1],
+  [228,999,314,0,0,1,1]
+]);
+const recoil = slapArm(false, [
+  [150,290,312,0,0,1,1],
+  [165,320,304,-.02,-.04,1,1],
+  [169,335,297,-.03,-.05,1,1],
+  [171,301,326,.08,.12,.90,.88],
+  [173,298,331,.08,.12,.90,.88],
+  [179,15,438,.27,.28,1.08,.91],
+  [186,-193,402,.20,-.09,1,1],
+  [195,-80,349,-.05,-.12,.99,1],
+  [202,-120,395,.10,.12,1,1],
+  [208,-102,372,.03,-.04,1,1],
+  [220,-464,420,.04,-.12,1,1]
+]);
+
+// The impact holds for two frames, then breaks into flying stars.
+function points(count, outer, inner) {
+  const path = [];
+  for (let i=0; i<=count*2; i++) {
+    const a = i * Math.PI/count - Math.PI/2;
+    const r = i%2 ? inner : outer;
+    const x = round(Math.cos(a)*r), y = round(Math.sin(a)*r);
+    if (i) path.push(...path.slice(-2),x,y);
+    path.push(x,y);
+  }
+  return path;
+}
+const flashScale = [[169,0],[172,1],[175,.88],[181,0]];
+const flash = group('Smack', [
+  shape('Burst edge','FF8C1D',points(11,224,130)),
+  shape('Lemon burst','FFDE42',points(11,198,114)),
+  shape('Core','FFF5AF',points(11,135,80))
+], {scaleX:flashScale,scaleY:flashScale,rotation:[[169,-.14],[181,.14]]}, {x:495,y:273});
+const stars = [
+  [346,114,204,170,32], [521,90,410,200,41], [644,157,590,220,23],
+  [375,414,312,492,24], [621,422,536,489,29]
+].map(([x,y,endX,endY,size], i) => {
+  const out = 195+i*2;
+  const pop = [[171,0],[178+i,1],[out,0]];
+  return group('Seeing stars',[
+    shape('Rim','EB8716',points(5,size,size*.55)),
+    shape('Star','FFDA32',points(5,size*.76,size*.40))
+  ],{
+    x:[[171,491],[179+i,x],[out,endX]],
+    y:[[171,265],[179+i,y],[out,endY]],
+    rotation:[[171,0],[out,i%2 ? 4 : -4]], scaleX:pop,scaleY:pop
+  });
+});
+const slap = group('Decline', [flash,recoil,swat,...stars],
+  {opacity:[[0,0,'hold'],[150,1,'hold'],[240,0]]}, {opacity:0});
+
 const scene = `<Rive version="1" kind="fragment">
 <Artboard width="1344" height="560" name="Royal Accord" defaultStateMachineId="0:3">
 ${sparks.join('\n')}
+${slap}
 ${shake}
-<LinearAnimation name="Agreement" id="0:2" duration="330" fps="60">
+<LinearAnimation name="Agreement" id="0:2" duration="360" fps="60">
 ${tracks.join('\n')}
 </LinearAnimation>
 <StateMachine name="Draw" id="0:3">
@@ -242,12 +252,5 @@ ${tracks.join('\n')}
 </StateMachine>
 </Artboard>
 </Rive>`;
-let indent = 0;
-const rml = scene.split('\n').map(line => {
-  if (line.startsWith('</')) indent--;
-  const out = '  '.repeat(indent) + line;
-  if (!line.startsWith('</') && !line.endsWith('/>')) indent++;
-  return out;
-}).join('\n');
-writeFileSync(new URL('./rive/scene.rml',import.meta.url),rml+'\n');
+writeFileSync(new URL('./rive/scene.rml',import.meta.url),format(scene));
 

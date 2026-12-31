@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, Handshake, X } from 'lucide-react';
+import { soundEngine } from '../../lib/sfx';
 import type { DrawPhase } from '../arena/useDrawOffer';
 import type { accord } from './royalAccordRuntime';
 import './RoyalAccord.css';
@@ -9,6 +10,7 @@ interface Props {
   phase: DrawPhase | 'confirm';
   opponent: string;
   reducedFx: boolean;
+  soundEnabled: boolean;
   onAnswer: (accept: boolean) => void;
   onFinish: () => void;
 }
@@ -26,6 +28,10 @@ const titles = {
 const open = 36;
 const contact = 50;
 const settled = 144;
+const slapStart = 150;
+const slapImpact = 171;
+const slapEnd = 228;
+const idleStart = 240;
 
 export function RoyalAccord(props: Props) {
   const { phase, opponent, reducedFx } = props;
@@ -69,7 +75,7 @@ export function RoyalAccord(props: Props) {
         if (outgoing) setHidden(true);
         else latest.current.onFinish();
       },
-      outgoing ? 1900 : still ? 700 : declined ? 900 : 2100,
+      outgoing ? 1900 : still ? 700 : declined ? 1400 : 2100,
     );
     return () => clearTimeout(timer);
   }, [incoming, confirm, outgoing, declined, still]);
@@ -97,22 +103,25 @@ export function RoyalAccord(props: Props) {
         const elapsed = Math.max(0, now - origin) * 0.06;
         let frame: number;
         if (still) {
-          frame = accepted ? settled : declined ? 170 : open;
+          frame = accepted ? settled : declined ? 195 : open;
         } else if (accepted) {
           frame = Math.min(settled, first + elapsed);
         } else if (declined) {
-          frame = Math.min(202, 150 + elapsed);
+          frame = Math.min(slapEnd, slapStart + elapsed);
+          if (previous < slapImpact && frame >= slapImpact && frame < slapImpact + 8) {
+            soundEngine.playFinisherImpact(latest.current.soundEnabled, 'strike');
+          }
         } else {
           reach.current = gesture.current?.progress ?? Math.max(0, reach.current - 0.1);
           if (reach.current > 0) frame = open + reach.current * (contact - open);
-          else frame = elapsed < open ? elapsed : 210 + ((elapsed - open) % 120);
+          else frame = elapsed < open ? elapsed : idleStart + ((elapsed - open) % 120);
         }
         if (frame !== previous) {
           ctx.clearRect(0, 0, surface.width, surface.height);
           player.draw(frame / 60);
           previous = frame;
         }
-        if (!still && !(accepted && frame === settled) && !(declined && frame === 202))
+        if (!still && !(accepted && frame === settled) && !(declined && frame === slapEnd))
           raf = requestAnimationFrame(tick);
       }
       tick(performance.now());

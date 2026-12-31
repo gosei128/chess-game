@@ -36,12 +36,12 @@ interface VortexToken {
   holdDur: number;
   flyDur: number;
   age: number;
-  spinPhase: number;
+
   size: number;
   x: number;
   y: number;
   scale: number;
-  spin: number;
+
   rot: number;
   trail: Array<{ x: number; y: number }>;
   leveledUp?: boolean;
@@ -80,46 +80,7 @@ interface Floater {
   big?: boolean;
 }
 
-function drawCoinToken(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  radius: number,
-  spinScaleX: number,
-) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(Math.max(0.18, Math.abs(spinScaleX)), 1);
-
-  ctx.beginPath();
-  ctx.arc(0, 0, radius, 0, TWO_PI);
-  ctx.fillStyle = '#F5A623';
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#6B3E04';
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(0, 0, radius * 0.74, 0, TWO_PI);
-  ctx.fillStyle = '#FFD449';
-  ctx.fill();
-  ctx.lineWidth = 1.2;
-  ctx.strokeStyle = '#D98213';
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(-radius * 0.2, -radius * 0.22, radius * 0.28, Math.PI * 0.9, Math.PI * 1.85);
-  ctx.strokeStyle = '#FFF7C2';
-  ctx.lineWidth = 1.6;
-  ctx.lineCap = 'round';
-  ctx.stroke();
-
-  ctx.fillStyle = '#A45E08';
-  ctx.fillRect(-radius * 0.12, -radius * 0.36, radius * 0.24, radius * 0.72);
-  ctx.restore();
-}
-
-function drawGemToken(
+function drawDiamondToken(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -231,7 +192,7 @@ function resolveTarget(
   for (const el of candidates) {
     if (!isElementVisible(el)) continue;
     const r = el.getBoundingClientRect();
-    // Aim at the icon on the left side of coin/gem pills, or the progress fill on XP bars.
+    // Aim at the icon on the left side of diamond pills, or the progress fill on XP bars.
     if (kind === 'xp') {
       const prog = el.tagName === 'PROGRESS' ? el : el.querySelector<HTMLElement>('progress');
       if (prog && isElementVisible(prog)) {
@@ -261,7 +222,7 @@ function resolveTarget(
   }
 
   return {
-    x: kind === 'xp' ? 96 : window.innerWidth - (kind === 'coins' ? 170 : 90),
+    x: kind === 'xp' ? 96 : window.innerWidth - 90,
     y: kind === 'xp' ? window.innerHeight - 64 : 36,
     el: null,
   };
@@ -272,7 +233,7 @@ function pulseTargetElement(el: HTMLElement | null, kind: RewardKind, timers: We
   const cls = `reward-hit-${kind}`;
   const prev = timers.get(el);
   if (prev) window.clearTimeout(prev);
-  el.classList.remove('reward-hit-pulse', 'reward-hit-coins', 'reward-hit-gems', 'reward-hit-xp');
+  el.classList.remove('reward-hit-pulse', 'reward-hit-diamonds', 'reward-hit-xp');
   window.requestAnimationFrame(() => {
     el.classList.add('reward-hit-pulse', cls);
     const t = window.setTimeout(() => {
@@ -381,7 +342,7 @@ export function RewardClaimOverlay({
 
       const target = resolveTarget(kind, Boolean(req.preferDialog));
       const color =
-        kind === 'coins' ? '#FFD449' : kind === 'gems' ? '#58CEFF' : '#5BF2A8';
+        kind === 'diamonds' ? '#58CEFF' : '#5BF2A8';
 
       rings.push({
         x: origin.x,
@@ -394,18 +355,16 @@ export function RewardClaimOverlay({
       });
 
       const count =
-        kind === 'coins'
+        kind === 'diamonds'
           ? Math.min(14, Math.max(7, Math.round(amount / 12)))
-          : kind === 'gems'
-            ? Math.min(10, Math.max(6, Math.round(amount / 2)))
-            : Math.min(12, Math.max(7, Math.round(amount / 10)));
+          : Math.min(12, Math.max(7, Math.round(amount / 10)));
 
       const perChunk = Math.floor(amount / count);
       const remainder = amount - perChunk * count;
 
       for (let i = 0; i < count; i++) {
         const value = perChunk + (i === count - 1 ? remainder : 0);
-        const ringAngle = (i / count) * TWO_PI + (kind === 'gems' ? 0.42 : kind === 'xp' ? 0.85 : 0);
+        const ringAngle = (i / count) * TWO_PI + (kind === 'diamonds' ? 0.42 : 0.85);
         const ringR = 38 + (i % 2) * 14;
         const bx = origin.x + Math.cos(ringAngle) * ringR;
         const by = origin.y + Math.sin(ringAngle) * ringR * 0.74 - 16;
@@ -429,12 +388,12 @@ export function RewardClaimOverlay({
           holdDur: 0.11,
           flyDur: 0.38,
           age: 0,
-          spinPhase: ringAngle,
-          size: kind === 'coins' ? 10 : kind === 'gems' ? 9.2 : 8.8,
+
+          size: kind === 'diamonds' ? 9.2 : 8.8,
           x: origin.x,
           y: origin.y,
           scale: 0.5,
-          spin: 1,
+
           rot: 0,
           trail: [],
           leveledUp: req.leveledUp,
@@ -456,7 +415,7 @@ export function RewardClaimOverlay({
       pulseTargetElement(tok.targetEl, tok.kind, pulseTimers);
 
       const color =
-        tok.kind === 'coins' ? '#FFE26A' : tok.kind === 'gems' ? '#7CE0FF' : '#74FFBA';
+        tok.kind === 'diamonds' ? '#7CE0FF' : '#74FFBA';
 
       for (let s = 0; s < 5; s++) {
         const a = Math.random() * TWO_PI;
@@ -484,12 +443,7 @@ export function RewardClaimOverlay({
           color,
         });
 
-        const label =
-          tok.kind === 'coins'
-            ? `+${tok.totalAmount}`
-            : tok.kind === 'gems'
-              ? `+${tok.totalAmount}`
-              : `+${tok.totalAmount} XP`;
+        const label = tok.kind === 'diamonds' ? `+${tok.totalAmount}` : `+${tok.totalAmount} XP`;
 
         const clampedX = Math.max(48, Math.min(vw - 48, tok.tx + 22));
         const clampedY = Math.max(28, Math.min(vh - 24, tok.ty + 18));
@@ -591,7 +545,7 @@ export function RewardClaimOverlay({
           if (t.trail.length > 6) t.trail.shift();
           if (fp >= 1) done = true;
         }
-        t.spin = Math.cos(t.spinPhase + local * 15);
+
 
         if (done) {
           onTokenArrive(t);
@@ -607,12 +561,9 @@ export function RewardClaimOverlay({
             if (k === 0) ctx.moveTo(pt.x, pt.y);
             else ctx.lineTo(pt.x, pt.y);
           }
-          ctx.strokeStyle =
-            t.kind === 'coins'
-              ? 'rgba(255, 218, 92, 0.58)'
-              : t.kind === 'gems'
-                ? 'rgba(104, 218, 255, 0.58)'
-                : 'rgba(98, 245, 174, 0.58)';
+          ctx.strokeStyle = t.kind === 'diamonds'
+            ? 'rgba(104, 218, 255, 0.58)'
+            : 'rgba(98, 245, 174, 0.58)';
           ctx.lineWidth = 4;
           ctx.lineCap = 'round';
           ctx.stroke();
@@ -620,8 +571,7 @@ export function RewardClaimOverlay({
         }
 
         const r = t.size * t.scale;
-        if (t.kind === 'coins') drawCoinToken(ctx, t.x, t.y, r, t.spin);
-        else if (t.kind === 'gems') drawGemToken(ctx, t.x, t.y, r, t.rot);
+        if (t.kind === 'diamonds') drawDiamondToken(ctx, t.x, t.y, r, t.rot);
         else drawXpToken(ctx, t.x, t.y, r, t.rot);
       }
 
@@ -688,8 +638,7 @@ export function RewardClaimOverlay({
 
     const unsubscribe = subscribeRewardClaims((req) => {
       if (reducedRef.current || prefersReducedMotion()) {
-        if (req.coins) req.onChunk?.('coins', req.coins, true);
-        if (req.gems) req.onChunk?.('gems', req.gems, true);
+        if (req.diamonds) req.onChunk?.('diamonds', req.diamonds, true);
         if (req.xp) req.onChunk?.('xp', req.xp, true);
         return;
       }
@@ -698,12 +647,8 @@ export function RewardClaimOverlay({
       const queue: Array<{ kind: RewardKind; amount: number; dx: number; delayMs: number }> = [];
       let delayMs = 0;
 
-      if (req.coins && req.coins > 0) {
-        queue.push({ kind: 'coins', amount: req.coins, dx: -14, delayMs });
-        delayMs += 85;
-      }
-      if (req.gems && req.gems > 0) {
-        queue.push({ kind: 'gems', amount: req.gems, dx: 0, delayMs });
+      if (req.diamonds && req.diamonds > 0) {
+        queue.push({ kind: 'diamonds', amount: req.diamonds, dx: 0, delayMs });
         delayMs += 85;
       }
       if (req.xp && req.xp > 0) {

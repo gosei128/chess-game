@@ -14,7 +14,7 @@ import {
   type ShopCategory,
   type ShopItem,
 } from '../../lib/progression';
-import { BlueGemIcon, GoldCoinIcon, GoldRankCrest } from '../hud/ArcadeIcons';
+import { DiamondIcon, GoldRankCrest } from '../hud/ArcadeIcons';
 
 interface ShopPageProps {
   profile: ArcadeProfile;
@@ -55,7 +55,7 @@ export function ShopPage({
       setNotice(`Equipped ${item.name}!`);
       return;
     }
-    const balance = item.currency === 'coins' ? profile.coins : profile.gems;
+    const balance = profile.diamonds;
     if (balance < item.price) {
       setNotice(`Not enough ${item.currency} — earn more by playing matches & claiming quests!`);
       return;
@@ -73,13 +73,9 @@ export function ShopPage({
             <p>Unlock board themes, cartoon dash trails, and gilded pennant frames with your match rewards.</p>
           </div>
           <div className="dash-balances">
-            <span className="hud-pill coins" data-reward-target="coins">
-              <GoldCoinIcon />
-              {profile.coins.toLocaleString()}
-            </span>
-            <span className="hud-pill gems" data-reward-target="gems">
-              <BlueGemIcon />
-              {profile.gems.toLocaleString()}
+            <span className="hud-pill diamonds" title="Diamonds" data-reward-target="diamonds">
+              <DiamondIcon value={profile.diamonds} />
+              {profile.diamonds.toLocaleString()}
             </span>
           </div>
         </header>
@@ -113,7 +109,7 @@ export function ShopPage({
           {items.map((item) => {
             const owned = progression.ownedIds.includes(item.id);
             const equipped = isEquipped(item);
-            const balance = item.currency === 'coins' ? profile.coins : profile.gems;
+            const balance = profile.diamonds;
             const canAfford = owned || balance >= item.price;
 
             return (
@@ -207,7 +203,7 @@ export function ShopPage({
                       <small>Owned</small>
                     ) : (
                       <span className="shop-price-pill">
-                        {item.currency === 'coins' ? <GoldCoinIcon /> : <BlueGemIcon />}
+                        <DiamondIcon />
                         {item.price}
                       </span>
                     )}

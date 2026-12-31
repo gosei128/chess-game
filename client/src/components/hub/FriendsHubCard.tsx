@@ -12,6 +12,7 @@ import {
 import type {
   AccountProfile,
   FriendEntry,
+  FriendPresenceStatus,
   FriendsOverview,
   PlayerSearchResult,
 } from '@arcade-chess/shared';
@@ -20,9 +21,10 @@ import {
   respondFriendRequest,
   searchPlayers,
 } from '../../lib/socialClient';
+import { cn } from '../../lib/cn';
 import type { AuthModalMode } from '../hud/AuthModal';
 import { RankBadge } from '../hud/RankBadge';
-import '../hud/FriendsHubCard.css';
+import { ChunkyButton, IvoryCard, PillBadge } from '../ui';
 
 interface FriendsHubCardProps {
   account: AccountProfile | null;
@@ -33,6 +35,12 @@ interface FriendsHubCardProps {
   refreshSignal?: number;
   onFriendsChanged?: () => void;
 }
+
+const STATUS_DOT: Record<FriendPresenceStatus, string> = {
+  online: 'bg-mint',
+  'in-match': 'bg-amber',
+  offline: 'bg-[#9AA4B8]',
+};
 
 export function FriendsHubCard({
   account,
@@ -106,65 +114,68 @@ export function FriendsHubCard({
   const onlineCount = overview.friends.filter((f) => f.status !== 'offline').length;
 
   return (
-    <div className="dash-card dash-friends-card">
-      <div className="dash-card-head">
-        <h2>
-          <Users />
+    <IvoryCard className="gap-3">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="inline-flex items-center gap-2 font-display text-[21px] leading-tight font-normal text-ink">
+          <Users className="size-5 shrink-0 text-cobalt" />
           Friends
         </h2>
-        <div className="duel-head-pills">
+        <div className="flex flex-wrap items-center gap-1.5">
           {overview.incoming.length > 0 && (
-            <span className="friends-count-pill alert">
-              {overview.incoming.length} New
-            </span>
+            <PillBadge tone="crimson">{overview.incoming.length} New</PillBadge>
           )}
-          <span className="friends-count-pill">
-            {isRegistered
-              ? `${onlineCount} Online · ${overview.friends.length}`
-              : 'Find Players'}
-          </span>
+          <PillBadge tone="neutral">
+            {isRegistered ? `${onlineCount} Online · ${overview.friends.length}` : 'Find Players'}
+          </PillBadge>
         </div>
       </div>
 
       {/* Live Search Bar */}
-      <div className="friends-search-wrap">
-        <Search className="friends-search-ico" aria-hidden="true" />
+      <div className="relative flex items-center">
+        <Search
+          className="pointer-events-none absolute left-3 size-4 text-muted"
+          aria-hidden="true"
+        />
         <input
           type="text"
-          className="friends-search-input"
           aria-label="Search players by name or username"
           placeholder="Search players or @username…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          className="mt-0 h-[42px] w-full rounded-[13px] border-2 border-sand bg-surface-2 pr-9 pl-9 font-sans text-[13.5px] font-semibold text-ink placeholder:text-muted focus:border-cobalt focus:bg-surface focus:outline-none"
         />
         {query && (
           <button
             type="button"
-            className="friends-search-clear"
             onClick={() => setQuery('')}
             aria-label="Clear search"
+            className="absolute right-1.5 grid size-7 min-h-7 place-items-center rounded-lg border-0 bg-transparent p-0 text-muted hover:bg-ink/5 hover:text-ink"
           >
-            <X />
+            <X className="size-4" />
           </button>
         )}
       </div>
 
       {/* Mode 1: Active Search Results */}
       {trimmed ? (
-        <div className="friends-list-wrap" aria-live="polite">
+        <div className="grid gap-2.5" aria-live="polite">
           {searching ? (
-            <p className="friends-hint-note">Searching players…</p>
+            <p className="m-0 text-xs font-semibold text-muted">Searching players…</p>
           ) : searchResults.length === 0 ? (
-            <div className="friends-empty-box">
-              <strong>No players matched “{trimmed}”</strong>
-              <p>Try searching by display name or @username.</p>
-            </div>
+            <IvoryCard tone="inset" className="items-center text-center">
+              <strong className="text-[13.5px] font-extrabold text-ink">
+                No players matched “{trimmed}”
+              </strong>
+              <p className="mt-1 text-xs text-muted">
+                Try searching by display name or @username.
+              </p>
+            </IvoryCard>
           ) : (
-            <div className="friends-rows">
+            <div className="grid gap-2">
               {searchResults.map((p) => (
                 <div
                   key={p.id}
-                  className="friend-row clickable"
                   onClick={() => onViewProfile(p.id)}
                   role="button"
                   tabIndex={0}
@@ -174,100 +185,122 @@ export function FriendsHubCard({
                       onViewProfile(p.id);
                     }
                   }}
+                  className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-[14px] border-2 border-sand bg-surface-2 px-2.5 py-2 transition-colors hover:border-cobalt hover:bg-cobalt-tint"
                 >
-                  <div className="social-avatar-wrap">
+                  <div className="relative shrink-0">
                     <img
                       src={`/assets/emote-${p.champion}.webp`}
                       alt=""
-                      className="friend-row-avatar"
                       decoding="async"
+                      className="size-9 rounded-[10px] border-2 border-sand bg-surface object-contain"
                     />
-                    <span className={'status-dot ' + p.status} />
+                    <span
+                      className={cn(
+                        'absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-surface',
+                        STATUS_DOT[p.status],
+                      )}
+                    />
                   </div>
-                  <div className="friend-row-info">
-                    <div className="friend-row-name">
-                      <b>{p.nickname}</b>
+                  <div className="grid min-w-0 flex-1 gap-0.5">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <b className="truncate font-sans text-[13.5px] leading-tight font-extrabold text-ink">
+                        {p.nickname}
+                      </b>
                       {p.friendship === 'friends' && (
-                        <span className="friend-rel-tag friend">Friend</span>
+                        <span className="shrink-0 rounded-md bg-mint-tint px-1.5 py-0.5 font-mono text-[9.5px] leading-none font-extrabold uppercase text-mint-lip">
+                          Friend
+                        </span>
                       )}
                       {p.friendship === 'outgoing' && (
-                        <span className="friend-rel-tag pending">Sent</span>
+                        <span className="shrink-0 rounded-md bg-amber-tint px-1.5 py-0.5 font-mono text-[9.5px] leading-none font-extrabold uppercase text-amber-ink">
+                          Sent
+                        </span>
                       )}
                       {p.friendship === 'incoming' && (
-                        <span className="friend-rel-tag incoming">Requested</span>
+                        <span className="shrink-0 rounded-md bg-cobalt-tint px-1.5 py-0.5 font-mono text-[9.5px] leading-none font-extrabold uppercase text-cobalt">
+                          Requested
+                        </span>
                       )}
                     </div>
-                    <small>
+                    <small className="inline-flex min-w-0 items-center gap-1 font-mono text-[11px] leading-tight font-bold text-muted">
                       <RankBadge rating={p.rating} size={14} />
-                      <span>
+                      <span className="truncate">
                         {p.rating} Elo{p.username ? ` · @${p.username}` : ''}
                       </span>
                     </small>
                   </div>
-                  <button
-                    type="button"
-                    className="friend-view-btn"
+                  <ChunkyButton
+                    size="xs"
+                    variant="secondary"
                     onClick={(e) => {
                       e.stopPropagation();
                       onViewProfile(p.id);
                     }}
                   >
                     View
-                  </button>
+                  </ChunkyButton>
                 </div>
               ))}
             </div>
           )}
         </div>
       ) : (
-        <div className="friends-list-wrap">
+        <div className="grid gap-2.5">
           {/* Incoming Friend Requests */}
           {overview.incoming.length > 0 && (
-            <div className="friends-subblock">
-              <span className="friends-subhead">Incoming Requests</span>
-              <div className="friends-rows">
+            <div className="grid gap-1.5">
+              <span className="font-mono text-[10.5px] font-extrabold uppercase tracking-[0.06em] text-muted">
+                Incoming Requests
+              </span>
+              <div className="grid gap-2">
                 {overview.incoming.map((req) => (
-                  <div key={req.id} className="friend-row">
+                  <div
+                    key={req.id}
+                    className="flex min-w-0 items-center gap-2.5 rounded-[14px] border-2 border-sand bg-surface-2 px-2.5 py-2"
+                  >
                     <button
                       type="button"
-                      className="friend-row-main-btn"
                       onClick={() => onViewProfile(req.id)}
+                      className="flex min-w-0 flex-1 items-center justify-start gap-2.5 border-0 bg-transparent p-0 text-left hover:bg-transparent"
                     >
                       <img
                         src={`/assets/emote-${req.champion}.webp`}
                         alt=""
-                        className="friend-row-avatar"
                         decoding="async"
+                        className="size-9 shrink-0 rounded-[10px] border-2 border-sand bg-surface object-contain"
                       />
-                      <div className="friend-row-info">
-                        <b>{req.nickname}</b>
-                        <small>
-                          {req.username ? `@${req.username} · ` : ''}
-                          {req.rating} Elo
+                      <div className="grid min-w-0 flex-1 gap-0.5">
+                        <b className="truncate font-sans text-[13.5px] leading-tight font-extrabold text-ink">
+                          {req.nickname}
+                        </b>
+                        <small className="truncate font-mono text-[11px] font-bold text-muted">
+                          {req.rating} Elo{req.username ? ` · @${req.username}` : ''}
                         </small>
                       </div>
                     </button>
-                    <div className="friend-row-actions">
-                      <button
-                        type="button"
-                        className="friend-mini-btn accept"
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <ChunkyButton
+                        size="xs"
+                        variant="mint"
                         disabled={busyId === req.id}
                         onClick={() => void handleRespondRequest(req.id, true)}
                         aria-label={`Accept ${req.nickname}`}
                         title="Accept"
+                        className="size-[30px] min-h-[30px] px-0"
                       >
                         <Check />
-                      </button>
-                      <button
-                        type="button"
-                        className="friend-mini-btn"
+                      </ChunkyButton>
+                      <ChunkyButton
+                        size="xs"
+                        variant="secondary"
                         disabled={busyId === req.id}
                         onClick={() => void handleRespondRequest(req.id, false)}
                         aria-label={`Decline ${req.nickname}`}
                         title="Decline"
+                        className="size-[30px] min-h-[30px] px-0"
                       >
                         <X />
-                      </button>
+                      </ChunkyButton>
                     </div>
                   </div>
                 ))}
@@ -277,11 +310,10 @@ export function FriendsHubCard({
 
           {/* Accepted Friends List */}
           {isRegistered && overview.friends.length > 0 ? (
-            <div className="friends-rows">
+            <div className="grid gap-2">
               {overview.friends.slice(0, 5).map((f) => (
                 <div
                   key={f.id}
-                  className="friend-row clickable"
                   onClick={() => onViewProfile(f.id)}
                   role="button"
                   tabIndex={0}
@@ -291,33 +323,43 @@ export function FriendsHubCard({
                       onViewProfile(f.id);
                     }
                   }}
+                  className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-[14px] border-2 border-sand bg-surface-2 px-2.5 py-2 transition-colors hover:border-cobalt hover:bg-cobalt-tint"
                 >
-                  <div className="social-avatar-wrap">
+                  <div className="relative shrink-0">
                     <img
                       src={`/assets/emote-${f.champion}.webp`}
                       alt=""
-                      className="friend-row-avatar"
                       decoding="async"
+                      className="size-9 rounded-[10px] border-2 border-sand bg-surface object-contain"
                     />
-                    <span className={'status-dot ' + f.status} />
+                    <span
+                      className={cn(
+                        'absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-surface',
+                        STATUS_DOT[f.status],
+                      )}
+                    />
                   </div>
-                  <div className="friend-row-info">
-                    <b>{f.nickname}</b>
-                    <small>
+                  <div className="grid min-w-0 flex-1 gap-0.5">
+                    <b className="truncate font-sans text-[13.5px] leading-tight font-extrabold text-ink">
+                      {f.nickname}
+                    </b>
+                    <small className="inline-flex min-w-0 items-center gap-1 font-mono text-[11px] leading-tight font-bold text-muted">
                       <RankBadge rating={f.rating} size={14} />
-                      {f.rating} Elo ·{' '}
-                      {f.status === 'in-match'
-                        ? 'In match'
-                        : f.status === 'online'
-                          ? 'Online'
-                          : 'Offline'}
+                      <span className="truncate">
+                        {f.rating} Elo ·{' '}
+                        {f.status === 'in-match'
+                          ? 'In match'
+                          : f.status === 'online'
+                            ? 'Online'
+                            : 'Offline'}
+                      </span>
                     </small>
                   </div>
-                  <div className="friend-row-actions">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     {f.activeRoomCode ? (
-                      <button
-                        type="button"
-                        className="friend-view-btn"
+                      <ChunkyButton
+                        size="xs"
+                        variant="secondary"
                         onClick={(e) => {
                           e.stopPropagation();
                           onSpectate(f.activeRoomCode!);
@@ -325,11 +367,11 @@ export function FriendsHubCard({
                         title="Watch live game"
                       >
                         <Eye /> Watch
-                      </button>
+                      </ChunkyButton>
                     ) : (
-                      <button
-                        type="button"
-                        className="friend-view-btn duel"
+                      <ChunkyButton
+                        size="xs"
+                        variant="primary"
                         onClick={(e) => {
                           e.stopPropagation();
                           onChallengeFriend(f);
@@ -337,7 +379,7 @@ export function FriendsHubCard({
                         title={`Challenge ${f.nickname}`}
                       >
                         <Swords /> Duel
-                      </button>
+                      </ChunkyButton>
                     )}
                   </div>
                 </div>
@@ -346,33 +388,34 @@ export function FriendsHubCard({
           ) : (
             <>
               {!isRegistered ? (
-                <div className="friends-guest-bar">
+                <div className="flex items-center justify-between gap-2.5 rounded-[13px] border-2 border-amber bg-amber-tint px-3 py-2 text-xs font-bold text-amber-ink">
                   <span>Sign in to save friends &amp; send challenges.</span>
-                  <button
-                    type="button"
-                    className="friend-view-btn duel"
-                    onClick={() =>
-                      onOpenAuth(account?.kind === 'guest' ? 'register' : 'login')
-                    }
+                  <ChunkyButton
+                    size="xs"
+                    variant="primary"
+                    onClick={() => onOpenAuth(account?.kind === 'guest' ? 'register' : 'login')}
                   >
                     <UserCheck /> Sign In
-                  </button>
+                  </ChunkyButton>
                 </div>
               ) : (
-                <div className="friends-empty-box compact">
-                  <strong>No friends yet</strong>
-                  <p>Search above or click any player below to inspect their profile &amp; add them.</p>
-                </div>
+                <IvoryCard tone="inset" className="items-center text-center">
+                  <strong className="text-[13.5px] font-extrabold text-ink">No friends yet</strong>
+                  <p className="mt-1 text-xs text-muted">
+                    Search above or click any player below to inspect their profile &amp; add them.
+                  </p>
+                </IvoryCard>
               )}
 
               {discoverPlayers.length > 0 && (
-                <div className="friends-subblock">
-                  <span className="friends-subhead">Discover Players</span>
-                  <div className="friends-rows">
+                <div className="grid gap-1.5">
+                  <span className="font-mono text-[10.5px] font-extrabold uppercase tracking-[0.06em] text-muted">
+                    Discover Players
+                  </span>
+                  <div className="grid gap-2">
                     {discoverPlayers.slice(0, 3).map((p) => (
                       <div
                         key={p.id}
-                        className="friend-row clickable"
                         onClick={() => onViewProfile(p.id)}
                         role="button"
                         tabIndex={0}
@@ -382,33 +425,43 @@ export function FriendsHubCard({
                             onViewProfile(p.id);
                           }
                         }}
+                        className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-[14px] border-2 border-sand bg-surface-2 px-2.5 py-2 transition-colors hover:border-cobalt hover:bg-cobalt-tint"
                       >
-                        <div className="social-avatar-wrap">
+                        <div className="relative shrink-0">
                           <img
                             src={`/assets/emote-${p.champion}.webp`}
                             alt=""
-                            className="friend-row-avatar"
                             decoding="async"
+                            className="size-9 rounded-[10px] border-2 border-sand bg-surface object-contain"
                           />
-                          <span className={'status-dot ' + p.status} />
+                          <span
+                            className={cn(
+                              'absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-surface',
+                              STATUS_DOT[p.status],
+                            )}
+                          />
                         </div>
-                        <div className="friend-row-info">
-                          <b>{p.nickname}</b>
-                          <small>
+                        <div className="grid min-w-0 flex-1 gap-0.5">
+                          <b className="truncate font-sans text-[13.5px] leading-tight font-extrabold text-ink">
+                            {p.nickname}
+                          </b>
+                          <small className="inline-flex min-w-0 items-center gap-1 font-mono text-[11px] leading-tight font-bold text-muted">
                             <RankBadge rating={p.rating} size={14} />
-                            {p.tier} · {p.rating} Elo
+                            <span className="truncate">
+                              {p.rating} Elo · {p.tier}
+                            </span>
                           </small>
                         </div>
-                        <button
-                          type="button"
-                          className="friend-view-btn"
+                        <ChunkyButton
+                          size="xs"
+                          variant="secondary"
                           onClick={(e) => {
                             e.stopPropagation();
                             onViewProfile(p.id);
                           }}
                         >
                           <UserPlus /> View
-                        </button>
+                        </ChunkyButton>
                       </div>
                     ))}
                   </div>
@@ -418,6 +471,6 @@ export function FriendsHubCard({
           )}
         </div>
       )}
-    </div>
+    </IvoryCard>
   );
 }

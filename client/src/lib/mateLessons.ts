@@ -19,7 +19,7 @@ export const MATE_LESSONS: readonly MateLesson[] = [
     summary: 'Look for a king trapped behind its own pawns.',
     keyIdea: 'The rook covers the whole first rank. White’s pawns block all three exits on the second rank.',
     xpReward: 40,
-    coinsReward: 30,
+    diamondReward: 30,
     steps: [
       { uci: 'd8d1', note: 'Slide down the open d-file to check the king from the side.' },
     ],
@@ -33,7 +33,7 @@ export const MATE_LESSONS: readonly MateLesson[] = [
     summary: 'A knight and rook can trap a king in the corner.',
     keyIdea: 'The knight guards the rook on a7 and covers b8. The rook takes away b7.',
     xpReward: 40,
-    coinsReward: 30,
+    diamondReward: 30,
     steps: [
       { uci: 'g7a7', note: 'Put the rook right next to the king, where the knight on c6 protects it.' },
     ],
@@ -47,7 +47,7 @@ export const MATE_LESSONS: readonly MateLesson[] = [
     summary: 'Trace the long diagonal from the bishop to the enemy king’s shelter.',
     keyIdea: 'The bishop on b2 protects the queen on g7. The queen covers f8 and h8, so the king has no escape.',
     xpReward: 40,
-    coinsReward: 30,
+    diamondReward: 30,
     steps: [
       { uci: 'h6g7', note: 'Move the queen onto the bishop’s diagonal, one square below the king.' },
     ],
@@ -61,7 +61,7 @@ export const MATE_LESSONS: readonly MateLesson[] = [
     summary: 'Black has one rook guarding the back rank. Draw it onto your rook’s file.',
     keyIdea: 'The queen forced the only defender onto d8. Your rook captured it with check, and the pawns boxed in the king.',
     xpReward: 55,
-    coinsReward: 40,
+    diamondReward: 40,
     steps: [
       { uci: 'd2d8', note: 'Offer the queen on d8 with check. Your rook waits behind her.' },
       { uci: 'c8d8', note: 'Black’s rook must capture the queen.' },
@@ -77,7 +77,7 @@ export const MATE_LESSONS: readonly MateLesson[] = [
     summary: 'Two bishops can cross diagonals around a king that castled queenside.',
     keyIdea: 'The bishop on a3 checks through b2. Its partner covers b1 and c2, while White’s own pieces block d1 and d2.',
     xpReward: 55,
-    coinsReward: 40,
+    diamondReward: 40,
     steps: [
       { uci: 'b4c3', note: 'Sacrifice the queen on c3 to pull the b2 pawn off the a3–c1 diagonal.' },
       { uci: 'b2c3', note: 'White must take with the b-pawn.' },
@@ -93,7 +93,7 @@ export const MATE_LESSONS: readonly MateLesson[] = [
     summary: 'The knight blocks your rook’s path. Force it to leave with a check.',
     keyIdea: 'The bishop guards d8 and covers e7. The king can neither capture the rook nor slip past it.',
     xpReward: 55,
-    coinsReward: 40,
+    diamondReward: 40,
     steps: [
       { uci: 'b3b8', note: 'Check from b8 to lure the knight off the d-file.' },
       { uci: 'd7b8', note: 'The knight takes the queen and clears the file.' },
@@ -109,7 +109,7 @@ export const MATE_LESSONS: readonly MateLesson[] = [
     summary: 'Use a double check and a queen sacrifice to seal the king in the corner.',
     keyIdea: 'Black’s rook and pawns surround the king. The knight can jump over that wall, and no piece can block a knight check.',
     xpReward: 70,
-    coinsReward: 50,
+    diamondReward: 50,
     steps: [
       { uci: 'f7h6', note: 'Move the knight with check and uncover the queen’s diagonal. Both pieces now check the king.' },
       { uci: 'g8h8', note: 'Only the corner is safe.' },
@@ -127,7 +127,7 @@ export const MATE_LESSONS: readonly MateLesson[] = [
     summary: 'Drive the king to the edge and open the h-file for your rook.',
     keyIdea: 'The rook controls the h-file, the knight covers g8 and g6, and Black’s own pawn blocks g7.',
     xpReward: 70,
-    coinsReward: 50,
+    diamondReward: 50,
     steps: [
       { uci: 'd5e7', note: 'Check with the knight. From e7 it will guard two escape squares on the g-file.' },
       { uci: 'g8h8', note: 'The king has to move into the corner.' },
@@ -145,7 +145,7 @@ export const MATE_LESSONS: readonly MateLesson[] = [
     summary: 'Three attackers share a file. White has just two rooks guarding the first rank.',
     keyIdea: 'Every check forced a trade on e1. After both defenders fell, the last rook had the rank to itself.',
     xpReward: 70,
-    coinsReward: 50,
+    diamondReward: 50,
     steps: [
       { uci: 'e6e1', note: 'Lead with the queen. Both rooks behind her can follow up on the same square.' },
       { uci: 'b1e1', note: 'White’s nearer rook must capture.' },
@@ -162,7 +162,7 @@ export const MATE_LESSONS: readonly MateLesson[] = [
     summary: 'This four-move trap works if Black ignores the double attack on f7.',
     keyIdea: 'The bishop protects the queen on f7. Black could have blocked the queen’s path with 3…g6 instead of 3…Nf6.',
     xpReward: 50,
-    coinsReward: 35,
+    diamondReward: 35,
     steps: [
       { uci: 'e2e4', note: 'Open diagonals for the queen and bishop.' },
       { uci: 'e7e5', note: 'Black takes a share of the center.' },
@@ -181,7 +181,7 @@ export const MATE_LESSONS: readonly MateLesson[] = [
     summary: 'White has to weaken both the f- and g-files for this two-move trap to work.',
     keyIdea: 'The queen checks along h4–e1. With the pawn already on g4, White cannot block the diagonal with g3.',
     xpReward: 40,
-    coinsReward: 30,
+    diamondReward: 30,
     steps: [
       { uci: 'f2f3', note: 'White leaves the e1–h4 diagonal exposed.' },
       { uci: 'e7e5', note: 'White has moved the f-pawn. Open the queen’s diagonal toward h4.' },
@@ -197,7 +197,7 @@ export const MATE_LESSONS: readonly MateLesson[] = [
     summary: 'If Black grabs your queen, a bishop and two knights can trap the king in the center.',
     keyIdea: 'The knights cover the king’s exits while the bishop guards e8. Black could have declined the queen and captured the knight on e5.',
     xpReward: 65,
-    coinsReward: 45,
+    diamondReward: 45,
     steps: [
       { uci: 'e2e4', note: 'Open the diagonal for the bishop.' },
       { uci: 'e7e5', note: 'Black occupies e5.' },
@@ -222,7 +222,7 @@ export const MATE_LESSONS: readonly MateLesson[] = [
     summary: 'White hunts for material on f7 and leaves the king vulnerable to a knight check.',
     keyIdea: 'The queen pins the bishop on e2, so it cannot take the knight. White could have traded knights on d4 instead of grabbing e5.',
     xpReward: 65,
-    coinsReward: 45,
+    diamondReward: 45,
     steps: [
       { uci: 'e2e4', note: 'White opens with the king’s pawn.' },
       { uci: 'e7e5', note: 'Meet White in the center.' },

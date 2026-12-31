@@ -31,8 +31,10 @@ authoring only. The client selects the frame in `RoyalAccord.tsx`.
 | 36–50 | The responder can drag the orange sleeve to bring the fingertips together. |
 | 50–65 | The palms meet and the responder's fingers wrap around the grip. |
 | 65–144 | Two shakes, a burst of gold glints and a held clasp. |
-| 150–202 | Both hands withdraw on decline. |
-| 210–330 | The open pose loops while an answer is pending. |
+| 150–170 | Orange winds up, then swings across the offered hand. |
+| 171–186 | A brief impact hold, gold burst and stars punctuate the slap. Yellow recoils. |
+| 187–228 | Yellow sneaks back, then flees when orange feints a second slap. |
+| 240–360 | The open pose loops while an answer is pending. |
 
 The server confirms live responses against the current offer ID. Moving
 or withdrawing clears the offer. The buttons also work with a keyboard,

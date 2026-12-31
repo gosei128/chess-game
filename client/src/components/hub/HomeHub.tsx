@@ -39,7 +39,6 @@ import {
   KING_RATINGS,
   type AccountProfile,
   type BoardThemeId,
-  type FriendChallenge,
   type FriendEntry,
   type GameMode,
   type MatchOptions,
@@ -65,8 +64,7 @@ import {
 } from "../../lib/matchArchive";
 import { parsePgnOrFen } from "../../lib/pgn";
 import {
-  BlueGemIcon,
-  GoldCoinIcon,
+  DiamondIcon,
   WinStreakFlameIcon,
 } from "../hud/ArcadeIcons";
 import { InlineRank } from "../hud/RankBadge";
@@ -77,10 +75,6 @@ import {
   type QuestId,
 } from "../../lib/progression";
 import { getElementCenter, type RewardOrigin } from "../../lib/rewardFxBus";
-import {
-  respondFriendChallenge,
-  sendFriendChallenge,
-} from "../../lib/socialClient";
 import type { PreferencesProps, Section } from "../hud/TopNavBar";
 import type { AuthModalMode } from "../hud/AuthModal";
 import type { SocialTab } from "../hud/SocialArenaModal";
@@ -121,14 +115,18 @@ interface Props extends PreferencesProps {
   onEquipOpening?: (id: string | null) => void;
   onOpenTrapPicker?: () => void;
   onClaimQuest: (id: QuestId, origin?: RewardOrigin) => void;
-  onOpenSettings: () => void;
   onOpenSection: (section: Section) => void;
   onOpenAuth: (mode: AuthModalMode) => void;
   onViewPlayer?: (idOrUsername: string) => void;
   friendsRefresh?: number;
   onFriendsChanged?: () => void;
-  pendingChallengeFriend?: FriendEntry | null;
-  onConsumeChallengeFriend?: () => void;
+  onChallengeFriend?: (
+    target: FriendEntry,
+    options?: Partial<MatchOptions>,
+  ) => void;
+  onCancelOutgoingInvite?: () => void;
+  outgoingInviteMessage?: string;
+  incomingChallengeCount?: number;
 }
 
 interface SpeedPreset {
@@ -140,13 +138,13 @@ interface SpeedPreset {
 }
 
 const SPEED_PRESETS: ReadonlyArray<SpeedPreset> = [
-  { seconds: 600, increment: 0, label: "10m" },
+  { seconds: 600, increment: 0, label: "10mins" },
   { seconds: 600, increment: 5, label: "10|5" },
-  { seconds: 300, increment: 0, label: "5m" },
+  { seconds: 300, increment: 0, label: "5min" },
   { seconds: 300, increment: 3, label: "5|3" },
-  { seconds: 180, increment: 0, label: "3m" },
+  { seconds: 180, increment: 0, label: "3mins" },
   { seconds: 180, increment: 2, label: "3|2" },
-  { seconds: 60, increment: 0, label: "1m" },
+  { seconds: 60, increment: 0, label: "1mins" },
   { seconds: 0, increment: 0, label: "Untimed", offlineOnly: true },
 ];
 
@@ -173,6 +171,18 @@ function formatRelativeTime(ts: number): string {
     day: "numeric",
   });
 }
+
+const MATCH_MODES: ReadonlyArray<{
+  id: "single" | "bo3" | "escalating";
+  label: string;
+  sub: string;
+  series: boolean;
+  escalating: boolean;
+}> = [
+  { id: "single", label: "Single", sub: "1 Game", series: false, escalating: false },
+  { id: "bo3", label: "Best of 3", sub: "First to 2", series: true, escalating: false },
+  { id: "escalating", label: "Escalating", sub: "5→3→1m Bo3", series: true, escalating: true },
+];
 
 const DIFFICULTIES: ReadonlyArray<{
   value: MatchOptions["difficulty"];
@@ -210,7 +220,11 @@ const PORTRAITS = {
   },
 };
 
-function ChallengerPortrait({ character }: { character: keyof typeof PORTRAITS }) {
+function ChallengerPortrait({
+  character,
+}: {
+  character: keyof typeof PORTRAITS;
+}) {
   const clipId = useId();
   const { viewBox, outline } = PORTRAITS[character];
   return (
@@ -261,14 +275,15 @@ export function HomeHub({
   onEquipOpening,
   onOpenTrapPicker,
   onClaimQuest,
-  onOpenSettings,
   onOpenSection,
   onOpenAuth,
   onViewPlayer,
   friendsRefresh: externalFriendsRefresh = 0,
   onFriendsChanged,
-  pendingChallengeFriend = null,
-  onConsumeChallengeFriend,
+  onChallengeFriend,
+  onCancelOutgoingInvite,
+  outgoingInviteMessage = "",
+  incomingChallengeCount = 0,
   preferences,
   onUpdatePreferences,
 }: Props) {
@@ -282,13 +297,12 @@ export function HomeHub({
   const [queueElapsed, setQueueElapsed] = useState(0);
   const [code, setCode] = useState(initialCode);
   const [copied, setCopied] = useState("");
+  const [streakOpen, setStreakOpen] = useState(false);
+  const streak = Math.max(profile.winStreak, profile.botWinStreak);
   const [importOpen, setImportOpen] = useState(false);
   const [socialModal, setSocialModal] = useState<SocialTab | null>(null);
   const [localFriendsRefresh, setLocalFriendsRefresh] = useState(0);
   const combinedFriendsRefresh = externalFriendsRefresh + localFriendsRefresh;
-  const [challengeStatus, setChallengeStatus] = useState("");
-  const [challengeBusyId, setChallengeBusyId] = useState<string | null>(null);
-  const pendingChallengeRef = useRef<FriendEntry | null>(null);
   const [questPage, setQuestPage] = useState(0);
 
   // Live Match History state (server matches + local replay archive)
@@ -368,7 +382,11 @@ export function HomeHub({
       const opp = g.playerColor === "w" ? g.blackName : g.whiteName;
       const moveCount = Math.ceil(g.moves.length / 2);
       const modeTag =
-        g.mode === "bot" ? "Vs King" : g.mode === "solo" ? "Couch 2P" : "PvP";
+        g.mode === "bot"
+          ? "Vs King Simon"
+          : g.mode === "solo"
+            ? "Couch 2P"
+            : "PvP";
 
       rows.push({
         id: `loc-${g.id}`,
@@ -452,34 +470,6 @@ export function HomeHub({
   const currentSet =
     PIECE_SETS.find((s) => s.id === preferences.pieceSet) ?? PIECE_SETS[0];
 
-  // Dispatch direct challenge once the host's waiting room code is created.
-  useEffect(() => {
-    const target = pendingChallengeRef.current;
-    if (!target || !room?.code || room.names.length !== 1) return;
-    pendingChallengeRef.current = null;
-    void sendFriendChallenge(target.id, room.code, room.options).then((res) => {
-      if (res.ok) {
-        setChallengeStatus(
-          `Challenge sent to ${target.nickname}! Waiting for them to accept…`,
-        );
-      } else {
-        setChallengeStatus(
-          res.error ?? "Could not send challenge — share the room code below.",
-        );
-      }
-    });
-  }, [room?.code, room?.names.length, room?.options]);
-
-  useEffect(() => {
-    if (!pendingChallengeFriend) return;
-    onConsumeChallengeFriend?.();
-    handleChallengeFriend(pendingChallengeFriend);
-  }, [pendingChallengeFriend]);
-
-  useEffect(() => {
-    if (!room) setChallengeStatus("");
-  }, [room]);
-
   function handleSpectateRoom(roomCode: string) {
     setSocialModal(null);
     void friend.enter(
@@ -501,29 +491,11 @@ export function HomeHub({
       playerColor: resolvedColor,
     };
     setOptions(nextOpts);
-    pendingChallengeRef.current = target;
-    setChallengeStatus(`Opening room for ${target.nickname}…`);
-    void friend.enter(name, nextOpts, null);
+    onChallengeFriend?.(target, nextOpts);
   }
 
-  async function handleRespondChallenge(ch: FriendChallenge, accept: boolean) {
-    setChallengeBusyId(ch.id);
-    const res = await respondFriendChallenge(ch.id, accept);
-    setChallengeBusyId(null);
-    void refreshPresence();
-    if (accept && res.ok && res.challenge) {
-      void friend.enter(
-        name,
-        { ...res.challenge.options, mode: "friend" },
-        res.challenge.roomCode,
-      );
-    }
-  }
-
-  const incomingChallenges =
-    !room && !queued ? (presence?.incomingChallenges ?? []) : [];
   const pendingSocialAlerts =
-    (presence?.pendingFriendRequests ?? 0) + incomingChallenges.length;
+    (presence?.pendingFriendRequests ?? 0) + incomingChallengeCount;
   const presenceTooltip = presence
     ? `${presence.online} larpers online · ${presence.playing} playing · ${presence.queued} in queue — Click for Live Matches & Friends`
     : "Live Arena & Friends";
@@ -594,10 +566,12 @@ export function HomeHub({
     );
   }
 
-  function cycleSeriesFormat() {
-    if (!options.series) {
+  function selectMatchMode(modeId: "single" | "bo3" | "escalating") {
+    if (modeId === "single") {
+      setOptions({ ...options, series: false, escalating: false });
+    } else if (modeId === "bo3") {
       setOptions({ ...options, series: true, escalating: false });
-    } else if (!options.escalating) {
+    } else {
       setOptions({
         ...options,
         series: true,
@@ -605,8 +579,6 @@ export function HomeHub({
         seconds: 300,
         increment: 0,
       });
-    } else {
-      setOptions({ ...options, series: false, escalating: false });
     }
   }
 
@@ -708,7 +680,7 @@ export function HomeHub({
       return {
         tone: "gold" as const,
         xp: "+25 XP",
-        label: `Challenge King · ${timeSummary}`,
+        label: `Challenge King Simon · ${timeSummary}`,
       };
     }
     return {
@@ -729,7 +701,7 @@ export function HomeHub({
     if (activeRival === "bot") {
       const beaten = defeatedBots.has(options.difficulty);
       return {
-        speaker: `King (${kingRating} Elo):`,
+        speaker: `King Simon (${kingRating} Elo):`,
         quote: beaten
           ? `You took one crown, ${name}—dare to play a ${formatSummary.toLowerCase()} rematch?`
           : `Beat my ${options.difficulty} defense to claim crown ${Math.min(DIFFICULTIES.length, defeatedBots.size + 1)} of ${DIFFICULTIES.length}!`,
@@ -851,31 +823,23 @@ export function HomeHub({
             <button
               type="button"
               className="hud-pill streak"
-              onClick={onOpenSettings}
-              title="Win streak"
+              onClick={() => setStreakOpen(true)}
+              title="Win streaks"
+              aria-label={`Win streaks, ${streak} wins`}
             >
-              <WinStreakFlameIcon />
-              <span>{profile.winStreak}</span>
+              <WinStreakFlameIcon value={streak} />
+              <span>{streak}</span>
             </button>
             <button
               type="button"
-              className="hud-pill coins"
-              data-reward-target="coins"
-              onClick={onOpenSettings}
-              title="Coins"
+              className="hud-pill diamonds"
+              data-reward-target="diamonds"
+              onClick={() => onOpenSection("Shop")}
+              title="Diamonds"
+              aria-label={`${profile.diamonds} diamonds, open shop`}
             >
-              <GoldCoinIcon />
-              <span>{profile.coins.toLocaleString()}</span>
-            </button>
-            <button
-              type="button"
-              className="hud-pill gems"
-              data-reward-target="gems"
-              onClick={onOpenSettings}
-              title="Gems"
-            >
-              <BlueGemIcon />
-              <span>{profile.gems.toLocaleString()}</span>
+              <DiamondIcon value={profile.diamonds} />
+              <span>{profile.diamonds.toLocaleString()}</span>
             </button>
             <button
               type="button"
@@ -892,45 +856,6 @@ export function HomeHub({
             </button>
           </div>
         </header>
-
-        {incomingChallenges.length > 0 && (
-          <div className="incoming-challenge-bar" role="alert">
-            <div className="incoming-challenge-copy">
-              <Swords />
-              <span>
-                <b>{incomingChallenges[0].fromNickname}</b> (
-                {incomingChallenges[0].fromRating} Elo) challenged you ·{" "}
-                {incomingChallenges[0].options.seconds === 0
-                  ? "Untimed"
-                  : `${incomingChallenges[0].options.seconds / 60}m${incomingChallenges[0].options.increment ? `+${incomingChallenges[0].options.increment}` : ""}`}{" "}
-                · {incomingChallenges[0].options.rated ? "Rated" : "Normal"}
-                {incomingChallenges[0].options.series ? " · Bo3" : ""}
-              </span>
-            </div>
-            <div className="incoming-challenge-actions">
-              <button
-                type="button"
-                className="primary"
-                disabled={challengeBusyId === incomingChallenges[0].id}
-                onClick={() =>
-                  void handleRespondChallenge(incomingChallenges[0], true)
-                }
-              >
-                <Check /> Accept
-              </button>
-              <button
-                type="button"
-                className="soft"
-                disabled={challengeBusyId === incomingChallenges[0].id}
-                onClick={() =>
-                  void handleRespondChallenge(incomingChallenges[0], false)
-                }
-              >
-                <X /> Decline
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* PENNANT STAGE SPLIT: Left Challenger Pennant Deck + Right Match History & Quests Rail */}
         <section className="pennant-stage-split">
@@ -970,40 +895,6 @@ export function HomeHub({
             </div>
 
             {/* Reactive Rival Speech-Bubble Banner */}
-            <div className="rival-taunt-banner" data-tone={ctaConfig.tone}>
-              {activeRival === "bot" && (
-                <button
-                  type="button"
-                  className="king-listen"
-                  disabled={!previewEnabled}
-                  title={
-                    previewEnabled
-                      ? "Hear King’s next line"
-                      : "Turn on game sound to hear King"
-                  }
-                  aria-label="Preview King’s voice"
-                  onClick={() =>
-                    soundEngine.playKing(
-                      kingVoices[previewIndex.current++ % kingVoices.length],
-                    )
-                  }
-                >
-                  {previewEnabled ? (
-                    <Volume2 size={16} />
-                  ) : (
-                    <VolumeX size={16} />
-                  )}
-                </button>
-              )}
-              <p className="rival-taunt-copy">
-                <b>{tauntBanner.speaker}</b> “
-                {speech && previewEnabled
-                  ? performances[speech.name][0]
-                  : tauntBanner.quote}
-                ”
-              </p>
-              <span className="rival-taunt-tag">{tauntBanner.tag}</span>
-            </div>
 
             {/* 3 Stitched Crown Duel Rival Pennants: King · Friend · Anyone */}
             <div
@@ -1045,7 +936,7 @@ export function HomeHub({
                   )}
                 </div>
                 <div className="pennant-plate">
-                  <strong>King</strong>
+                  <strong>King Simon</strong>
                   <small>
                     {options.difficulty} · {kingRating} Elo
                   </small>
@@ -1148,7 +1039,8 @@ export function HomeHub({
                 <p role="status" className="dash-room-status">
                   {friend.offline
                     ? "Reconnecting…"
-                    : challengeStatus || "Waiting for your friend to join…"}
+                    : outgoingInviteMessage ||
+                      "Waiting for your friend to join…"}
                 </p>
                 <div className="room-wait-actions">
                   <button
@@ -1173,7 +1065,8 @@ export function HomeHub({
                     type="button"
                     className="danger"
                     onClick={() => {
-                      friend.leave();
+                      if (onCancelOutgoingInvite) onCancelOutgoingInvite();
+                      else friend.leave();
                       setCopied("");
                     }}
                   >
@@ -1191,7 +1084,7 @@ export function HomeHub({
                     <div
                       className="morph-pill-group tier-choices"
                       role="group"
-                      aria-label="King difficulty"
+                      aria-label="King Simon difficulty"
                     >
                       <span className="morph-lbl">Difficulty</span>
                       {DIFFICULTIES.map((d) => {
@@ -1257,93 +1150,137 @@ export function HomeHub({
                     })}
                   </div>
 
-                  {/* Right Modifiers: Series Format + Rated/Auto-Flip + Side */}
+                  {/* Mode: 3 Explicit Options (Single · Best of 3 · Escalating) */}
                   <div
-                    className="morph-pill-group morph-modifiers"
+                    className="morph-pill-group mode-choices"
                     role="group"
-                    aria-label="Match rules"
+                    aria-label="Match mode"
                   >
-                    <button
-                      type="button"
-                      className="morph-pill"
-                      aria-pressed={Boolean(options.series)}
-                      onClick={cycleSeriesFormat}
-                      title="Click to cycle Single Game → Best of 3 → Escalating 5→3→1m Bo3"
-                    >
-                      <Crown />
-                      {formatSummary}
-                    </button>
-
-                    {(activeRival === "friend" || activeRival === "quick") && (
-                      <button
-                        type="button"
-                        className="morph-pill"
-                        aria-pressed={Boolean(options.rated)}
-                        onClick={() =>
-                          setOptions({ ...options, rated: !options.rated })
-                        }
-                        title={
-                          options.rated
-                            ? "Rated match — counts toward your PvP Elo"
-                            : "Normal match — no Elo change"
-                        }
-                      >
-                        {options.rated ? <Trophy /> : <ShieldCheck />}
-                        {options.rated ? "Rated" : "Normal"}
-                      </button>
-                    )}
-
-                    {activeRival === "solo" && (
-                      <button
-                        type="button"
-                        className="morph-pill"
-                        aria-pressed={preferences.autoFlipSolo}
-                        onClick={() =>
-                          onUpdatePreferences({
-                            autoFlipSolo: !preferences.autoFlipSolo,
-                          })
-                        }
-                        title="Flip board automatically after each move"
-                      >
-                        <RotateCcw />
-                        {preferences.autoFlipSolo
-                          ? "Auto-Flip On"
-                          : "Auto-Flip Off"}
-                      </button>
-                    )}
-
-                    {showSideChoice && (
-                      <button
-                        type="button"
-                        className="morph-pill side-cycle-pill"
-                        onClick={cycleSideChoice}
-                        title={`Play as ${sideChoice === "w" ? "White" : sideChoice === "b" ? "Black" : "Random"} (click to cycle)`}
-                        aria-label={`Play as ${sideChoice === "w" ? "White" : sideChoice === "b" ? "Black" : "Random"}`}
-                      >
-                        {sideChoice === "random" ? (
-                          <Shuffle />
-                        ) : (
-                          <img
-                            className="side-chip-piece"
-                            src={getPieceAssetPath(
-                              sideChoice,
-                              "k",
-                              preferences.pieceSet,
-                            )}
-                            alt=""
-                            draggable={false}
-                          />
-                        )}
-                        <span>
-                          {sideChoice === "w"
-                            ? "White"
-                            : sideChoice === "b"
-                              ? "Black"
-                              : "Random"}
-                        </span>
-                      </button>
-                    )}
+                    <span className="morph-lbl">Mode</span>
+                    {MATCH_MODES.map((m) => {
+                      const active =
+                        m.id === "single"
+                          ? !options.series
+                          : m.id === "bo3"
+                            ? Boolean(options.series && !options.escalating)
+                            : Boolean(options.series && options.escalating);
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          className="morph-pill"
+                          aria-pressed={active}
+                          onClick={() => selectMatchMode(m.id)}
+                        >
+                          <span className="mode-pill-title">
+                            {m.id !== "single" && <Crown />}
+                            {m.label}
+                          </span>
+                          <small>{m.sub}</small>
+                        </button>
+                      );
+                    })}
                   </div>
+
+                  {/* Bottom Modifiers: Rated/Auto-Flip + Side */}
+                  {(activeRival === "friend" ||
+                    activeRival === "quick" ||
+                    activeRival === "solo" ||
+                    showSideChoice) && (
+                    <div
+                      className="morph-pill-group morph-modifiers"
+                      role="group"
+                      aria-label="Match rules"
+                    >
+                      {(activeRival === "friend" || activeRival === "quick") && (
+                        <div className="morph-mod-cluster">
+                          <span className="morph-inline-lbl">Stakes</span>
+                          <button
+                            type="button"
+                            className="morph-pill"
+                            aria-pressed={!options.rated}
+                            onClick={() =>
+                              setOptions({ ...options, rated: false })
+                            }
+                            title="Normal match — no Elo change"
+                          >
+                            <ShieldCheck />
+                            Normal
+                          </button>
+                          <button
+                            type="button"
+                            className="morph-pill"
+                            aria-pressed={Boolean(options.rated)}
+                            onClick={() =>
+                              setOptions({ ...options, rated: true })
+                            }
+                            title="Rated match — counts toward your PvP Elo"
+                          >
+                            <Trophy />
+                            Rated
+                          </button>
+                        </div>
+                      )}
+
+                      {activeRival === "solo" && (
+                        <button
+                          type="button"
+                          className="morph-pill"
+                          aria-pressed={preferences.autoFlipSolo}
+                          onClick={() =>
+                            onUpdatePreferences({
+                              autoFlipSolo: !preferences.autoFlipSolo,
+                            })
+                          }
+                          title="Flip board automatically after each move"
+                        >
+                          <RotateCcw />
+                          {preferences.autoFlipSolo
+                            ? "Auto-Flip On"
+                            : "Auto-Flip Off"}
+                        </button>
+                      )}
+
+                      {showSideChoice && (
+                        <div className="morph-mod-cluster">
+                          <span className="morph-inline-lbl">Play as</span>
+                          <button
+                            type="button"
+                            className="morph-pill side-cycle-pill"
+                            data-side={sideChoice}
+                            onClick={cycleSideChoice}
+                            title={`Play as ${sideChoice === "w" ? "White" : sideChoice === "b" ? "Black" : "Random"} (click to cycle)`}
+                            aria-label={`Play as ${sideChoice === "w" ? "White" : sideChoice === "b" ? "Black" : "Random"}`}
+                          >
+                            {sideChoice === "random" ? (
+                              <span className="side-random-badge">
+                                <Shuffle className="side-random-ico" />
+                                <span className="side-cycle-label">Random</span>
+                              </span>
+                            ) : (
+                              <>
+                                <span className="side-chip-frame">
+                                  <img
+                                    className="side-chip-piece"
+                                    src={getPieceAssetPath(
+                                      sideChoice,
+                                      "k",
+                                      preferences.pieceSet,
+                                    )}
+                                    alt=""
+                                    draggable={false}
+                                  />
+                                </span>
+                                <span className="side-cycle-label">
+                                  {sideChoice === "w" ? "White" : "Black"}
+                                </span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Full-Width Beveled "+XP" Primary Play CTA */}
@@ -1524,8 +1461,8 @@ export function HomeHub({
                   <div>
                     <strong>No duels recorded yet</strong>
                     <p>
-                      Challenge King, a friend, or an online rival—your recent
-                      results and 1-click Stockfish reviews appear here.
+                      Challenge King Simon, a friend, or an online rival—your
+                      recent results and 1-click Stockfish reviews appear here.
                     </p>
                   </div>
                 </div>
@@ -1654,14 +1591,9 @@ export function HomeHub({
                         />
                         <div className="dash-quest-rewards">
                           {(claimed || completed) && <span>+{q.xp} XP</span>}
-                          <span>
-                            <GoldCoinIcon />+{q.coins}
+                          <span title="Diamonds">
+                            <DiamondIcon />+{q.diamonds}
                           </span>
-                          {q.gems && (
-                            <span>
-                              <BlueGemIcon />+{q.gems}
-                            </span>
-                          )}
                         </div>
                       </div>
 
@@ -1721,6 +1653,20 @@ export function HomeHub({
         </section>
       </div>
 
+      {streakOpen && (
+        <Dialog title="Your streaks" className="streak-dialog" onClose={() => setStreakOpen(false)}>
+          <div className="streak-hero">
+            <WinStreakFlameIcon celebrate />
+            <strong>{streak ? streak + (streak === 1 ? " win" : " wins") + " in a row" : "Start a win streak"}</strong>
+            <p>{streak ? "Keep winning to grow your streak." : "Win a match against the King or another player."}</p>
+          </div>
+          <dl className="streak-totals">
+            <div><dt>Players</dt><dd>{profile.winStreak}</dd></div>
+            <div><dt>Vs King</dt><dd>{profile.botWinStreak}</dd></div>
+            <div><dt>Puzzles</dt><dd>{progression.puzzleStreak}</dd></div>
+          </dl>
+        </Dialog>
+      )}
       {friend.ratedInvite && (
         <Dialog title="Join a rated room?" onClose={friend.leave}>
           <p>

@@ -121,7 +121,7 @@ dialog.dialog-trophy .sheet {
   color: #291800;
   font: 800 11.5px / 1 var(--font-mono);
 }
-.trophy-coin-pill {
+.trophy-diamond-pill {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -129,12 +129,12 @@ dialog.dialog-trophy .sheet {
   border-radius: 8px;
   border: 2px solid var(--border);
   background: var(--surface);
-  color: var(--amber-text);
+  color: var(--pri-lip);
   font: 800 11.5px / 1 var(--font-mono);
 }
-.trophy-coin-pill svg {
-  width: 13px;
-  height: 13px;
+.trophy-diamond-pill .reward-icon {
+  width: 17px;
+  height: 17px;
 }
 .trophy-rank-row {
   padding: 6px 9px;

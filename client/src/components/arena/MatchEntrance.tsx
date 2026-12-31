@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Flame, Swords } from 'lucide-react';
+import { WinStreakFlameIcon } from '../hud/ArcadeIcons';
+import { Swords } from 'lucide-react';
 import type { PieceColor } from '@arcade-chess/shared';
 import { soundEngine } from '../../lib/sfx';
 
@@ -139,7 +140,7 @@ export function MatchEntrance({
             <div className="clash-meta-row">
               {playerStreak > 0 && (
                 <span className="clash-streak">
-                  <Flame /> {playerStreak} Streak
+                  <WinStreakFlameIcon celebrate /> {playerStreak} Streak
                 </span>
               )}
               {playerSubtitle && !playerStreak && (

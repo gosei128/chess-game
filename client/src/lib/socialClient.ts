@@ -117,6 +117,16 @@ export async function respondFriendChallenge(
   }
 }
 
+export async function cancelFriendChallenge(
+  roomCode: string,
+): Promise<{ ok: boolean; removed?: number; error?: string }> {
+  try {
+    return await jsonPost('/api/challenges/cancel', { roomCode });
+  } catch {
+    return { ok: false, error: 'Network error.' };
+  }
+}
+
 export async function searchPlayers(query: string, limit = 10): Promise<PlayerSearchResult[]> {
   try {
     const res = await fetch(

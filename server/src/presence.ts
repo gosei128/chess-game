@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import type { ServerResponse } from 'node:http';
 import type { FriendChallenge, MatchOptions } from '@arcade-chess/shared';
 import type { RoomMetrics } from './rooms.js';
 
@@ -7,6 +8,8 @@ const CHALLENGE_TTL_MS = 120_000;
 const SUMMARY_CACHE_TTL_MS = 2_000;
 const MAX_VISITORS = 10_000;
 const MAX_CHALLENGES = 500;
+const MAX_STREAMS_PER_USER = 5;
+const MAX_TOTAL_STREAMS = 2_000;
 
 interface VisitorEntry {
   lastSeen: number;
@@ -22,14 +25,70 @@ export interface OnlineSummary {
 
 /**
  * Pure in-memory presence & friend-challenge hub.
- * Zero SQLite writes; bounded maps with lazy pruning and 2s summary caching.
+ * Zero SQLite writes; bounded maps with lazy pruning, 2s summary caching,
+ * and instant SSE push for incoming / cancelled / declined duel challenges.
  */
 export class PresenceHub {
   private readonly visitors = new Map<string, VisitorEntry>();
   private readonly userLastSeen = new Map<string, number>();
   private readonly challenges = new Map<string, FriendChallenge>();
+  private readonly userStreams = new Map<string, Set<ServerResponse>>();
+  private totalStreams = 0;
   private lastPruneAt = 0;
   private cachedSummary: { value: OnlineSummary; expiresAt: number } | null = null;
+
+  subscribeUser(userId: string, res: ServerResponse): boolean {
+    if (!userId || this.totalStreams >= MAX_TOTAL_STREAMS) return false;
+    let set = this.userStreams.get(userId);
+    if (!set) {
+      set = new Set();
+      this.userStreams.set(userId, set);
+    }
+    if (set.size >= MAX_STREAMS_PER_USER) {
+      const oldest = set.values().next().value;
+      if (oldest) {
+        set.delete(oldest);
+        this.totalStreams = Math.max(0, this.totalStreams - 1);
+        try {
+          oldest.end();
+        } catch {
+          // Ignore closed stream errors
+        }
+      }
+    }
+    set.add(res);
+    this.totalStreams++;
+    this.userLastSeen.set(userId, Date.now());
+    return true;
+  }
+
+  unsubscribeUser(userId: string, res: ServerResponse): void {
+    const set = this.userStreams.get(userId);
+    if (!set) return;
+    if (set.delete(res)) {
+      this.totalStreams = Math.max(0, this.totalStreams - 1);
+    }
+    if (set.size === 0) {
+      this.userStreams.delete(userId);
+    }
+  }
+
+  pushToUser(userId: string, event: string, data: unknown): void {
+    const set = this.userStreams.get(userId);
+    if (!set || set.size === 0) return;
+    const frame = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    for (const res of Array.from(set)) {
+      if (res.writableEnded || res.destroyed) {
+        this.unsubscribeUser(userId, res);
+        continue;
+      }
+      try {
+        res.write(frame);
+      } catch {
+        this.unsubscribeUser(userId, res);
+      }
+    }
+  }
 
   private prune(now = Date.now()): void {
     if (now - this.lastPruneAt < 10_000) return;
@@ -138,6 +197,7 @@ export class PresenceHub {
       expiresAt: now + CHALLENGE_TTL_MS,
     };
     this.challenges.set(challenge.id, challenge);
+    this.pushToUser(input.toUserId, 'challenge', challenge);
     return challenge;
   }
 
@@ -167,7 +227,30 @@ export class PresenceHub {
     if (!ch) return null;
     if (ch.toUserId !== toUserId) return null;
     this.challenges.delete(challengeId);
+    this.pushToUser(toUserId, 'challenge_removed', { id: ch.id });
     if (ch.expiresAt <= Date.now()) return null;
     return ch;
+  }
+
+  notifyChallengeDeclined(challenge: FriendChallenge, byNickname: string): void {
+    this.pushToUser(challenge.fromUserId, 'challenge_declined', {
+      id: challenge.id,
+      roomCode: challenge.roomCode,
+      byNickname,
+    });
+  }
+
+  cancelChallengesForRoom(roomCode: string, fromUserId: string): number {
+    const code = roomCode.trim().toUpperCase();
+    if (!code) return 0;
+    let removed = 0;
+    for (const [id, ch] of this.challenges.entries()) {
+      if (ch.roomCode === code && ch.fromUserId === fromUserId) {
+        this.challenges.delete(id);
+        this.pushToUser(ch.toUserId, 'challenge_removed', { id });
+        removed++;
+      }
+    }
+    return removed;
   }
 }

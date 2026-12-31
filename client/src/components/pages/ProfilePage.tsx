@@ -43,8 +43,7 @@ import { soundEngine } from '../../lib/sfx';
 import { EmoteBubble } from '../hud/EmoteBubble';
 import { RankBadge, RankPill } from '../hud/RankBadge';
 import {
-  BlueGemIcon,
-  GoldCoinIcon,
+  DiamondIcon,
   WinStreakFlameIcon,
 } from '../hud/ArcadeIcons';
 import { LevelBar, type Section } from '../hud/TopNavBar';
@@ -215,7 +214,7 @@ export function ProfilePage({
     },
     {
       id: 'bot',
-      label: 'Vs. King',
+      label: 'Vs. King Simon',
       subtitle: 'Practice Rating',
       Icon: Crown,
       data: account?.poolRatings?.bot,
@@ -322,7 +321,7 @@ export function ProfilePage({
                   {pvpRating}
                   {provisional ? '?' : ''} Elo
                 </b>
-                , <b>{profile.coins.toLocaleString()} coins</b>, unlocked cosmetics, and claim your
+                , <b>{profile.diamonds.toLocaleString()} diamonds</b>, unlocked cosmetics, and claim your
                 spot on the Global Leaderboard.
               </span>
             </div>
@@ -374,16 +373,12 @@ export function ProfilePage({
             </div>
             <div className="dash-balances">
               <span className="hud-pill streak" title="Current win streak">
-                <WinStreakFlameIcon />
+                <WinStreakFlameIcon value={profile.winStreak} />
                 {profile.winStreak} streak
               </span>
-              <span className="hud-pill coins" data-reward-target="coins" title="Coins">
-                <GoldCoinIcon />
-                {profile.coins.toLocaleString()}
-              </span>
-              <span className="hud-pill gems" data-reward-target="gems" title="Gems">
-                <BlueGemIcon />
-                {profile.gems.toLocaleString()}
+              <span className="hud-pill diamonds" data-reward-target="diamonds" title="Diamonds">
+                <DiamondIcon value={profile.diamonds} />
+                {profile.diamonds.toLocaleString()}
               </span>
             </div>
           </div>

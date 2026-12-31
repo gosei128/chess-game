@@ -106,11 +106,11 @@ export async function updateServerProfile(patch: {
 export async function recordServerBotMatch(
   outcome: 'win' | 'loss' | 'draw',
   difficulty: MatchOptions['difficulty'],
-): Promise<{ account: AccountProfile; coinsAwarded: number; botDelta: number } | null> {
+): Promise<{ account: AccountProfile; diamondsAwarded: number; botDelta: number } | null> {
   const { status, data } = await apiJson<{
     ok?: boolean;
     account?: AccountProfile;
-    coinsAwarded?: number;
+    diamondsAwarded?: number;
     botDelta?: number;
   }>('/api/matches/bot', {
     method: 'POST',
@@ -119,7 +119,7 @@ export async function recordServerBotMatch(
   if (status >= 200 && status < 300 && data?.account) {
     return {
       account: data.account,
-      coinsAwarded: data.coinsAwarded ?? 0,
+      diamondsAwarded: data.diamondsAwarded ?? 0,
       botDelta: data.botDelta ?? 0,
     };
   }

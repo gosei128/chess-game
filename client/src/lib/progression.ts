@@ -9,7 +9,7 @@ export interface ShopItem {
   name: string;
   desc: string;
   price: number;
-  currency: 'coins' | 'gems';
+  currency: 'diamonds';
   swatch: [string, string, string];
 }
 
@@ -22,7 +22,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     name: 'Grandmaster Ivory',
     desc: 'Cream and walnut squares with a solid timber rim.',
     price: 0,
-    currency: 'coins',
+    currency: 'diamonds',
     swatch: ['#F5EBD6', '#B67D4B', '#7D512D'],
   },
   {
@@ -32,7 +32,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     name: 'Tournament Emerald',
     desc: 'Warm timber frame with classic cream and jade squares.',
     price: 0,
-    currency: 'coins',
+    currency: 'diamonds',
     swatch: ['#F5EBD6', '#609888', '#7D512D'],
   },
   {
@@ -42,7 +42,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     name: 'Royal Midnight',
     desc: 'Moonlit frost squares framed in brushed indigo steel.',
     price: 350,
-    currency: 'coins',
+    currency: 'diamonds',
     swatch: ['#dce8ff', '#4b68ab', '#2C4887'],
   },
   {
@@ -52,7 +52,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     name: 'Sandstone Gold',
     desc: 'Warm alabaster & terracotta bronze squares in gilded walnut.',
     price: 450,
-    currency: 'coins',
+    currency: 'diamonds',
     swatch: ['#fff4dc', '#b87644', '#9E6231'],
   },
   {
@@ -62,7 +62,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     name: 'Obsidian Crown',
     desc: 'Pearl quartz & deep obsidian squares with dark royal gold trim.',
     price: 140,
-    currency: 'gems',
+    currency: 'diamonds',
     swatch: ['#ebe6f2', '#494266', '#36314D'],
   },
 
@@ -74,7 +74,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     name: 'Cloud Poof',
     desc: 'Chunky cel-outlined cream smoke plumes and bouncy hop.',
     price: 0,
-    currency: 'coins',
+    currency: 'diamonds',
     swatch: ['#fff8ea', '#7c91c4', '#ffd565'],
   },
   {
@@ -84,7 +84,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     name: 'Solar Sparks',
     desc: 'Radiant golden cartoon clouds with amber landing shockwaves.',
     price: 400,
-    currency: 'coins',
+    currency: 'diamonds',
     swatch: ['#ffe985', '#bb651a', '#ffad1f'],
   },
   {
@@ -94,7 +94,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     name: 'Frost Mist',
     desc: 'Icy glacier smoke clouds with crisp sapphire crystal outlines.',
     price: 120,
-    currency: 'gems',
+    currency: 'diamonds',
     swatch: ['#ddf8ff', '#2b7ed4', '#8ce3ff'],
   },
 
@@ -106,7 +106,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     name: 'Royal Cloth',
     desc: 'Stitched arcade pennant with classic brass rod.',
     price: 0,
-    currency: 'coins',
+    currency: 'diamonds',
     swatch: ['#307cef', '#87cdff', '#fdb33d'],
   },
   {
@@ -116,7 +116,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
     name: 'Champion Gold Trim',
     desc: 'Gilded golden crest border and radiant crown finial on your pennant.',
     price: 180,
-    currency: 'gems',
+    currency: 'diamonds',
     swatch: ['#ffea7a', '#ffad1f', '#9e4b08'],
   },
 ];
@@ -134,8 +134,7 @@ export interface QuestDef {
   desc: string;
   target: number;
   xp: number;
-  coins: number;
-  gems?: number;
+  diamonds: number;
 }
 
 export const QUEST_DEFS: readonly QuestDef[] = [
@@ -145,7 +144,7 @@ export const QUEST_DEFS: readonly QuestDef[] = [
     desc: 'Castle your King within your first ten moves.',
     target: 1,
     xp: 75,
-    coins: 60,
+    diamonds: 60,
   },
   {
     id: 'knight-fork',
@@ -153,7 +152,7 @@ export const QUEST_DEFS: readonly QuestDef[] = [
     desc: 'Attack two enemy pieces with a single Knight move.',
     target: 1,
     xp: 100,
-    coins: 85,
+    diamonds: 85,
   },
   {
     id: 'piece-hunter',
@@ -161,16 +160,15 @@ export const QUEST_DEFS: readonly QuestDef[] = [
     desc: 'Capture 10 opponent pieces across your matches.',
     target: 10,
     xp: 120,
-    coins: 100,
+    diamonds: 100,
   },
   {
     id: 'arena-victor',
     title: 'Arena victor',
-    desc: 'Win 2 matches against King or friends.',
+    desc: 'Win 2 matches against King Simon or friends.',
     target: 2,
     xp: 150,
-    coins: 120,
-    gems: 25,
+    diamonds: 145,
   },
   {
     id: 'daily-puzzle',
@@ -178,8 +176,7 @@ export const QUEST_DEFS: readonly QuestDef[] = [
     desc: 'Solve a Daily Tactical Puzzle from the Puzzles page.',
     target: 1,
     xp: 90,
-    coins: 75,
-    gems: 15,
+    diamonds: 90,
   },
 ];
 

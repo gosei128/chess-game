@@ -428,7 +428,7 @@ class SoundEngine {
     osc.stop(now + 0.045);
   }
 
-  playCoinReward(enabled: boolean): void {
+  playDiamondReward(enabled: boolean): void {
     if (!enabled) return;
     const bundle = this.getOutput();
     if (!bundle) return;
@@ -569,7 +569,7 @@ class SoundEngine {
     });
   }
 
-  playRewardPop(enabled: boolean, kind: 'coins' | 'gems' | 'xp'): void {
+  playRewardPop(enabled: boolean, kind: 'diamonds' | 'xp'): void {
     if (!enabled) return;
     const bundle = this.getOutput();
     if (!bundle) return;
@@ -577,8 +577,8 @@ class SoundEngine {
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = kind === 'gems' ? 'triangle' : 'sine';
-    const base = kind === 'coins' ? 420 : kind === 'gems' ? 660 : 350;
+    osc.type = kind === 'diamonds' ? 'triangle' : 'sine';
+    const base = kind === 'diamonds' ? 660 : 350;
     osc.frequency.setValueAtTime(base, now);
     osc.frequency.exponentialRampToValueAtTime(base * 1.45, now + 0.085);
     gain.gain.setValueAtTime(0.065, now);
@@ -591,7 +591,7 @@ class SoundEngine {
 
   playRewardTick(
     enabled: boolean,
-    kind: 'coins' | 'gems' | 'xp',
+    kind: 'diamonds' | 'xp',
     stepIndex: number,
     totalSteps: number,
   ): void {
@@ -604,18 +604,7 @@ class SoundEngine {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
-    if (kind === 'coins') {
-      osc.type = 'triangle';
-      const freq = 740 + progress * 480;
-      osc.frequency.setValueAtTime(freq, now);
-      osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + 0.055);
-      gain.gain.setValueAtTime(0.05, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
-      osc.connect(gain);
-      gain.connect(out);
-      osc.start(now);
-      osc.stop(now + 0.09);
-    } else if (kind === 'gems') {
+    if (kind === 'diamonds') {
       osc.type = 'sine';
       const freq = 980 + progress * 620;
       osc.frequency.setValueAtTime(freq, now);

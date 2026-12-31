@@ -26,7 +26,7 @@ import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import { emitRewardClaim, getElementCenter } from '../../lib/rewardFxBus';
 import { sendFriendRequest } from '../../lib/socialClient';
 import { AnimatedEmote } from './AnimatedEmote';
-import { GoldCoinIcon } from './ArcadeIcons';
+import { DiamondIcon, WinStreakFlameIcon } from './ArcadeIcons';
 import { Dialog } from './NavOverlays';
 import { RankBadge } from './RankBadge';
 import { LevelBar } from './TopNavBar';
@@ -51,6 +51,8 @@ interface Props {
   profile: ArcadeProfile;
   pieceSet?: string;
   xp: number;
+  bot: boolean;
+  diamondsEarned: number | null;
   name: string;
   rival: string;
   score: string;
@@ -79,6 +81,8 @@ export function GameOverModal({
   profile,
   pieceSet = 'cburnett',
   xp,
+  bot,
+  diamondsEarned,
   name,
   rival,
   score,
@@ -143,7 +147,7 @@ export function GameOverModal({
   };
   const count = Math.ceil(moves.length / 2);
   const captures = moves.filter((m) => m.captured).length;
-  const coinsEarned = draw ? 45 : won ? 85 : 30;
+  const streak = bot ? profile.botWinStreak : profile.winStreak;
   const verdictEmote = ARCADE_EMOTES[draw ? 5 : won ? 4 : 1];
   const hasReview = Boolean(onReview && moves.length > 0);
   const hasCopy = Boolean(onCopyPgn && moves.length > 0);
@@ -153,13 +157,13 @@ export function GameOverModal({
   const [xpHeld, setXpHeld] = useState(() => (xp > 0 ? xp : 0));
 
   useEffect(() => {
-    if (xp <= 0 || playedRewardFxRef.current) return;
-    playedRewardFxRef.current = true;
+    if (xp <= 0 || diamondsEarned === null || playedRewardFxRef.current) return;
     const timer = window.setTimeout(() => {
+      playedRewardFxRef.current = true;
       const origin = getElementCenter(mascotRef.current);
       const leveledUp = profile.xp < xp && profile.level > 1;
       const started = emitRewardClaim({
-        coins: coinsEarned,
+        diamonds: diamondsEarned,
         xp,
         origin,
         preferDialog: true,
@@ -178,7 +182,7 @@ export function GameOverModal({
       window.clearTimeout(timer);
       window.clearTimeout(safety);
     };
-  }, [xp, coinsEarned, profile.level, profile.xp]);
+  }, [xp, diamondsEarned, profile.level, profile.xp]);
 
   const modalProfile: ArcadeProfile =
     xpHeld > 0
@@ -263,9 +267,9 @@ export function GameOverModal({
                 </b>
               )}
               {xp > 0 && <strong className="trophy-xp-pill">+{xp} XP</strong>}
-              {xp > 0 && (
-                <span className="trophy-coin-pill" data-reward-target="coins">
-                  <GoldCoinIcon />+{coinsEarned}
+              {xp > 0 && diamondsEarned !== null && diamondsEarned > 0 && (
+                <span className="trophy-diamond-pill" title="Diamonds" data-reward-target="diamonds">
+                  <DiamondIcon celebrate />+{diamondsEarned}
                 </span>
               )}
             </span>
@@ -283,6 +287,12 @@ export function GameOverModal({
             </div>
           )}
 
+          {won && xp > 0 && streak > 0 && (
+            <div className="trophy-streak" role="status">
+              <WinStreakFlameIcon value={streak} celebrate />
+              {streak === 1 ? "Win streak started!" : streak + " wins in a row!"}
+            </div>
+          )}
           <LevelBar profile={modalProfile} />
 
           <div className="trophy-stats-line">
