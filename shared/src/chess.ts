@@ -2,6 +2,7 @@ import type { Chess, Move } from 'chess.js';
 import type {
   CapturedSummary,
   FileChar,
+  GameResult,
   MatchOptions,
   MoveRecord,
   PieceColor,
@@ -11,6 +12,14 @@ import type {
   Seat,
   Square,
 } from './types.js';
+
+export function timeoutResult(game: Chess, flagged: PieceColor): GameResult {
+  const opponent = flagged === 'w' ? 'b' : 'w';
+  // A lone king can never mate, even with help from the flagging side.
+  const hasPiece = game.board().some(row => row.some(p => p?.color === opponent && p.type !== 'k'));
+  if (!hasPiece || game.isInsufficientMaterial()) return { winner: 'draw', reason: 'insufficient' };
+  return { winner: opponent, reason: 'timeout' };
+}
 
 export function getRoundSeconds(options: MatchOptions, round: number): number {
   if (options.series && options.escalating) {

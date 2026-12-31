@@ -17,12 +17,15 @@ export function useMoveGrades(
   enabled: boolean,
   online: OnlineGradeContext | null,
   engineEnabled = false,
+  onLiveGrade?: (ply: number, quality: MoveQuality) => void,
 ) {
   const clientRef = useRef<StockfishClient | null>(null);
   const processedRef = useRef(online?.initialPly ?? 0);
   const queuedRef = useRef<Set<number>>(new Set());
   const genRef = useRef(0);
   const delayTimersRef = useRef<Set<number>>(new Set());
+  const onLiveGradeRef = useRef(onLiveGrade);
+  onLiveGradeRef.current = onLiveGrade;
 
   const [grades, setGrades] = useState<Record<number, MoveQuality>>({});
   const [burst, setBurst] = useState<number | null>(null);
@@ -63,6 +66,9 @@ export function useMoveGrades(
       const applyQuality = (quality: MoveQuality | undefined) => {
         if (!quality || genRef.current !== generation) return;
         setGrades((prev) => (prev[move.ply] === quality ? prev : { ...prev, [move.ply]: quality }));
+        if (allowBurst && current.current.ply === move.ply) {
+          onLiveGradeRef.current?.(move.ply, quality);
+        }
         if (
           allowBurst &&
           quality === 'brilliant' &&

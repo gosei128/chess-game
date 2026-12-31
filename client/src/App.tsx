@@ -1,10 +1,14 @@
+import { changeViewer } from './lib/queryCache';
+import { readPlayerValue, writePlayerValue } from './lib/playerStorage';
+import { retrySync } from './lib/retrySync';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isOpenRatedSeries } from '@arcade-chess/shared';
+import { isOpenRatedSeries, isOpenRatedSingle } from '@arcade-chess/shared';
 import type {
   AccountProfile,
   BoardThemeId,
   FriendChallenge,
   FriendEntry,
+  LiveFriendRequestPush,
   MatchOptions,
   PennantFrameId,
   TrailFxId,
@@ -26,13 +30,17 @@ import {
   claimServerQuest,
   ensureGuestSession,
   fetchAuthSession,
+  fetchServerProgress,
   purchaseServerShopItem,
   recordServerBotMatch,
+  saveServerProgress,
+  triggerAchievementEvent,
   updateServerProfile,
 } from './lib/accountClient';
 import {
   cancelFriendChallenge,
   respondFriendChallenge,
+  respondFriendRequest,
   sendFriendChallenge,
 } from './lib/socialClient';
 import {
@@ -98,6 +106,8 @@ const invite =
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 6) || '';
 
+const TRAP_KEY = 'arcade-chess:trap-mastery:v1';
+const RUSH_KEY = 'arcade-chess:puzzle-rush-best:v1';
 const SESSION_HINT_KEY = 'arcade-chess:has-session:v1';
 const EMPTY_CHALLENGES: FriendChallenge[] = [];
 
@@ -137,9 +147,19 @@ export default function App() {
   const [friendsRefresh, setFriendsRefresh] = useState(0);
   const [outgoingInvite, setOutgoingInvite] = useState<OutgoingDuelInvite | null>(null);
   const [busyChallengeId, setBusyChallengeId] = useState<string | null>(null);
-  const [inviteNotice, setInviteNotice] = useState<{ kind: 'info' | 'error'; text: string } | null>(
-    null,
-  );
+  const [busyFriendReqId, setBusyFriendReqId] = useState<string | null>(null);
+  const accountId = account?.id ?? null;
+  const owner = useRef<string | null>(null);
+  const [trapMastery, setTrapMastery] = useState(() => readPlayerValue<Record<string, number>>(TRAP_KEY, null, {}));
+  const [puzzleRushBest, setPuzzleRushBest] = useState(() => readPlayerValue<number>(RUSH_KEY, null, 0));
+  const [equippedOpeningId, setEquippedOpeningId] = useState(() => loadEquippedOpeningId(null));
+  const [progressHydratedFor, setProgressHydratedFor] = useState<string | null>(null);
+  const lastSyncedProgressRef = useRef<string>('');
+  const [inviteNotice, setInviteNotice] = useState<{
+    id: number;
+    kind: 'info' | 'error';
+    text: string;
+  } | null>(null);
   const pendingOutgoingTargetRef = useRef<FriendEntry | null>(null);
   const inviteNoticeTimerRef = useRef<number | null>(null);
   const [section, setSection] = useState<Section | 'Settings' | 'PlayerProfile' | 'Leave' | null>(() =>
@@ -154,9 +174,27 @@ export default function App() {
   const [round, setRound] = useState(1);
   const [seriesId, setSeriesId] = useState(0);
   const [initialQueue, setInitialQueue] = useState<'normal' | 'rated'>();
+  const [lostFirstPoint, setLostFirstPoint] = useState(false);
   const [wins, setWins] = useState<[number, number]>([0, 0]);
 
   const applyServerAccount = useCallback((next: AccountProfile | null) => {
+    const id = next?.id ?? null;
+    if (owner.current !== id) {
+      owner.current = id;
+      changeViewer(id);
+      lastSyncedProgressRef.current = '';
+      setProgressHydratedFor(null);
+      setProfile(loadArcadeProfile(id));
+      setProgression(loadProgression(id));
+      setPreferences(loadPreferences(id));
+      setTrapMastery(readPlayerValue<Record<string, number>>(TRAP_KEY, id, {}));
+      setPuzzleRushBest(readPlayerValue<number>(RUSH_KEY, id, 0));
+      setEquippedOpeningId(loadEquippedOpeningId(id));
+      setPendingDisplay({ diamonds: 0, xp: 0 });
+      setOutgoingInvite(null);
+      pendingOutgoingTargetRef.current = null;
+      setInviteNotice(null);
+    }
     setAccount(next);
     if (!next) return;
     setProfile((prev) => ({
@@ -171,26 +209,24 @@ export default function App() {
     }));
     setProgression((prev) => ({
       ...prev,
-      ownedIds: Array.from(new Set([...prev.ownedIds, ...next.ownedIds])),
+      ownedIds: next.ownedIds,
       totalWins: Math.max(prev.totalWins, next.wins),
     }));
-    if (next.kind === 'registered') {
-      setPreferences((prev) =>
-        prev.nickname === next.nickname && prev.champion === next.champion
-          ? prev
-          : { ...prev, nickname: next.nickname, champion: next.champion },
-      );
-    }
+    setPreferences((prev) =>
+      prev.nickname === next.nickname && prev.champion === next.champion
+        ? prev
+        : { ...prev, nickname: next.nickname, champion: next.champion },
+    );
   }, []);
 
   const friend = useFriendRoom(preferences.champion, applyServerAccount);
   const room = friend.room;
   const online = room?.names.length === 2;
   const match = online ? room.options : options;
-  const atRisk = !!room && !friend.spectator && isOpenRatedSeries(room);
+  const atRisk = !!room && !friend.spectator && (isOpenRatedSeries(room) || isOpenRatedSingle(room));
 
   const showInviteNotice = useCallback((kind: 'info' | 'error', text: string) => {
-    setInviteNotice({ kind, text });
+    setInviteNotice({ id: Date.now(), kind, text });
     if (inviteNoticeTimerRef.current) window.clearTimeout(inviteNoticeTimerRef.current);
     inviteNoticeTimerRef.current = window.setTimeout(() => {
       inviteNoticeTimerRef.current = null;
@@ -206,14 +242,83 @@ export default function App() {
 
   const {
     incomingChallenges,
+    incomingFriendRequests,
+    achievementToasts,
     declinedEvent,
+    acceptedFriendEvent,
+    friendsPulse,
     clearDeclinedEvent,
+    clearAcceptedFriendEvent,
     removeLocalChallenge,
+    removeLocalFriendRequest,
+    dismissAchievementToast,
+    pushAchievementToast,
   } = useChallengeInvites(
     account?.kind === 'registered',
     account?.id,
     preferences.soundEnabled,
   );
+
+  // Refresh friend cards immediately when SSE signals friend request/accept/online changes
+  useEffect(() => {
+    if (friendsPulse > 0) setFriendsRefresh((n) => n + 1);
+  }, [friendsPulse]);
+
+  useEffect(() => {
+    if (!acceptedFriendEvent) return;
+    clearAcceptedFriendEvent();
+    showInviteNotice('info', `${acceptedFriendEvent.byNickname} accepted your friend request!`);
+  }, [acceptedFriendEvent, clearAcceptedFriendEvent, showInviteNotice]);
+
+  const handleAcceptLiveFriendRequest = useCallback(
+    async (req: LiveFriendRequestPush) => {
+      setBusyFriendReqId(req.fromUserId);
+      const res = await respondFriendRequest(req.fromUserId, true);
+      setBusyFriendReqId(null);
+      removeLocalFriendRequest(req.fromUserId);
+      if (res.ok) {
+        setFriendsRefresh((n) => n + 1);
+        showInviteNotice('info', `You and ${req.fromNickname} are now friends!`);
+      } else {
+        showInviteNotice('error', res.error ?? 'Could not accept friend request.');
+      }
+    },
+    [removeLocalFriendRequest, showInviteNotice],
+  );
+
+  const handleDeclineLiveFriendRequest = useCallback(
+    async (req: LiveFriendRequestPush) => {
+      setBusyFriendReqId(req.fromUserId);
+      await respondFriendRequest(req.fromUserId, false);
+      setBusyFriendReqId(null);
+      removeLocalFriendRequest(req.fromUserId);
+      setFriendsRefresh((n) => n + 1);
+    },
+    [removeLocalFriendRequest],
+  );
+
+  const handleAchievementEvent = useCallback(
+    (eventId: 'trap-master' | 'gm-slayer' | 'quick-mate' | 'bo3-comeback') => {
+      if (!account) return;
+      void triggerAchievementEvent(eventId).then((res) => {
+        if (res.account) applyServerAccount(res.account);
+        if (res.unlocked) pushAchievementToast(res.unlocked);
+      });
+    },
+    [account, applyServerAccount, pushAchievementToast],
+  );
+
+  const handleTrapSprung = useCallback(
+    (trapId: string) => {
+      setTrapMastery(prev => ({ ...prev, [trapId]: (prev[trapId] ?? 0) + 1 }));
+      handleAchievementEvent('trap-master');
+    },
+    [handleAchievementEvent],
+  );
+
+  const handleRushScore = useCallback((score: number) => {
+    setPuzzleRushBest(prev => Math.max(prev, score));
+  }, []);
 
   // Dispatch direct server challenge the moment the host's waiting room code is ready
   useEffect(() => {
@@ -222,12 +327,15 @@ export default function App() {
     pendingOutgoingTargetRef.current = null;
     void sendFriendChallenge(target.id, room.code, room.options).then((res) => {
       if (res.ok) {
+        const now = Date.now();
         setOutgoingInvite({
           target,
           roomCode: room.code,
           status: 'sent',
           message: 'Waiting for them to accept…',
           options: room.options,
+          createdAt: res.challenge?.createdAt ?? now,
+          expiresAt: res.challenge?.expiresAt ?? now + 120_000,
         });
       } else {
         setOutgoingInvite({
@@ -240,6 +348,24 @@ export default function App() {
       }
     });
   }, [room?.code, room?.names.length, room?.options]);
+
+  // Auto-expire outgoing invite when server TTL elapses so the waiting banner clears cleanly
+  useEffect(() => {
+    if (outgoingInvite?.status !== 'sent' || !outgoingInvite.expiresAt) return;
+    const waitMs = Math.max(0, outgoingInvite.expiresAt - Date.now());
+    const targetName = outgoingInvite.target.nickname;
+    const activeCode = outgoingInvite.roomCode;
+    const timer = window.setTimeout(() => {
+      if (activeCode) void cancelFriendChallenge(activeCode);
+      pendingOutgoingTargetRef.current = null;
+      setOutgoingInvite(null);
+      if (room && room.names.length === 1) {
+        friend.leave();
+      }
+      showInviteNotice('info', `Duel invite to ${targetName} expired.`);
+    }, waitMs);
+    return () => window.clearTimeout(timer);
+  }, [outgoingInvite, room, friend, showInviteNotice]);
 
   // Clear outgoing invite banner as soon as the friend joins or the waiting room closes
   useEffect(() => {
@@ -372,25 +498,29 @@ export default function App() {
     [removeLocalChallenge],
   );
   const [leaving, setLeaving] = useState(false);
-  const [equippedOpeningId, setEquippedOpeningId] = useState<string | null>(loadEquippedOpeningId);
   const [puzzleInitialMode, setPuzzleInitialMode] = useState<'practice' | 'openings'>('practice');
-  const forfeitWarning = 'Your opponent will win the entire series and you’ll take a rated loss.';
+  const forfeitWarning = !room?.options.series
+    ? 'Leaving this rated game gives your opponent the win.'
+    : 'Your opponent will win the entire series and you’ll take a rated loss.';
   const confirmSignOut = () => !atRisk || window.confirm(`Sign out and forfeit? ${forfeitWarning}`);
 
   // Hydrate HttpOnly cookie session on initial load (zero guest row created until player acts)
   useEffect(() => {
+    let active = true;
     void fetchAuthSession().then((session) => {
+      if (!active || owner.current) return;
       if (session?.account) {
         applyServerAccount(session.account);
         writeSessionHint(true);
         setEnteredHub(true);
       } else if (session && !session.authenticated) {
         writeSessionHint(false);
-        if (!invite && !window.sessionStorage.getItem('arcade-chess:room-session:v1')) {
+        if (!invite && !readInitialEnteredHub()) {
           setEnteredHub(false);
         }
       }
     });
+    return () => { active = false; };
   }, [applyServerAccount]);
 
   // Refresh server account right after an online match finishes so Elo, diamonds & XP update live
@@ -403,6 +533,83 @@ export default function App() {
     }, 250);
     return () => window.clearTimeout(timer);
   }, [room?.result, room?.matchId, applyServerAccount]);
+
+  // Never publish a local snapshot until a read for this exact owner succeeds.
+  useEffect(() => {
+    if (!accountId || progressHydratedFor === accountId) return;
+    return retrySync(fetchServerProgress, (srv) => {
+      if (owner.current !== accountId) return;
+      setProgression(prev => {
+        const questProgress = { ...prev.questProgress };
+        if (srv.questDateKey === getTodayKey()) {
+          for (const { id } of QUEST_DEFS) {
+            questProgress[id] = Math.max(questProgress[id], srv.questProgress[id] ?? 0);
+          }
+        }
+        return {
+          ...prev,
+          solvedPuzzles: Array.from(new Set([...prev.solvedPuzzles, ...srv.solvedPuzzles])),
+          puzzleStreak: Math.max(prev.puzzleStreak, srv.puzzleStreak),
+          questProgress,
+        };
+      });
+      setPuzzleRushBest(prev => Math.max(prev, srv.puzzleRushBest));
+      setTrapMastery(prev => {
+        const merged = { ...prev };
+        for (const [k, v] of Object.entries(srv.trapMastery)) merged[k] = Math.max(merged[k] ?? 0, v);
+        return merged;
+      });
+      setPreferences(prev => ({
+        ...prev,
+        ...(srv.boardTheme ? { boardTheme: srv.boardTheme } : {}),
+        ...(srv.pieceSet ? { pieceSet: srv.pieceSet as UserPreferences['pieceSet'] } : {}),
+      }));
+      setEquippedOpeningId(prev => prev ?? srv.equippedOpeningId ?? null);
+      setProgressHydratedFor(accountId);
+    });
+  }, [accountId, progressHydratedFor]);
+
+  // Debounced cross-device progress sync to server (fires only when payload actually changes)
+  useEffect(() => {
+    if (!accountId || progressHydratedFor !== accountId) return;
+    const payload = {
+      solvedPuzzles: progression.solvedPuzzles,
+      puzzleStreak: progression.puzzleStreak,
+      puzzleRushBest,
+      trapMastery,
+      questProgress: progression.questProgress,
+      questDateKey: getTodayKey(),
+      boardTheme: preferences.boardTheme,
+      pieceSet: preferences.pieceSet,
+      equippedOpeningId,
+    };
+    const serialized = JSON.stringify(payload);
+    if (serialized === lastSyncedProgressRef.current) return;
+    return retrySync(async () => {
+      const res = await saveServerProgress(payload);
+      return res.ok ? res : null;
+    }, (res) => {
+      if (owner.current !== accountId) return;
+      lastSyncedProgressRef.current = serialized;
+      if (res.newlyUnlocked?.length) {
+        if (res.account) applyServerAccount(res.account);
+        for (const ach of res.newlyUnlocked) pushAchievementToast(ach);
+      }
+    }, 900);
+  }, [
+    accountId,
+    progressHydratedFor,
+    progression.solvedPuzzles,
+    progression.puzzleStreak,
+    progression.questProgress,
+    puzzleRushBest,
+    trapMastery,
+    preferences.boardTheme,
+    preferences.pieceSet,
+    equippedOpeningId,
+    applyServerAccount,
+    pushAchievementToast,
+  ]);
 
   // Sync only display name & champion avatar when an active session already exists
   useEffect(() => {
@@ -424,10 +631,13 @@ export default function App() {
     delete document.documentElement.dataset.animatedCursor;
     delete document.documentElement.dataset.dialogCursorFallback;
     soundEngine.setVolume(preferences.volume ?? 0.75);
-    savePreferences(preferences);
-  }, [preferences]);
-  useEffect(() => saveArcadeProfile(profile), [profile]);
-  useEffect(() => saveProgression(progression), [progression]);
+    savePreferences(preferences, accountId);
+  }, [preferences, accountId]);
+  useEffect(() => saveArcadeProfile(profile, accountId), [profile, accountId]);
+  useEffect(() => saveProgression(progression, accountId), [progression, accountId]);
+  useEffect(() => writePlayerValue(TRAP_KEY, accountId, trapMastery), [trapMastery, accountId]);
+  useEffect(() => writePlayerValue(RUSH_KEY, accountId, puzzleRushBest), [puzzleRushBest, accountId]);
+  useEffect(() => saveEquippedOpeningId(equippedOpeningId, accountId), [equippedOpeningId, accountId]);
   useEffect(() => {
     if (online) {
       soundEngine.playMatchFound(preferences.soundEnabled);
@@ -495,8 +705,8 @@ export default function App() {
   }, [playerBackSection]);
 
   const handleChallengeFromProfile = useCallback(
-    (target: FriendEntry) => {
-      handleDirectDuelInvite(target);
+    (target: FriendEntry, customOptions?: Partial<MatchOptions>) => {
+      handleDirectDuelInvite(target, customOptions);
     },
     [handleDirectDuelInvite],
   );
@@ -521,7 +731,6 @@ export default function App() {
 
   const handleEquipOpening = useCallback((id: string | null) => {
     setEquippedOpeningId(id);
-    saveEquippedOpeningId(id);
   }, []);
 
   const handleOpenTrapPicker = useCallback(() => {
@@ -559,7 +768,7 @@ export default function App() {
         if (won) {
           const defeatedDifficulty = options.difficulty;
           void import('./lib/botEngine').then(({ recordDefeatedBot }) => {
-            recordDefeatedBot(defeatedDifficulty);
+            recordDefeatedBot(defeatedDifficulty, account?.id ?? null);
           });
         }
         if (!account) await ensureGuestSession(preferences.nickname.trim() || undefined, preferences.champion ?? 4);
@@ -798,6 +1007,7 @@ export default function App() {
     setSeriesId((n) => n + 1);
     setRound(1);
     setWins([0, 0]);
+    setLostFirstPoint(false);
     setPlaying(false);
     setSection(null);
   }
@@ -816,7 +1026,7 @@ export default function App() {
   async function confirmLeave() {
     if (!atRisk) return home();
     setLeaving(true);
-    await friend.forfeitSeries();
+    await friend.forfeit();
     home();
     setLeaving(false);
     const session = await fetchAuthSession();
@@ -876,11 +1086,17 @@ export default function App() {
         />
         <DuelInviteBanner
           incomingChallenges={online ? EMPTY_CHALLENGES : incomingChallenges}
+          incomingFriendRequests={incomingFriendRequests}
+          achievementToasts={achievementToasts}
           outgoingInvite={online ? null : outgoingInvite}
           notice={inviteNotice}
           busyChallengeId={busyChallengeId}
+          busyFriendReqId={busyFriendReqId}
           onAccept={(ch) => void handleAcceptChallenge(ch)}
           onDecline={(ch) => void handleDeclineChallenge(ch)}
+          onAcceptFriendRequest={(req) => void handleAcceptLiveFriendRequest(req)}
+          onDeclineFriendRequest={(req) => void handleDeclineLiveFriendRequest(req)}
+          onDismissAchievement={dismissAchievementToast}
           onCancelOutgoing={handleCancelOutgoingInvite}
           onDismissNotice={() => setInviteNotice(null)}
         />
@@ -929,6 +1145,7 @@ export default function App() {
                   equippedOpeningId={equippedOpeningId}
                   round={online ? room.round : round}
                   wins={wins}
+                  lostFirstPoint={lostFirstPoint}
                   muted={muted}
                   toggleMute={toggle}
                   paused={section !== null && !online}
@@ -936,12 +1153,16 @@ export default function App() {
                   onAward={award}
                   onPlaying={setPlaying}
                   onOpenAuth={(mode) => setAuthModal(mode)}
+                  onViewPlayer={openPlayerProfile}
+                  onTrapSprung={handleTrapSprung}
+                  onAchievementEvent={handleAchievementEvent}
                   onHome={atRisk ? requestHome : home}
                   onContinue={(score, complete) => {
                     if (online) friend.send('next');
                     else if (complete) launch(match);
                     else {
                       setRound((r) => r + 1);
+                      if (score[0] === 0 && score[1] === 1) setLostFirstPoint(true);
                       setWins(score);
                       setPlaying(false);
                     }
@@ -951,7 +1172,7 @@ export default function App() {
             ) : (
               <Suspense fallback={<div className="subpage-loading">Loading hub…</div>}>
                 <HomeHub
-                  key={seriesId}
+                  key={JSON.stringify([seriesId, accountId])}
                   {...common}
                   friend={friend}
                   onLaunch={launch}
@@ -967,6 +1188,7 @@ export default function App() {
                   onViewPlayer={openPlayerProfile}
                   friendsRefresh={friendsRefresh}
                   onFriendsChanged={() => setFriendsRefresh((n) => n + 1)}
+                  trapMastery={trapMastery}
                   onChallengeFriend={handleDirectDuelInvite}
                   onCancelOutgoingInvite={handleCancelOutgoingInvite}
                   outgoingInviteMessage={
@@ -985,7 +1207,7 @@ export default function App() {
           </div>
 
           {showingSubpage && (
-            <Suspense fallback={<div className="subpage-loading">Loading arena…</div>}>
+            <Suspense key={accountId} fallback={<div className="subpage-loading">Loading arena…</div>}>
               {section === 'Settings' && (
                 <SettingsPage
                   {...common}
@@ -1006,6 +1228,7 @@ export default function App() {
                   inRoom={!!room}
                   onUpdatePreferences={update}
                   onOpenAuth={(mode) => setAuthModal(mode)}
+                  onAccountUpdated={applyServerAccount}
                   onLogout={handleSignOutToLanding}
                   confirmSignOut={confirmSignOut}
                   onPlay={(queue) => {
@@ -1057,9 +1280,13 @@ export default function App() {
               {section === 'Puzzles' && (
                 <PuzzlePage
                   key={puzzleInitialMode}
+                  accountId={accountId}
+                  rushBest={puzzleRushBest}
                   preferences={preferences}
                   progression={progression}
                   onPuzzleSolved={handlePuzzleSolved}
+                  onRushScore={handleRushScore}
+                  trapMastery={trapMastery}
                   equippedOpeningId={equippedOpeningId}
                   onEquipOpening={handleEquipOpening}
                   initialMode={puzzleInitialMode}
@@ -1100,7 +1327,7 @@ export default function App() {
           )}
 
           {section === 'Leave' && (
-            <Dialog title={atRisk ? 'Forfeit this series?' : 'Leave this match?'} onClose={() => !leaving && setSection(null)}>
+            <Dialog title={atRisk ? (room?.options.series ? 'Forfeit this series?' : 'Forfeit this game?') : 'Leave this match?'} onClose={() => !leaving && setSection(null)}>
               <p>
                 {atRisk ? forfeitWarning : online
                   ? 'Leaving closes the room for both players.'
@@ -1110,7 +1337,7 @@ export default function App() {
                 Keep playing
               </button>
               <button className="danger" disabled={leaving} onClick={() => void confirmLeave()}>
-                {leaving ? 'Leaving…' : atRisk ? 'Forfeit series' : 'Leave match'}
+                {leaving ? 'Leaving…' : atRisk ? (room?.options.series ? 'Forfeit series' : 'Forfeit game') : 'Leave match'}
               </button>
             </Dialog>
           )}

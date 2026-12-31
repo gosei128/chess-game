@@ -1,3 +1,4 @@
+import { playerKey, type Owner } from './playerStorage';
 import type {
   BoardThemeId,
   CursorStyleId,
@@ -94,16 +95,19 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   autoFlipSolo: false,
 };
 
-export function loadPreferences(): UserPreferences {
+export function loadPreferences(owner: Owner = null): UserPreferences {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    // Adopt the new artwork once, keeping the rest of the saved profile intact.
-    const source =
-      raw ??
+    const raw = window.localStorage.getItem(playerKey(STORAGE_KEY, owner));
+    const device = window.localStorage.getItem('arcade-chess:accessibility') ??
+      window.localStorage.getItem(STORAGE_KEY) ??
       window.localStorage.getItem('arcade-chess:preferences:v2') ??
       window.localStorage.getItem('arcade-chess:preferences:v1');
-    if (!source) return { ...DEFAULT_PREFERENCES };
-    const parsed = JSON.parse(source) as Partial<UserPreferences>;
+    if (!raw && !device) return { ...DEFAULT_PREFERENCES };
+    const parsed = JSON.parse(raw ?? '{}') as Partial<UserPreferences>;
+    if (device) {
+      const { soundEnabled, volume, reducedFx } = JSON.parse(device);
+      Object.assign(parsed, { soundEnabled, volume, reducedFx });
+    }
     return {
       champion: [1, 2, 3, 4, 5, 6].includes(parsed.champion ?? 0) ? parsed.champion : 4,
       nickname:
@@ -149,9 +153,11 @@ export function loadPreferences(): UserPreferences {
   }
 }
 
-export function savePreferences(prefs: UserPreferences): void {
+export function savePreferences(prefs: UserPreferences, owner: Owner = null): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+    const { soundEnabled, volume, reducedFx } = prefs;
+    window.localStorage.setItem('arcade-chess:accessibility', JSON.stringify({ soundEnabled, volume, reducedFx }));
+    window.localStorage.setItem(playerKey(STORAGE_KEY, owner), JSON.stringify(prefs));
   } catch {
     // Ignore storage quota or private browsing errors
   }

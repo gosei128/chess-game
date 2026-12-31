@@ -72,6 +72,7 @@ export function useFriendRoom(
   const [pingMs, setPingMs] = useState<number | null>(null);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [reaction, setReaction] = useState<{ index: number } | null>(null);
+  const [callout, setCallout] = useState<{ index: number } | null>(null);
 
   const stopPing = useCallback(() => {
     if (pingTimerRef.current !== null) {
@@ -99,16 +100,48 @@ export function useFriendRoom(
     setPingMs(null);
     setClockOffsetMs(0);
     setReaction(null);
+    setCallout(null);
     setProblem('');
   }, [stopPing]);
 
   useEffect(
     () => () => {
+      generation.current++;
       stopPing();
-      current.current?.removeAllListeners().disconnect();
+      // Only explicit Leave should forfeit. A render failure must allow a reload.
+      const socket = current.current;
+      if (!socket) return;
+      socket.removeAllListeners();
+      if (resumeRef.current && socket.connected) {
+        socket.io.reconnection(false);
+        socket.io.engine.close();
+      } else socket.disconnect();
     },
     [stopPing],
   );
+
+  const sendAction = useCallback(async (
+    socket: Socket, action: string, payload: RoomMove | number | undefined, matchId: number,
+  ) => {
+    const ack: ActionAck | null = await socket.timeout(3000)
+      .emitWithAck('action', action, payload, matchId).catch(() => null);
+    if (current.current !== socket || !socket.connected || ack?.ok) return;
+    if (ack?.reason === 'rate-limited') {
+      setProblem('Slow down — too many actions sent at once.');
+      return;
+    }
+    if (action === 'emote' || action === 'callout') return;
+    // An acknowledgement can be lost after the move was committed. Never resend blindly.
+    setOffline(true);
+    const sync: ActionAck | null = await socket.timeout(3000).emitWithAck('room:sync').catch(() => null);
+    if (current.current !== socket || !socket.connected) return;
+    if (!sync?.ok) {
+      // Force transport recovery without treating this as a deliberate exit.
+      socket.io.engine.close();
+      return;
+    }
+    setProblem(action === 'move' ? 'Position updated. Check the board before moving again.' : 'Game updated. Check the current position.');
+  }, []);
 
   const attachSocket = useCallback(
     async (onReady: (socket: Socket) => void) => {
@@ -162,29 +195,30 @@ export function useFriendRoom(
         pingTimerRef.current = window.setInterval(runPing, 5000);
       };
 
-      const flushPendingMove = () => {
+      const flushPendingMove = (snapshot: RoomState) => {
         const pending = pendingMoveRef.current;
         if (!pending || !socket.connected) return;
         pendingMoveRef.current = null;
-        socket.emit('action', 'move', pending.move, pending.matchId, (_ack?: ActionAck) => {});
+        if (snapshot.matchId !== pending.matchId || snapshot.moves.length !== pending.move.expectedPly ||
+            snapshot.away !== null || snapshot.result) {
+          setProblem('Position updated. Choose your move again.');
+          return;
+        }
+        void sendAction(socket, 'move', pending.move, pending.matchId);
       };
 
       socket.on('connect', () => {
-        setOffline(false);
         startPing();
+        if (joined && socket.recovered && !resumeRef.current) setOffline(false);
         if (!joined) {
           onReady(socket);
         } else if (!socket.recovered) {
           const saved = resumeRef.current;
           if (saved) {
-            socket.emit('resume', saved.code, saved.token, (ack?: ActionAck) => {
-              if (ack?.ok) flushPendingMove();
-            });
+            socket.emit('resume', saved.code, saved.token);
           } else {
             fail('Your connection expired. Create a new room to play again.');
           }
-        } else {
-          flushPendingMove();
         }
       });
 
@@ -222,10 +256,12 @@ export function useFriendRoom(
         setOffline(false);
         if (state.names.length >= 2) setQueueStatus(null);
         setRoom(state);
+        flushPendingMove(state);
       });
       socket.on('emote', (index: number) => setReaction({ index }));
+      socket.on('callout', (index: number) => setCallout({ index }));
     },
-    [leave, stopPing],
+    [leave, stopPing, sendAction],
   );
 
   // Auto-resume an active seated session after a hard tab reload
@@ -245,25 +281,27 @@ export function useFriendRoom(
     });
   }, [attachSocket]);
 
-  async function enter(name: string, options: MatchOptions, code: string | null) {
+  async function connectPlayer(name: string, ready: (socket: Socket) => void) {
     leave();
     setConnecting(true);
-    // Ensure a verified HttpOnly guest or registered session cookie exists before Socket.io handshake.
+    const attempt = generation.current;
     const ensured = await ensureGuestSession(name, champion);
-    if (ensured) onAccountEnsure?.(ensured);
-    await attachSocket((socket) => {
-      socket.emit('enter', name, options, code, champion);
-    });
+    if (attempt !== generation.current) return;
+    if (!ensured) {
+      setConnecting(false);
+      setProblem('Could not verify your session. Check your connection and try again.');
+      return;
+    }
+    onAccountEnsure?.(ensured);
+    await attachSocket(ready);
   }
 
-  async function joinQueue(name: string, options: MatchOptions) {
-    leave();
-    setConnecting(true);
-    const ensured = await ensureGuestSession(name, champion);
-    if (ensured) onAccountEnsure?.(ensured);
-    await attachSocket((socket) => {
-      socket.emit('queue:join', name, options, champion);
-    });
+  function enter(name: string, options: MatchOptions, code: string | null) {
+    return connectPlayer(name, socket => socket.emit('enter', name, options, code, champion));
+  }
+
+  function joinQueue(name: string, options: MatchOptions) {
+    return connectPlayer(name, socket => socket.emit('queue:join', name, options, champion));
   }
 
   function cancelQueue() {
@@ -271,7 +309,7 @@ export function useFriendRoom(
     leave();
   }
 
-  async function forfeitSeries() {
+  async function forfeit() {
     const socket = current.current;
     if (!socket?.connected || !room || spectator) return;
     // Wait for the server to commit Elo before refreshing the departing player's profile.
@@ -280,7 +318,16 @@ export function useFriendRoom(
   }
 
   function send(
-    action: 'move' | 'offer-draw' | 'accept-draw' | 'withdraw-draw' | 'resign' | 'decline' | 'next' | 'emote',
+    action:
+      | 'move'
+      | 'offer-draw'
+      | 'accept-draw'
+      | 'withdraw-draw'
+      | 'resign'
+      | 'decline'
+      | 'next'
+      | 'emote'
+      | 'callout',
     payload?: RoomMove | number,
   ) {
     if (spectator || !room) return;
@@ -301,17 +348,7 @@ export function useFriendRoom(
       return;
     }
 
-    current.current.emit(
-      'action',
-      action,
-      enrichedPayload,
-      room.matchId,
-      (ack?: ActionAck) => {
-        if (ack && !ack.ok && ack.reason === 'rate-limited') {
-          setProblem('Slow down — too many actions sent at once.');
-        }
-      },
-    );
+    void sendAction(current.current, action, enrichedPayload, room.matchId);
   }
 
   const quality = qualityFromPing(pingMs, offline);
@@ -329,10 +366,11 @@ export function useFriendRoom(
     quality,
     clockOffsetMs,
     reaction,
+    callout,
     enter,
     joinQueue,
     cancelQueue,
-    forfeitSeries,
+    forfeit,
     leave,
     send,
   };

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Check, Crown, Flame, RefreshCw, ShieldCheck, Swords, Timer, Trophy, UserCheck, UserPlus, Volume2 } from 'lucide-react';
-import { DEFAULT_RATING, ratingToTier, type AccountProfile, type LeaderboardEntry } from '@arcade-chess/shared';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Crown, Flame, Puzzle, RefreshCw, ShieldCheck, Swords, Timer, Trophy, UserCheck, UserPlus, Volume2 } from 'lucide-react';
+import { DEFAULT_RATING, type AccountProfile, type LeaderboardEntry, type PuzzleLeaderboardEntry } from '@arcade-chess/shared';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import type { ProgressionState } from '../../lib/progression';
-import { fetchLiveLeaderboard } from '../../lib/accountClient';
+import { fetchLiveLeaderboard, fetchPuzzleLeaderboard } from '../../lib/accountClient';
 import { sendFriendRequest } from '../../lib/socialClient';
 import { soundEngine } from '../../lib/sfx';
 import { EmoteBubble } from '../hud/EmoteBubble';
@@ -11,22 +11,15 @@ import { WinStreakFlameIcon } from '../hud/ArcadeIcons';
 import { RankBadge, RankPill } from '../hud/RankBadge';
 import type { AuthModalMode } from '../hud/AuthModal';
 
-type LeaderboardPool = 'pvp' | 'bullet' | 'blitz' | 'series';
+type LeaderboardPool = 'pvp' | 'bullet' | 'blitz' | 'series' | 'puzzles';
 
 const POOL_TABS: ReadonlyArray<{ id: LeaderboardPool; label: string }> = [
   { id: 'pvp', label: 'Overall' },
   { id: 'bullet', label: 'Bullet' },
   { id: 'blitz', label: 'Blitz' },
-  { id: 'series', label: 'Best of 3' },
+  { id: 'series', label: 'First to 2 wins' },
+  { id: 'puzzles', label: 'Puzzle Rush' },
 ];
-
-const FALLBACK_STANDINGS: LeaderboardEntry[] = [
-  { rank: 1, id: 'seed-rooksmasher', nickname: 'RookSmasher99', champion: 3, rating: 1620, level: 29, wins: 142, losses: 48, draws: 11, winStreak: 9, isSeed: true },
-  { rank: 2, id: 'seed-queengambit', nickname: 'QueenGambit_X', champion: 5, rating: 1510, level: 26, wins: 128, losses: 53, draws: 14, winStreak: 6, isSeed: true },
-  { rank: 3, id: 'seed-gigaknight', nickname: 'Giga_Knight', champion: 1, rating: 1380, level: 22, wins: 94, losses: 61, draws: 9, winStreak: 4, isSeed: true },
-  { rank: 4, id: 'seed-forkmaster', nickname: 'ForkMaster_Kai', champion: 4, rating: 1160, level: 16, wins: 67, losses: 59, draws: 8, winStreak: 2, isSeed: true },
-  { rank: 5, id: 'seed-castlecrusher', nickname: 'CastleCrusher', champion: 2, rating: 1085, level: 14, wins: 52, losses: 57, draws: 6, winStreak: 1, isSeed: true },
-].map((row) => ({ ...row, tier: ratingToTier(row.rating) }));
 
 export function LeaderboardsPage({
   profile,
@@ -45,8 +38,10 @@ export function LeaderboardsPage({
 }) {
   const [pool, setPool] = useState<LeaderboardPool>('pvp');
   const [liveEntries, setLiveEntries] = useState<LeaderboardEntry[] | null>(null);
+  const [puzzleEntries, setPuzzleEntries] = useState<PuzzleLeaderboardEntry[]>([]);
   const [viewerRank, setViewerRank] = useState<LeaderboardEntry | null>(null);
   const [onlineNow, setOnlineNow] = useState<number>(0);
+  const loadId = useRef(0);
   const [refreshing, setRefreshing] = useState(false);
   const [friendStates, setFriendStates] = useState<Record<string, 'pending' | 'accepted'>>({});
 
@@ -61,9 +56,22 @@ export function LeaderboardsPage({
     }
   }
 
-  const loadBoard = useCallback(async (targetPool: LeaderboardPool = pool) => {
+  const loadBoard = useCallback(async (targetPool: LeaderboardPool = pool, force = false) => {
+    const id = ++loadId.current;
     setRefreshing(true);
-    const data = await fetchLiveLeaderboard(targetPool);
+    if (!force) {
+      setLiveEntries(null);
+      setViewerRank(null);
+    }
+    if (targetPool === 'puzzles') {
+      const list = await fetchPuzzleLeaderboard(force);
+      if (loadId.current !== id) return;
+      setPuzzleEntries(list);
+      setRefreshing(false);
+      return;
+    }
+    const data = await fetchLiveLeaderboard(targetPool, force);
+    if (loadId.current !== id) return;
     if (data) {
       setLiveEntries(data.entries);
       setViewerRank(data.viewerRank ?? null);
@@ -81,9 +89,7 @@ export function LeaderboardsPage({
         ...r,
         isYou: Boolean(account && r.id === account.id),
       }))
-    : pool === 'pvp'
-      ? FALLBACK_STANDINGS.map((r) => ({ ...r, isYou: false }))
-      : [];
+    : [];
 
   const podiumTop = rows.slice(0, 3);
   const restRows = podiumTop.length === 3 ? rows.slice(3) : rows;
@@ -107,7 +113,7 @@ export function LeaderboardsPage({
               type="button"
               className="soft"
               disabled={refreshing}
-              onClick={() => void loadBoard(pool)}
+              onClick={() => void loadBoard(pool, true)}
             >
               <RefreshCw className={refreshing ? 'queue-spin' : undefined} />
               Refresh
@@ -115,7 +121,11 @@ export function LeaderboardsPage({
           </div>
         </header>
 
-        <div className="subpage-tabs four" role="tablist" aria-label="Leaderboard rating pool">
+        <div
+          className="subpage-tabs grid grid-cols-2 gap-2 sm:grid-cols-5"
+          role="tablist"
+          aria-label="Leaderboard rating pool"
+        >
           {POOL_TABS.map((tab) => (
             <button
               key={tab.id}
@@ -132,6 +142,8 @@ export function LeaderboardsPage({
                 <Timer />
               ) : tab.id === 'blitz' ? (
                 <Flame />
+              ) : tab.id === 'puzzles' ? (
+                <Puzzle />
               ) : (
                 <Swords />
               )}
@@ -163,6 +175,58 @@ export function LeaderboardsPage({
           </div>
         )}
 
+        {pool === 'puzzles' ? (
+          <div className="dash-card leaderboard-card">
+            <div className="dash-card-head">
+              <h2>
+                <Puzzle /> Puzzle Rush &amp; Tactics Ladder
+              </h2>
+              <small>Top synced Puzzle Rush scores</small>
+            </div>
+            <div className="leaderboard-rows">
+              {puzzleEntries.length === 0 && !refreshing && (
+                <p className="profile-empty-note">
+                  Complete a Puzzle Rush run while signed in to claim #1 on the Tactics Ladder!
+                </p>
+              )}
+              {puzzleEntries.map((row) => {
+                const isYou = Boolean(account && row.id === account.id);
+                const champ =
+                  ARCADE_EMOTES[(row.champion - 1 + ARCADE_EMOTES.length) % ARCADE_EMOTES.length];
+                return (
+                  <div
+                    key={row.id}
+                    className={'standing' + (isYou ? ' mine' : '')}
+                    style={onViewPlayer && !isYou ? { cursor: 'pointer' } : undefined}
+                    onClick={() => {
+                      if (onViewPlayer && !isYou) onViewPlayer(row.id);
+                    }}
+                  >
+                    <strong>#{row.rank}</strong>
+                    <img
+                      src={champ.image}
+                      alt=""
+                      className="size-10 rounded-xl border-2 border-sand bg-surface-2 object-contain"
+                    />
+                    <div>
+                      <h3>
+                        {row.nickname} {isYou && <span className="you-tag">YOU</span>}
+                      </h3>
+                      <small>
+                        {row.username ? `@${row.username} · ` : ''}
+                        {row.puzzlesSolved} puzzles solved · {row.puzzleStreak} streak
+                      </small>
+                    </div>
+                    <div className="standing-right">
+                      <b>{row.puzzleRushBest} Rush Best</b>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <>
         {podiumTop.length === 3 && (
           <section className="lb-podium" aria-label="Top 3 players">
             {[podiumTop[1], podiumTop[0], podiumTop[2]].map((entry) => {
@@ -209,14 +273,14 @@ export function LeaderboardsPage({
               <Trophy /> {POOL_TABS.find((t) => t.id === pool)?.label} Arena Ladder
             </h2>
             <small>
-              {liveEntries ? `Verified Players · ${onlineNow} larpers online` : 'Offline Snapshot'}
+              {liveEntries ? `Verified Players · ${onlineNow} larpers online` : refreshing ? 'Loading…' : 'Unavailable'}
             </small>
           </div>
           <div className="leaderboard-rows">
             {rows.length === 0 && !refreshing && (
               <p className="profile-empty-note">
                 <Timer style={{ width: 15, height: 15, display: 'inline', verticalAlign: '-2px', marginRight: 6 }} />
-                No rated players in this pool yet — win a Rated match to claim #1!
+                {liveEntries ? 'No players in this pool yet. Play a rated game to get started.' : 'Couldn’t load standings. Try refreshing.'}
               </p>
             )}
             {restRows.map((row) => (
@@ -309,6 +373,8 @@ export function LeaderboardsPage({
             )}
           </div>
         </div>
+          </>
+        )}
       </div>
     </main>
   );

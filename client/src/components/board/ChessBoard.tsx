@@ -71,6 +71,7 @@ interface ChessBoardProps {
   shakeKey: number;
   pov3d?: boolean;
   topEdgeSlot?: ReactNode;
+  leftEdgeSlot?: ReactNode;
   reducedFx?: boolean;
   disabled?: boolean;
   allowedColors?: PieceColor[];
@@ -143,6 +144,7 @@ export const ChessBoard = memo(function ChessBoard({
   shakeKey,
   pov3d = true,
   topEdgeSlot,
+  leftEdgeSlot,
   reducedFx = false,
   disabled = false,
   allowedColors = ['w', 'b'],
@@ -633,6 +635,7 @@ export const ChessBoard = memo(function ChessBoard({
     >
       <div className="duel-board relative" data-pieces={pieceSet} data-board-theme={boardTheme}>
         {topEdgeSlot}
+        {leftEdgeSlot}
         <div
           ref={boardRef}
           onContextMenu={(e) => e.preventDefault()}

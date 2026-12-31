@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "tsc -b ../shared",
+    "prebuild": "tsc -b ../shared",
+    "prepreview": "tsc -b ../shared",
     "dev": "vite",
     "build": "tsc -b --noEmit && vite build",
     "preview": "vite preview",

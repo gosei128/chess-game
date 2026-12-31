@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
 import { getSeatColor } from '@arcade-chess/shared';
-import { TACTICAL_PUZZLES } from './puzzles';
+import { TACTICAL_PUZZLES, solvesPuzzleStep, remainingRushSeconds } from './puzzles';
 import { chooseBotMove, evaluatePosition } from './botEngine';
 import {
   buildPgn,
@@ -24,6 +24,20 @@ import {
 } from './progression';
 
 describe('Tactical Puzzles integrity', () => {
+  it('accepts all three Royal Battery mates without changing the puzzle board', () => {
+    const puzzle = TACTICAL_PUZZLES.find(p => p.id === 'kiss-of-death')!;
+    const game = new Chess(puzzle.fen);
+    for (const uci of ['f6d8', 'f6g7', 'f6h8']) expect(solvesPuzzleStep(puzzle, 0, game, uci)).toBe(true);
+    expect(solvesPuzzleStep(puzzle, 0, game, 'f6g5')).toBe(false);
+    expect(solvesPuzzleStep(puzzle, 0, game, 'f6e4')).toBe(false);
+    expect(game.fen()).toBe(puzzle.fen);
+  });
+
+  it('keeps Rush on the same deadline across score changes and suspended tabs', () => {
+    expect([0, 500, 1050, 179999, 180000, 241000].map(now => remainingRushSeconds(180000, now)))
+      .toEqual([180, 180, 179, 1, 0, 0]);
+  });
+
   it('every puzzle has a valid FEN and every solution move is legal in chess.js', () => {
     expect(TACTICAL_PUZZLES.length).toBeGreaterThanOrEqual(12);
 
@@ -33,6 +47,7 @@ describe('Tactical Puzzles integrity', () => {
       expect(puzzle.line.length).toBeGreaterThan(0);
 
       for (const uci of puzzle.line) {
+        expect(solvesPuzzleStep(puzzle, game.history().length, game, uci)).toBe(true);
         const from = uci.slice(0, 2);
         const to = uci.slice(2, 4);
         const promotion = uci.length > 4 ? uci[4] : undefined;

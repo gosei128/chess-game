@@ -1,3 +1,4 @@
+import { playerKey, type Owner } from './playerStorage';
 import type { PieceColor, PieceType } from '@arcade-chess/shared';
 
 export interface LessonStep {
@@ -602,9 +603,9 @@ export function getOpeningById(id: string | null | undefined): OpeningLesson | n
   return OPENING_LESSONS.find((o) => o.id === id) ?? null;
 }
 
-export function loadEquippedOpeningId(): string | null {
+export function loadEquippedOpeningId(owner: Owner): string | null {
   try {
-    const raw = window.localStorage.getItem(EQUIPPED_OPENING_KEY);
+    const raw = window.localStorage.getItem(playerKey(EQUIPPED_OPENING_KEY, owner));
     if (!raw) return null;
     return OPENING_LESSONS.some((o) => o.id === raw) ? raw : null;
   } catch {
@@ -643,18 +644,18 @@ export function describeMoveNotation(move: {
   return `${pieceWord} ${action} ${move.to}${suffix}`;
 }
 
-export function saveEquippedOpeningId(id: string | null): void {
+export function saveEquippedOpeningId(id: string | null, owner: Owner): void {
   try {
-    if (!id) window.localStorage.removeItem(EQUIPPED_OPENING_KEY);
-    else window.localStorage.setItem(EQUIPPED_OPENING_KEY, id);
+    if (!id) window.localStorage.removeItem(playerKey(EQUIPPED_OPENING_KEY, owner));
+    else window.localStorage.setItem(playerKey(EQUIPPED_OPENING_KEY, owner), id);
   } catch {
     // Ignore storage quota errors
   }
 }
 
-export function loadMasteredOpenings(): string[] {
+export function loadMasteredOpenings(owner: Owner): string[] {
   try {
-    const raw = window.localStorage.getItem(MASTERED_KEY);
+    const raw = window.localStorage.getItem(playerKey(MASTERED_KEY, owner));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
@@ -663,9 +664,9 @@ export function loadMasteredOpenings(): string[] {
   }
 }
 
-export function saveMasteredOpenings(ids: string[]): void {
+export function saveMasteredOpenings(ids: string[], owner: Owner): void {
   try {
-    window.localStorage.setItem(MASTERED_KEY, JSON.stringify(Array.from(new Set(ids))));
+    window.localStorage.setItem(playerKey(MASTERED_KEY, owner), JSON.stringify(Array.from(new Set(ids))));
   } catch {
     // Ignore storage quota errors
   }

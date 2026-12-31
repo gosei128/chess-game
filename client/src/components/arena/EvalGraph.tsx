@@ -1,3 +1,4 @@
+import { memo, useMemo } from 'react';
 import { evalToWhitePercent, type PositionEval, type ReviewSummary } from '../../lib/pgn';
 
 interface EvalGraphProps {
@@ -11,23 +12,35 @@ interface EvalGraphProps {
  * Clickable advantage swing chart (SVG sparkline) for Post-Game Review.
  * Click anywhere along the chart to jump straight to that move.
  */
-export function EvalGraph({ evals, swingTags = {}, activePly, onSelectPly }: EvalGraphProps) {
-  if (evals.length < 2) return null;
-
+export const EvalGraph = memo(function EvalGraph({
+  evals,
+  swingTags = {},
+  activePly,
+  onSelectPly,
+}: EvalGraphProps) {
   const width = 320;
   const height = 42;
   const count = evals.length;
-  const points = evals.map((ev, i) => {
-    const x = (i / (count - 1)) * width;
-    const whitePct = evalToWhitePercent(ev);
-    const y = height - (whitePct / 100) * height;
-    return { x, y, ply: i };
-  });
 
-  const linePath = points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
-    .join(' ');
-  const whiteArea = `${linePath} L${width},${height} L0,${height} Z`;
+  const { points, linePath, whiteArea } = useMemo(() => {
+    if (count < 2) return { points: [], linePath: '', whiteArea: '' };
+    const pts = evals.map((ev, i) => {
+      const x = (i / (count - 1)) * width;
+      const whitePct = evalToWhitePercent(ev);
+      const y = height - (whitePct / 100) * height;
+      return { x, y, ply: i };
+    });
+    const line = pts
+      .map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+      .join(' ');
+    return {
+      points: pts,
+      linePath: line,
+      whiteArea: `${line} L${width},${height} L0,${height} Z`,
+    };
+  }, [evals, count]);
+
+  if (count < 2) return null;
   const active = points[Math.max(0, Math.min(count - 1, activePly))];
 
   function handleClick(e: React.MouseEvent<SVGSVGElement>) {
@@ -110,4 +123,4 @@ export function EvalGraph({ evals, swingTags = {}, activePly, onSelectPly }: Eva
       </svg>
     </div>
   );
-}
+});

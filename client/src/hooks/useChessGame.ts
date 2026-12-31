@@ -7,6 +7,7 @@ import {
   findKingSquare,
   isPromotionMove,
   toMoveRecord,
+  timeoutResult,
   type CapturedSummary,
   type GameResult,
   type MoveRecord,
@@ -399,8 +400,7 @@ export function useChessGame(submit?: (move: RoomMove) => void) {
   const flagTimeout = useCallback(
     (timedOutColor: PieceColor) => {
       if (isGameOver) return;
-      const winner: PieceColor = timedOutColor === 'w' ? 'b' : 'w';
-      setManualResult({ winner, reason: 'timeout' });
+      setManualResult(timeoutResult(chessRef.current, timedOutColor));
       setSelectedSquare(null);
       setPendingPromotion(null);
     },

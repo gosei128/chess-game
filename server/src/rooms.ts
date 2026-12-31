@@ -7,6 +7,9 @@ import {
   getRoundSeconds,
   getSeatColor,
   isOpenRatedSeries,
+  isOpenRatedSingle,
+  timeoutResult,
+  QUICK_CALLOUTS,
   type ActionAck,
   type GameResult,
   type LiveRoomSummary,
@@ -69,6 +72,7 @@ export class Duel {
   seriesPlies = 0;
   pool: 'bullet' | 'blitz' | 'series' | 'friend';
   lastTick = Date.now();
+  private chargedThisTurn = 0;
   lastActivity = Date.now();
   disconnected = new Set<Seat>();
   seatSockets: Partial<Record<Seat, string>> = {};
@@ -138,14 +142,15 @@ export class Duel {
     this.touch();
     if (result.winner !== 'draw') {
       const winner = result.winner === this.color(0) ? 0 : 1;
-      s.wins[winner] = result.reason === 'forfeit' ? 2 : s.wins[winner] + 1;
+      if (s.options.series && result.reason !== 'forfeit') s.firstWinner ??= winner;
+      s.wins[winner] = result.reason === 'forfeit' && s.options.series ? 2 : s.wins[winner] + 1;
     }
     this.onFinished?.(result);
   }
 
-  forfeitSeries(leaver: Seat): boolean {
+  forfeit(leaver: Seat): boolean {
     const s = this.state;
-    if (!isOpenRatedSeries(s)) return false;
+    if (!isOpenRatedSeries(s) && !isOpenRatedSingle(s)) return false;
     // A finished round has its own history, rewards and idempotency key.
     // Record a between-round departure separately without replaying that game.
     if (s.result) this.startNextGame();
@@ -159,18 +164,20 @@ export class Duel {
   tick() {
     const s = this.state;
     const now = Date.now();
-    const elapsed = now - this.lastTick;
+    const elapsed = Math.max(0, now - this.lastTick);
     this.lastTick = now;
     const roundSec = getRoundSeconds(s.options, s.round);
     if (s.away !== null || !roundSec || !s.moves.length || s.result) return false;
     const active = this.game.turn() === 'w' ? 0 : 1;
+    this.chargedThisTurn += elapsed;
     s.clocks[active] = Math.max(0, s.clocks[active] - elapsed);
     if (s.clocks[active]) return false;
-    this.finish({ winner: active ? 'w' : 'b', reason: 'timeout' });
+    this.finish(timeoutResult(this.game, this.game.turn()));
     return true;
   }
 
   move(seat: Seat, data: RoomMove): { ok: boolean; reason?: string } {
+    if (this.state.result) return { ok: false, reason: 'game-ended' };
     if (!data || typeof data !== 'object') return { ok: false, reason: 'invalid-payload' };
     if (
       typeof data.expectedPly === 'number' &&
@@ -198,16 +205,11 @@ export class Duel {
 
     // Fair bounded lag compensation (<= 150ms) + Fischer increment on timed games
     if (roundSec > 0) {
-      let nextClock = clockBeforeMove;
-      if (this.state.moves.length > 1 && typeof data.clientLagMs === 'number') {
-        const comp = Math.max(0, Math.min(MAX_LAG_COMP_MS, Math.round(data.clientLagMs)));
-        nextClock = Math.min(roundSec * 1000, clockBeforeMove + comp);
-      }
-      const incMs = (this.state.options.increment ?? 0) * 1000;
-      if (incMs > 0) {
-        nextClock += incMs;
-      }
-      this.state.clocks[activeIdx] = nextClock;
+      const lag = typeof data.clientLagMs === 'number' && Number.isFinite(data.clientLagMs)
+        ? Math.max(0, Math.round(data.clientLagMs)) : 0;
+      const refund = Math.min(this.chargedThisTurn, MAX_LAG_COMP_MS, lag);
+      this.state.clocks[activeIdx] = clockBeforeMove + refund + (this.state.options.increment ?? 0) * 1000;
+      this.chargedThisTurn = 0;
     }
 
     this.touch();
@@ -270,11 +272,13 @@ export class Duel {
     const s = this.state;
     if (!s.options.series || s.wins.includes(2)) {
       s.wins = [0, 0];
+      delete s.firstWinner;
       s.round = 1;
       this.seriesPlies = 0;
     } else s.round++;
     s.matchId++;
     this.game.reset();
+    this.chargedThisTurn = 0;
     s.clocks.fill(getRoundSeconds(s.options, s.round) * 1000);
     s.moves = [];
     s.result = null;
@@ -295,7 +299,7 @@ export class Duel {
     this.clearCloseTimer(seat);
     this.touch();
     this.state.away = seat;
-    if (isOpenRatedSeries(this.state)) {
+    if (isOpenRatedSeries(this.state) || isOpenRatedSingle(this.state)) {
       this.deadlines[seat] = Date.now() + graceMs;
       this.state.forfeitAt = this.deadlines[seat];
     }
@@ -304,6 +308,7 @@ export class Duel {
   }
 
   resumeSeat(seat: Seat) {
+    if (this.state.away !== null) this.lastTick = Date.now();
     this.clearCloseTimer(seat);
     this.disconnected.delete(seat);
     const away = this.state.result?.reason === 'forfeit' ? null : this.disconnected.values().next().value ?? null;
@@ -696,6 +701,16 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
       publish(duel);
     }
 
+    socket.on('room:sync', (ack?: (res: ActionAck) => void) => {
+      if (typeof ack !== 'function') return;
+      if (!room || isSpectator || room.seatSockets[seat] !== socket.id || rooms.get(room.state.code) !== room) {
+        return ack({ ok: false, reason: 'room-not-ready' });
+      }
+      if (room.tick()) publish(room);
+      else socket.emit('state', { ...room.state, serverTime: Date.now() });
+      ack({ ok: true, seq: room.state.seq });
+    });
+
     // Lightweight RTT & clock-sync heartbeat
     socket.on('pingCheck', (clientTs: number, ack?: (payload: { clientTs: number; serverTs: number }) => void) => {
       if (typeof ack === 'function') {
@@ -928,8 +943,8 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
           return;
         }
         if (action === 'forfeit') {
-          if (!room.forfeitSeries(seat)) {
-            ack?.({ ok: false, reason: 'series-not-active' });
+          if (!room.forfeit(seat)) {
+            ack?.({ ok: false, reason: 'match-not-active' });
             return;
           }
         } else if (s.result?.reason === 'forfeit') {
@@ -937,7 +952,22 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
           return;
         } else if (s.result) {
           if (action === 'next') room.advance(seat);
-          else {
+          else if (
+            action === 'callout' &&
+            typeof data === 'number' &&
+            Number.isInteger(data) &&
+            data >= 0 &&
+            data < QUICK_CALLOUTS.length
+          ) {
+            if (Date.now() - lastReaction >= 2000) {
+              socket.to(s.code).emit('callout', data);
+              lastReaction = Date.now();
+              ack?.({ ok: true, seq: s.seq });
+            } else {
+              ack?.({ ok: false, reason: 'cooldown' });
+            }
+            return;
+          } else {
             ack?.({ ok: false, reason: 'game-ended' });
             return;
           }
@@ -963,6 +993,21 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
         ) {
           if (Date.now() - lastReaction >= 2500) {
             socket.to(s.code).emit('emote', data);
+            lastReaction = Date.now();
+            ack?.({ ok: true, seq: s.seq });
+          } else {
+            ack?.({ ok: false, reason: 'cooldown' });
+          }
+          return;
+        } else if (
+          action === 'callout' &&
+          typeof data === 'number' &&
+          Number.isInteger(data) &&
+          data >= 0 &&
+          data < QUICK_CALLOUTS.length
+        ) {
+          if (Date.now() - lastReaction >= 2000) {
+            socket.to(s.code).emit('callout', data);
             lastReaction = Date.now();
             ack?.({ ok: true, seq: s.seq });
           } else {
@@ -1002,7 +1047,11 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
       const seatCopy = seat;
       function close() {
         if (rooms.get(code) !== duel || !duel.disconnected.has(seatCopy)) return;
-        if (duel.forfeitSeries(seatCopy)) {
+        if (duel.disconnected.size === 2) {
+          destroyRoom(code);
+          return;
+        }
+        if (duel.forfeit(seatCopy)) {
           publish(duel);
           return;
         }

@@ -491,6 +491,7 @@
 .arena-trap-notation {
   background: var(--surface);
   border: 1.5px solid var(--border);
+  box-shadow: none;
 }
 .arena-trap-san {
   background: var(--pri);

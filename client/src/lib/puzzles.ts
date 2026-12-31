@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js';
 import type { PieceColor, Square } from '@arcade-chess/shared';
 
 export interface TacticalPuzzle {
@@ -13,6 +14,21 @@ export interface TacticalPuzzle {
   line: readonly string[];
   xpReward: number;
   diamondReward: number;
+}
+
+export function solvesPuzzleStep(puzzle: TacticalPuzzle, step: number, game: Chess, uci: string): boolean {
+  const expected = puzzle.line[step];
+  if (!expected) return false;
+  if (step !== puzzle.line.length - 1 || !puzzle.theme.includes('Mate')) return uci === expected;
+  const trial = new Chess(game.fen());
+  const move = trial.moves({ verbose: true }).find(candidate => candidate.lan === uci);
+  if (!move) return false;
+  trial.move(move);
+  return trial.isCheckmate();
+}
+
+export function remainingRushSeconds(deadline: number, now: number): number {
+  return Math.max(0, Math.ceil((deadline - now) / 1000));
 }
 
 export const TACTICAL_PUZZLES: readonly TacticalPuzzle[] = [

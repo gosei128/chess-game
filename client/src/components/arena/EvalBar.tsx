@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { PieceColor } from '@arcade-chess/shared';
 import { evalToWhitePercent, formatEvalLabel, type PositionEval } from '../../lib/pgn';
 
@@ -7,7 +8,7 @@ interface EvalBarProps {
   analyzing?: boolean;
 }
 
-export function EvalBar({ evaluation, orientation, analyzing = false }: EvalBarProps) {
+export const EvalBar = memo(function EvalBar({ evaluation, orientation, analyzing = false }: EvalBarProps) {
   const whitePct = evalToWhitePercent(evaluation);
   const whiteAhead = evaluation.mateIn !== null ? evaluation.mateIn > 0 : evaluation.scoreCp >= 0;
   const label = analyzing ? '…' : formatEvalLabel(evaluation);
@@ -28,4 +29,4 @@ export function EvalBar({ evaluation, orientation, analyzing = false }: EvalBarP
       </span>
     </div>
   );
-}
+});

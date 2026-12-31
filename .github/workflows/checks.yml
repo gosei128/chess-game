@@ -1,0 +1,45 @@
+name: Chess checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: docker build -t arcade-chess:test .
+      - name: Test production routes, volume restart and restore
+        run: |
+          set -euo pipefail
+          url=http://127.0.0.1:3001
+          cookies="$RUNNER_TEMP/session"
+          start() {
+            docker run -d --name chess -v "$1:/data" -p 127.0.0.1:3001:3001 arcade-chess:test
+            curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$url/api/health" | jq -e '.ok and .dbReady'
+          }
+          check_player() {
+            curl -fsS -b "$cookies" "$url/api/auth/me" | jq -e --arg id "$player" '.account.id == $id'
+          }
+          trap 'docker logs chess || true; docker rm -f chess || true; docker volume rm chess-data chess-restore || true' EXIT
+          start chess-data
+          curl -fsSI "$url/" | grep -i 'content-type: text/html'
+          curl -fsSI "$url/engine/stockfish-19-lite-single.wasm" | grep -i 'content-type: application/wasm'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url/assets/missing.js")" = 404
+          player=$(curl -fsS -c "$cookies" -H 'Content-Type: application/json' -d '{}' "$url/api/auth/guest" | jq -er '.account.id')
+          docker stop chess && docker rm chess
+          docker run --rm -u root -v chess-data:/source:ro -v chess-restore:/restore arcade-chess:test cp -a /source/. /restore/
+          start chess-data
+          check_player
+          docker stop chess && docker rm chess
+          start chess-restore
+          check_player

@@ -9,8 +9,9 @@ import {
   RotateCw,
   Volume2,
 } from 'lucide-react';
-import { getBoardSquares, getPieceAssetPath, isLightSquare } from '@arcade-chess/shared';
+import { getBoardSquares, getPieceAssetPath, isLightSquare, type BoardThemeId } from '@arcade-chess/shared';
 import { RankPill } from '../hud/RankBadge';
+import { MoveGradeBadge } from '../hud/MoveGradeBadge';
 import { VoltBurst } from '../board/VoltBurst';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
@@ -234,7 +235,13 @@ export function SettingsPage({
         </div>
       </div>
       {preview && (
-        <VoltPreview pieceSet={p.pieceSet} reduced={p.reducedFx} onClose={() => setPreview(false)} />
+        <VoltPreview
+          pieceSet={p.pieceSet}
+          boardTheme={p.boardTheme ?? 'ivory'}
+          soundEnabled={p.soundEnabled}
+          reduced={p.reducedFx}
+          onClose={() => setPreview(false)}
+        />
       )}
     </main>
   );
@@ -242,28 +249,79 @@ export function SettingsPage({
 
 const sample = new Chess('5r1k/pp3Npp/3p4/8/2Q5/8/Pq3PPP/6K1 b - - 1 1');
 
-function VoltPreview({ pieceSet, reduced, onClose }: {
+function VoltPreview({
+  pieceSet,
+  boardTheme,
+  soundEnabled,
+  reduced,
+  onClose,
+}: {
   pieceSet: string;
+  boardTheme: BoardThemeId;
+  soundEnabled: boolean;
   reduced: boolean;
   onClose: () => void;
 }) {
   const still = reduced || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const [playing, setPlaying] = useState(!still);
   const finish = useCallback(() => setPlaying(false), []);
+
+  useEffect(() => {
+    if (playing) {
+      soundEngine.playBrilliant(soundEnabled);
+    }
+  }, [playing, soundEnabled]);
+
   return (
     <Dialog title="Volt · Brilliant" onClose={onClose}>
-      <div className="volt-preview-board" data-board-theme="emerald">
-        {getBoardSquares('w').map((square) => {
-          const piece = sample.get(square);
-          return (
-            <div key={square} data-square={square}
-              className={'board-sq relative grid place-items-center ' + (isLightSquare(square) ? 'sq-light' : 'sq-dark')}>
-              {piece && <img className="board-piece-img w-[91%]" alt=""
-                src={getPieceAssetPath(piece.color, piece.type, pieceSet)} />}
-              {square === 'f7' && !playing && <b className="square-grade brilliant">!!</b>}
-            </div>
-          );
-        })}
+      <div
+        className="board-pov-stage volt-preview-stage relative select-none"
+        data-pov="3d"
+      >
+        <div className="duel-board relative" data-pieces={pieceSet} data-board-theme={boardTheme}>
+          <div className="board-grid relative grid aspect-square w-full grid-cols-8 grid-rows-8 rounded-[4px]">
+            {getBoardSquares('w').map((square, index) => {
+              const row = Math.floor(index / 8);
+              const piece = sample.get(square);
+              return (
+                <div
+                  key={square}
+                  data-square={square}
+                  style={{ zIndex: 10 + row }}
+                  className={
+                    'board-sq relative flex items-center justify-center ' +
+                    (isLightSquare(square) ? 'sq-light' : 'sq-dark')
+                  }
+                >
+                  {piece && (
+                    <img
+                      className="board-piece-img w-[91%] select-none"
+                      alt=""
+                      draggable={false}
+                      src={getPieceAssetPath(piece.color, piece.type, pieceSet)}
+                    />
+                  )}
+                </div>
+              );
+            })}
+            {!playing && (
+              <div
+                className="square-grade-anchor pointer-events-none absolute"
+                style={{
+                  left: '62.5%',
+                  top: '12.5%',
+                  width: '12.5%',
+                  height: '12.5%',
+                  zIndex: 60,
+                  transformStyle: 'preserve-3d',
+                  transform: 'translateZ(52px)',
+                }}
+              >
+                <MoveGradeBadge grade="brilliant" variant="board" animated={!still} pov3d />
+              </div>
+            )}
+          </div>
+        </div>
         {playing && <VoltBurst square="f7" piece="n" pieceSet={pieceSet} onFinish={finish} />}
       </div>
       <p>{still ? 'Motion is reduced. Brilliant moves show !!' : 'Only Brilliant moves trigger Volt. Blunders show a static ??'}</p>

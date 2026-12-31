@@ -1,6 +1,6 @@
 import { attachRooms } from './rooms.js';
 import { AccountStore } from './store.js';
-import { handleApiRequest } from './api.js';
+import { closePresenceStreams, handleApiRequest } from './api.js';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -172,7 +172,7 @@ function createStaticCompressionMiddleware(distDir: string) {
 let roomsHandle: ReturnType<typeof attachRooms> | null = null;
 
 app.use('/api', (req, res, next) => {
-  void handleApiRequest(req, res, store, () => roomsHandle).then((handled) => {
+  return handleApiRequest(req, res, store, () => roomsHandle).then((handled) => {
     if (!handled) next();
   });
 });
@@ -191,7 +191,18 @@ if (fs.existsSync(clientDistDir)) {
     }),
   );
 
-  app.get('/{*splat}', (_req, res) => {
+  app.get('/{*splat}', (req, res) => {
+    const destination = req.get('Sec-Fetch-Dest');
+    if (
+      (destination && destination !== 'document' && destination !== 'iframe') ||
+      !req.get('Accept')?.includes('text/html') ||
+      path.extname(req.path) ||
+      /^\/(assets|engine|fonts|pieces|cursors)(\/|$)/.test(req.path)
+    ) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(404).type('text').send('Resource not found');
+      return;
+    }
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.sendFile(path.join(clientDistDir, 'index.html'));
   });
@@ -210,6 +221,7 @@ async function shutdown(signal: string) {
   console.log(`[arcade-chess] received ${signal}, draining rooms...`);
   clearInterval(guestPruneTimer);
   try {
+    closePresenceStreams();
     await roomsHandle?.close();
     store.close();
   } finally {

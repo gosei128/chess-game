@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronRight, Crown, Lock, Star, X } from 'lucide-react';
 import { nextRatingTier, PVP_TIERS, ratingToTier } from '@arcade-chess/shared';
 import { Dialog } from './NavOverlays';
@@ -68,7 +68,7 @@ export function rankAccentColor(rating: number) {
   return RANK_STYLE[key]?.color ?? '#ffd565';
 }
 
-export function RankBadge({ rating, size = 24 }: { rating: number; size?: number }) {
+export const RankBadge = memo(function RankBadge({ rating, size = 24 }: { rating: number; size?: number }) {
   return (
     <img
       className="rank-coin"
@@ -79,16 +79,16 @@ export function RankBadge({ rating, size = 24 }: { rating: number; size?: number
       draggable={false}
     />
   );
-}
+});
 
-export function InlineRank({ rating }: { rating: number }) {
+export const InlineRank = memo(function InlineRank({ rating }: { rating: number }) {
   return (
     <span className="inline-rank">
       <RankBadge rating={rating} size={22} />
       {ratingToTier(rating)}
     </span>
   );
-}
+});
 
 export function RankHallOfFame({
   rating,
@@ -301,7 +301,7 @@ export function RankHallOfFame({
   );
 }
 
-export function RankPill({ rating }: { rating: number }) {
+export const RankPill = memo(function RankPill({ rating }: { rating: number }) {
   const [open, setOpen] = useState(false);
   const tier = ratingToTier(rating);
   return (
@@ -320,4 +320,4 @@ export function RankPill({ rating }: { rating: number }) {
       {open && <RankHallOfFame rating={rating} onClose={() => setOpen(false)} />}
     </>
   );
-}
+});

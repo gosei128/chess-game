@@ -1,3 +1,4 @@
+import { playerKey, type Owner } from './playerStorage';
 import type { GameMode, GameResult, MoveRecord, PieceColor } from '@arcade-chess/shared';
 
 export interface ArchivedMatch {
@@ -17,9 +18,9 @@ export interface ArchivedMatch {
 const ARCHIVE_KEY = 'arcade-chess:match-archive:v1';
 const MAX_ARCHIVED = 20;
 
-export function loadArchivedMatches(): ArchivedMatch[] {
+export function loadArchivedMatches(owner: Owner): ArchivedMatch[] {
   try {
-    const raw = window.localStorage.getItem(ARCHIVE_KEY);
+    const raw = window.localStorage.getItem(playerKey(ARCHIVE_KEY, owner));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as ArchivedMatch[]) : [];
@@ -28,11 +29,11 @@ export function loadArchivedMatches(): ArchivedMatch[] {
   }
 }
 
-export function saveArchivedMatch(entry: ArchivedMatch): void {
+export function saveArchivedMatch(entry: ArchivedMatch, owner: Owner): void {
   try {
-    const existing = loadArchivedMatches().filter((m) => m.id !== entry.id);
+    const existing = loadArchivedMatches(owner).filter((m) => m.id !== entry.id);
     const next = [entry, ...existing].slice(0, MAX_ARCHIVED);
-    window.localStorage.setItem(ARCHIVE_KEY, JSON.stringify(next));
+    window.localStorage.setItem(playerKey(ARCHIVE_KEY, owner), JSON.stringify(next));
   } catch {
     // Ignore storage quota errors
   }
@@ -43,8 +44,8 @@ export function findArchivedMatch(params: {
   blackName: string;
   plyCount: number;
   finishedAt: number;
-}): ArchivedMatch | null {
-  const list = loadArchivedMatches();
+}, owner: Owner): ArchivedMatch | null {
+  const list = loadArchivedMatches(owner);
   return (
     list.find(
       (m) =>

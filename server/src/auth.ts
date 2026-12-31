@@ -188,21 +188,59 @@ export function getClientIp(req: IncomingMessage): string {
   return (req.socket?.remoteAddress ?? 'unknown').slice(0, 64);
 }
 
+export interface RateLimitResult {
+  allowed: boolean;
+  limit: number;
+  remaining: number;
+  resetSec: number;
+  retryAfterSec: number;
+}
+
 /**
- * Bounded per-IP sliding window rate limiter with automatic stale key eviction.
+ * Bounded sliding-window rate limiter with standard quota metadata (limit,
+ * remaining, reset, Retry-After) and automatic stale-key eviction.
  */
 export class IpRateLimiter {
   private readonly buckets = new Map<string, number[]>();
   private readonly maxBuckets = 5000;
 
   constructor(
-    private readonly maxHits: number,
-    private readonly windowMs: number,
+    readonly maxHits: number,
+    readonly windowMs: number,
   ) {}
 
-  allow(key: string, now = Date.now()): boolean {
+  private pruneKey(key: string, now: number): number[] | undefined {
+    const hits = this.buckets.get(key);
+    if (!hits) return undefined;
     const cutoff = now - this.windowMs;
-    let hits = this.buckets.get(key);
+    while (hits.length > 0 && hits[0] <= cutoff) hits.shift();
+    if (hits.length === 0) {
+      this.buckets.delete(key);
+      return undefined;
+    }
+    return hits;
+  }
+
+  /** Inspects current quota without consuming a hit (useful for failed-login lockout checks). */
+  peek(key: string, now = Date.now()): RateLimitResult {
+    const hits = this.pruneKey(key, now);
+    const count = hits?.length ?? 0;
+    const remaining = Math.max(0, this.maxHits - count);
+    const oldest = hits?.[0] ?? now;
+    const resetMs = Math.max(0, oldest + this.windowMs - now);
+    const resetSec = Math.max(1, Math.ceil(resetMs / 1000));
+    return {
+      allowed: count < this.maxHits,
+      limit: this.maxHits,
+      remaining,
+      resetSec,
+      retryAfterSec: count >= this.maxHits ? resetSec : 0,
+    };
+  }
+
+  /** Consumes one hit and returns rich rate-limit header metadata. */
+  consume(key: string, now = Date.now()): RateLimitResult {
+    let hits = this.pruneKey(key, now);
     if (!hits) {
       if (this.buckets.size >= this.maxBuckets) {
         const oldestKey = this.buckets.keys().next().value;
@@ -211,10 +249,32 @@ export class IpRateLimiter {
       hits = [];
       this.buckets.set(key, hits);
     }
-    while (hits.length > 0 && hits[0] <= cutoff) hits.shift();
-    if (hits.length >= this.maxHits) return false;
+
+    if (hits.length >= this.maxHits) {
+      const resetMs = Math.max(0, hits[0] + this.windowMs - now);
+      const resetSec = Math.max(1, Math.ceil(resetMs / 1000));
+      return {
+        allowed: false,
+        limit: this.maxHits,
+        remaining: 0,
+        resetSec,
+        retryAfterSec: resetSec,
+      };
+    }
+
     hits.push(now);
-    return true;
+    const resetMs = Math.max(0, hits[0] + this.windowMs - now);
+    return {
+      allowed: true,
+      limit: this.maxHits,
+      remaining: Math.max(0, this.maxHits - hits.length),
+      resetSec: Math.max(1, Math.ceil(resetMs / 1000)),
+      retryAfterSec: 0,
+    };
+  }
+
+  allow(key: string, now = Date.now()): boolean {
+    return this.consume(key, now).allowed;
   }
 
   reset(key: string) {

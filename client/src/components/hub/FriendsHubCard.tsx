@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useState } from 'react';
 import {
   Check,
   Eye,
@@ -42,7 +42,7 @@ const STATUS_DOT: Record<FriendPresenceStatus, string> = {
   offline: 'bg-[#9AA4B8]',
 };
 
-export function FriendsHubCard({
+export const FriendsHubCard = memo(function FriendsHubCard({
   account,
   onViewProfile,
   onChallengeFriend,
@@ -473,4 +473,4 @@ export function FriendsHubCard({
       )}
     </IvoryCard>
   );
-}
+});

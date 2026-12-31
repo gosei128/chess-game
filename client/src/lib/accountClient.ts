@@ -1,11 +1,15 @@
 import type {
   AccountProfile,
+  AchievementUnlockPush,
   AuthCapabilities,
   AuthSessionResponse,
   LeaderboardEntry,
   MatchOptions,
   MatchSummary,
+  PuzzleLeaderboardEntry,
+  UserProgressSync,
 } from '@arcade-chess/shared';
+import { cachedQuery, currentViewer, invalidateQueryCache } from './queryCache';
 
 export interface AuthMutationResult {
   ok: boolean;
@@ -24,17 +28,20 @@ export interface LiveLeaderboardPayload {
 }
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<{ status: number; data: T | null }> {
+  const viewer = currentViewer();
   try {
     const res = await fetch(url, {
       credentials: 'same-origin',
       cache: 'no-store',
       ...init,
       headers: {
+        ...(viewer.id ? { 'X-Expected-Account': viewer.id } : {}),
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
         ...(init?.headers ?? {}),
       },
     });
     const data = (await res.json().catch(() => null)) as T | null;
+    if (currentViewer().revision !== viewer.revision) return { status: 409, data: null };
     return { status: res.status, data };
   } catch {
     return { status: 0, data: null };
@@ -68,7 +75,10 @@ export async function registerAccount(payload: {
     method: 'POST',
     body: JSON.stringify(payload),
   });
-  if (status >= 200 && status < 300 && data?.ok) return data;
+  if (status >= 200 && status < 300 && data?.ok) {
+    invalidateQueryCache();
+    return data;
+  }
   return { ok: false, error: data?.error ?? 'Unable to create account right now.' };
 }
 
@@ -80,13 +90,18 @@ export async function loginAccount(payload: {
     method: 'POST',
     body: JSON.stringify(payload),
   });
-  if (status >= 200 && status < 300 && data?.ok) return data;
+  if (status >= 200 && status < 300 && data?.ok) {
+    invalidateQueryCache();
+    return data;
+  }
   return { ok: false, error: data?.error ?? 'Unable to sign in right now.' };
 }
 
 export async function logoutAccount(): Promise<boolean> {
-  const { status } = await apiJson<{ ok?: boolean }>('/api/auth/logout', { method: 'POST' });
-  return status >= 200 && status < 300;
+  const { status, data } = await apiJson<{ ok?: boolean }>('/api/auth/logout', { method: 'POST' });
+  if (status < 200 || status >= 300 || !data?.ok) return false;
+  invalidateQueryCache();
+  return true;
 }
 
 export async function updateServerProfile(patch: {
@@ -161,10 +176,17 @@ export async function claimServerQuest(
 
 export async function fetchLiveLeaderboard(
   pool: 'pvp' | 'bullet' | 'blitz' | 'series' = 'pvp',
+  force = false,
 ): Promise<LiveLeaderboardPayload | null> {
-  const query = pool === 'pvp' ? '' : `?pool=${encodeURIComponent(pool)}`;
-  const { status, data } = await apiJson<LiveLeaderboardPayload>(`/api/leaderboard${query}`);
-  return status >= 200 && status < 300 ? data : null;
+  return cachedQuery(
+    `lb:${pool}`,
+    async () => {
+      const query = pool === 'pvp' ? '' : `?pool=${encodeURIComponent(pool)}`;
+      const { status, data } = await apiJson<LiveLeaderboardPayload>(`/api/leaderboard${query}`);
+      return status >= 200 && status < 300 ? data : null;
+    },
+    { ttlMs: 15_000, force },
+  );
 }
 
 export async function fetchMatchHistory(): Promise<MatchSummary[]> {
@@ -188,8 +210,96 @@ export interface ServerMatchReplay {
 }
 
 export async function fetchMatchReplay(matchId: string): Promise<ServerMatchReplay | null> {
-  const { status, data } = await apiJson<{ ok?: boolean; replay?: ServerMatchReplay }>(
-    `/api/matches/${encodeURIComponent(matchId)}`,
+  return cachedQuery(
+    `replay:${matchId}`,
+    async () => {
+      const { status, data } = await apiJson<{ ok?: boolean; replay?: ServerMatchReplay }>(
+        `/api/matches/${encodeURIComponent(matchId)}`,
+      );
+      return status >= 200 && status < 300 && data?.ok && data.replay ? data.replay : null;
+    },
+    // Finished match replays are immutable
+    { ttlMs: Infinity },
   );
-  return status >= 200 && status < 300 && data?.ok && data.replay ? data.replay : null;
+}
+
+export async function fetchServerProgress(): Promise<UserProgressSync | null> {
+  const { status, data } = await apiJson<{ ok?: boolean; progress?: UserProgressSync }>('/api/progress');
+  return status >= 200 && status < 300 && data?.ok && data.progress ? data.progress : null;
+}
+
+export async function saveServerProgress(
+  patch: Partial<UserProgressSync>,
+): Promise<{
+  ok: boolean;
+  progress?: UserProgressSync;
+  newlyUnlocked?: AchievementUnlockPush[];
+  account?: AccountProfile;
+}> {
+  const { status, data } = await apiJson<{
+    ok?: boolean;
+    progress?: UserProgressSync;
+    newlyUnlocked?: AchievementUnlockPush[];
+    account?: AccountProfile;
+  }>('/api/progress', {
+    method: 'POST',
+    body: JSON.stringify(patch),
+  });
+  if (status >= 200 && status < 300 && data?.ok) {
+    return {
+      ok: true,
+      progress: data.progress,
+      newlyUnlocked: data.newlyUnlocked ?? [],
+      account: data.account,
+    };
+  }
+  return { ok: false };
+}
+
+export async function triggerAchievementEvent(
+  eventId: 'trap-master' | 'gm-slayer' | 'quick-mate' | 'bo3-comeback',
+): Promise<{ ok: boolean; unlocked?: AchievementUnlockPush | null; account?: AccountProfile | null }> {
+  const { status, data } = await apiJson<{
+    ok?: boolean;
+    unlocked?: AchievementUnlockPush | null;
+    account?: AccountProfile | null;
+  }>('/api/achievements/event', {
+    method: 'POST',
+    body: JSON.stringify({ eventId }),
+  });
+  if (status >= 200 && status < 300 && data?.ok) {
+    return { ok: true, unlocked: data.unlocked ?? null, account: data.account ?? null };
+  }
+  return { ok: false };
+}
+
+export async function fetchPuzzleLeaderboard(force = false): Promise<PuzzleLeaderboardEntry[]> {
+  return cachedQuery(
+    'lb:puzzles',
+    async () => {
+      const { status, data } = await apiJson<{ ok?: boolean; entries?: PuzzleLeaderboardEntry[] }>(
+        '/api/leaderboard/puzzles',
+      );
+      return status >= 200 && status < 300 && Array.isArray(data?.entries) ? data.entries : [];
+    },
+    { ttlMs: 15_000, force },
+  );
+}
+
+export async function updateAccountCredentials(input: {
+  currentPassword: string;
+  newPassword?: string;
+  newEmail?: string;
+}): Promise<{ ok: boolean; account?: AccountProfile; error?: string }> {
+  const { status, data } = await apiJson<{ ok?: boolean; account?: AccountProfile; error?: string }>(
+    '/api/auth/credentials',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
+  if (status >= 200 && status < 300 && data?.ok && data.account) {
+    return { ok: true, account: data.account };
+  }
+  return { ok: false, error: data?.error ?? 'Could not update credentials.' };
 }

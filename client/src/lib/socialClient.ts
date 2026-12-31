@@ -7,6 +7,7 @@ import type {
   PresenceSnapshot,
   PublicPlayerProfile,
 } from '@arcade-chess/shared';
+import { cachedQuery, invalidateQueryCache } from './queryCache';
 
 async function jsonPost<T>(url: string, body: Record<string, unknown>): Promise<T> {
   const res = await fetch(url, {
@@ -69,7 +70,15 @@ export async function sendFriendRequest(target: {
   username?: string;
 }): Promise<{ ok: boolean; status?: 'pending' | 'accepted'; error?: string }> {
   try {
-    return await jsonPost('/api/friends/request', target);
+    const res = await jsonPost<{ ok: boolean; status?: 'pending' | 'accepted'; error?: string }>(
+      '/api/friends/request',
+      target,
+    );
+    if (res.ok) {
+      invalidateQueryCache('profile:');
+      invalidateQueryCache('search:');
+    }
+    return res;
   } catch {
     return { ok: false, error: 'Network error — could not send friend request.' };
   }
@@ -80,7 +89,15 @@ export async function respondFriendRequest(
   accept: boolean,
 ): Promise<{ ok: boolean; error?: string }> {
   try {
-    return await jsonPost('/api/friends/respond', { requesterId, accept });
+    const res = await jsonPost<{ ok: boolean; error?: string }>('/api/friends/respond', {
+      requesterId,
+      accept,
+    });
+    if (res.ok) {
+      invalidateQueryCache('profile:');
+      invalidateQueryCache('search:');
+    }
+    return res;
   } catch {
     return { ok: false, error: 'Network error.' };
   }
@@ -88,7 +105,12 @@ export async function respondFriendRequest(
 
 export async function removeFriend(userId: string): Promise<{ ok: boolean; error?: string }> {
   try {
-    return await jsonPost('/api/friends/remove', { userId });
+    const res = await jsonPost<{ ok: boolean; error?: string }>('/api/friends/remove', { userId });
+    if (res.ok) {
+      invalidateQueryCache('profile:');
+      invalidateQueryCache('search:');
+    }
+    return res;
   } catch {
     return { ok: false, error: 'Network error.' };
   }
@@ -128,34 +150,47 @@ export async function cancelFriendChallenge(
 }
 
 export async function searchPlayers(query: string, limit = 10): Promise<PlayerSearchResult[]> {
-  try {
-    const res = await fetch(
-      `/api/users/search?q=${encodeURIComponent(query)}&limit=${encodeURIComponent(String(limit))}`,
-      {
-        credentials: 'include',
-        cache: 'no-store',
-      },
-    );
-    if (!res.ok) return [];
-    const data = (await res.json()) as { ok?: boolean; players?: PlayerSearchResult[] };
-    return Array.isArray(data.players) ? data.players : [];
-  } catch {
-    return [];
-  }
+  const norm = query.trim().toLowerCase();
+  return cachedQuery(
+    `search:${norm}:${limit}`,
+    async () => {
+      try {
+        const res = await fetch(
+          `/api/users/search?q=${encodeURIComponent(query)}&limit=${encodeURIComponent(String(limit))}`,
+          {
+            credentials: 'include',
+          },
+        );
+        if (!res.ok) return [];
+        const data = (await res.json()) as { ok?: boolean; players?: PlayerSearchResult[] };
+        return Array.isArray(data.players) ? data.players : [];
+      } catch {
+        return [];
+      }
+    },
+    { ttlMs: 10_000 },
+  );
 }
 
 export async function fetchPublicPlayerProfile(
   idOrUsername: string,
+  force = false,
 ): Promise<PublicPlayerProfile | null> {
-  try {
-    const res = await fetch(`/api/users/${encodeURIComponent(idOrUsername)}`, {
-      credentials: 'include',
-      cache: 'no-store',
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { ok?: boolean; profile?: PublicPlayerProfile };
-    return data.profile ?? null;
-  } catch {
-    return null;
-  }
+  const clean = idOrUsername.trim();
+  return cachedQuery(
+    `profile:${clean.toLowerCase()}`,
+    async () => {
+      try {
+        const res = await fetch(`/api/users/${encodeURIComponent(clean)}`, {
+          credentials: 'include',
+        });
+        if (!res.ok) return null;
+        const data = (await res.json()) as { ok?: boolean; profile?: PublicPlayerProfile };
+        return data.profile ?? null;
+      } catch {
+        return null;
+      }
+    },
+    { ttlMs: 10_000, force },
+  );
 }

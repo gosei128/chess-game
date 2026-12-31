@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { io as createClient, type Socket } from 'socket.io-client';
 import type { AccountProfile, ActionAck, QueueStatus, RoomState, Seat } from '@arcade-chess/shared';
-import { SESSION_COOKIE_NAME } from '../src/auth.js';
+import { hashPassword, SESSION_COOKIE_NAME } from '../src/auth.js';
 import { attachRooms, Duel } from '../src/rooms.js';
 import { AccountStore, computeEloDelta } from '../src/store.js';
 import { handleApiRequest } from '../src/api.js';
@@ -12,6 +15,43 @@ import { handleApiRequest } from '../src/api.js';
 function createDuel(series = true) {
   return new Duel('ABC123', 'Sam', { mode: 'friend', series, seconds: 180, difficulty: 'Medium' }, 4);
 }
+
+test('a synthetic legacy guest migrates once and survives a database reopen', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'chess-migration-'));
+  try {
+    const file = join(dir, 'accounts.json');
+    writeFileSync(file, JSON.stringify([{ id: 'fixture', nickname: 'Fixture', coins: 25, gems: 75 }]));
+    for (let i = 0; i < 2; i++) {
+      const store = new AccountStore(file);
+      try {
+        assert.equal(store.count(), 1);
+        assert.equal(store.getAccountProfile('fixture')?.diamonds, 100);
+      } finally {
+        store.close();
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('house rivals are excluded from public rankings, population and player search', () => {
+  const store = new AccountStore(null);
+  try {
+    assert.deepEqual(store.getLeaderboard(), { entries: [], totalPlayers: 0, viewerRank: null });
+    assert.deepEqual(store.searchPlayers('', null, () => ({ status: 'offline' })), []);
+    for (let i = 0; i < 3; i++) {
+      const { account } = store.createGuest();
+      store['db'].prepare("UPDATE users SET kind = 'registered' WHERE id = ?").run(account.id);
+    }
+    const board = store.getLeaderboard(1);
+    assert.equal(board.entries.length, 1);
+    assert.equal(board.totalPlayers, 3);
+    assert.equal(board.entries[0].isSeed, false);
+  } finally {
+    store.close();
+  }
+});
 
 test('legacy balances combine once across repeat purchases and rewards', () => {
   const store = new AccountStore(null);
@@ -94,6 +134,38 @@ test('single-game rematches reset the position even though the round stays at on
   assert.equal(duel.game.turn(), 'w');
 });
 
+test('Fischer clocks bank consecutive increments and only refund time charged this turn', () => {
+  const duel = createDuel(false);
+  duel.state.options.increment = 2;
+  const moves = [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6']] as const;
+  for (const [i, [from, to]] of moves.entries()) {
+    assert.ok(duel.move(i % 2 ? 1 : 0, { from, to, clientLagMs: 0 }).ok);
+  }
+  assert.deepEqual(duel.state.clocks, [184000, 184000]);
+  duel.lastTick -= 500;
+  duel.tick();
+  const balance = duel.state.clocks[0];
+  assert.ok(duel.move(0, { from: 'f1', to: 'c4', clientLagMs: 900 }).ok);
+  assert.equal(duel.state.clocks[0], balance + 2150);
+  duel.state.away = 1;
+  duel.lastTick -= 9000;
+  duel.resumeSeat(1);
+  assert.ok(duel.move(1, { from: 'g8', to: 'f6', clientLagMs: 150 }).ok);
+  assert.equal(duel.state.clocks[1], 186000);
+  assert.ok(duel.move(0, { from: 'd2', to: 'd3' }).ok);
+  assert.equal(duel.state.clocks[0], balance + 4150);
+});
+
+test('a lone king cannot win on time and a late move cannot reopen the game', () => {
+  const duel = createDuel(false);
+  duel.game.load('7k/8/8/8/8/8/R7/K7 b - - 0 1');
+  assert.ok(duel.move(1, { from: 'h8', to: 'g8' }).ok);
+  duel.lastTick -= 200000;
+  assert.ok(duel.tick());
+  assert.deepEqual(duel.state.result, { winner: 'draw', reason: 'insufficient' });
+  assert.equal(duel.move(0, { from: 'a2', to: 'a3' }).ok, false);
+});
+
 test('clock pauses before the opening move and while a player reconnects', () => {
   const duel = createDuel();
   duel.lastTick -= 200000;
@@ -108,6 +180,28 @@ test('clock pauses before the opening move and while a player reconnects', () =>
   assert.deepEqual(duel.state.result, { winner: 'w', reason: 'timeout' });
   assert.equal(duel.tick(), false);
   assert.deepEqual(duel.state.wins, [1, 0]);
+});
+
+test('draws preserve the first winner through a tied deciding game and reset on rematch', () => {
+  const duel = createDuel();
+  const advance = () => { duel.advance(0); duel.advance(1); };
+  duel.finish({ winner: 'draw', reason: 'draw-agreement' });
+  advance();
+  assert.equal(duel.state.firstWinner, undefined);
+  assert.equal(duel.color(0), 'b');
+  duel.finish({ winner: duel.color(1), reason: 'resignation' });
+  advance();
+  duel.finish({ winner: duel.color(0), reason: 'resignation' });
+  advance();
+  duel.finish({ winner: 'draw', reason: 'draw-agreement' });
+  advance();
+  assert.equal(duel.state.round, 5);
+  assert.deepEqual(duel.state.wins, [1, 1]);
+  duel.finish({ winner: duel.color(0), reason: 'resignation' });
+  assert.deepEqual(duel.state.wins, [2, 1]);
+  assert.equal(duel.state.firstWinner, 1);
+  advance();
+  assert.equal(duel.state.firstWinner, undefined);
 });
 
 test('escalating Bo3 steps round clocks from 5m to 3m to 1m tiebreaker', () => {
@@ -249,6 +343,11 @@ test('live Socket.io: create, join, acked move, and stale-ply idempotency guard'
     );
     assert.equal(ackStale.ok, false);
     assert.equal(ackStale.reason, 'stale-ply');
+    const refreshed = waitForEvent<RoomState>(p1, 'state');
+    const sync = await p1.timeout(2000).emitWithAck('room:sync');
+    assert.equal(sync.ok, true);
+    assert.equal((await refreshed).moves.length, 1);
+    assert.equal(sync.seq, ackOk.seq);
   } finally {
     await env.cleanup();
   }
@@ -422,6 +521,27 @@ function extractCookie(res: Response): string {
   const raw = res.headers.get('set-cookie') ?? '';
   return raw.split(';')[0] ?? '';
 }
+
+test('a stale tab cannot write its progress into the replacement cookie session', async () => {
+  const env = await startTestServer();
+  try {
+    const a = env.store.createGuest();
+    const b = env.store.createGuest();
+    const response = await fetch(env.url + '/api/progress', {
+      method: 'POST',
+      headers: {
+        cookie: SESSION_COOKIE_NAME + '=' + b.sessionToken,
+        'X-Expected-Account': a.account.id,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ puzzleRushBest: 20 }),
+    });
+    assert.equal(response.status, 409);
+    assert.equal(env.store.getUserProgress(b.account.id).puzzleRushBest, 0);
+  } finally {
+    await env.cleanup();
+  }
+});
 
 test('Normal and Rated searches stay separate even with identical clocks and formats', async () => {
   const env = await startTestServer();
@@ -598,12 +718,12 @@ for (const source of ['queue', 'friend'] as const) {
   });
 }
 
-async function startRatedSeries(env: Awaited<ReturnType<typeof startTestServer>>) {
+async function startRatedMatch(env: Awaited<ReturnType<typeof startTestServer>>, series = true) {
   const a = env.store.createGuest();
   const b = env.store.createGuest();
   const alice = await env.connect(`${SESSION_COOKIE_NAME}=${a.sessionToken}`);
   const bob = await env.connect(`${SESSION_COOKIE_NAME}=${b.sessionToken}`);
-  const opts = { ...RATED_OPTS, series: true };
+  const opts = { ...RATED_OPTS, series };
   const queued = waitForEvent<QueueStatus>(alice, 'queue:status');
   const token = waitForEvent<{ code: string; token: string }>(alice, 'resumeToken');
   alice.emit('queue:join', 'Alice', opts, 1);
@@ -614,10 +734,71 @@ async function startRatedSeries(env: Awaited<ReturnType<typeof startTestServer>>
   return { alice, bob, state, resume: await token, a: a.account.id, b: b.account.id };
 }
 
+for (const departure of ['leave', 'drop', 'forfeit']) {
+  test('rated single settles exactly once after four plies on ' + departure, async () => {
+    const env = await startTestServer(250);
+    try {
+      const { alice, bob, state, a, b } = await startRatedMatch(env, false);
+      for (const [i, m] of ['e2e4', 'e7e5', 'g1f3', 'b8c6'].entries()) {
+        assert.ok((await emitAction(i % 2 ? bob : alice, 'move', { from: m.slice(0, 2), to: m.slice(2) }, state.matchId)).ok);
+      }
+      const ended = waitForEvent<RoomState>(bob, 'state', s => !!s.result);
+      if (departure === 'drop') alice.io.engine.close();
+      else if (departure === 'leave') alice.disconnect();
+      else {
+        assert.ok((await emitAction(alice, 'forfeit')).ok);
+        assert.equal((await emitAction(alice, 'forfeit')).ok, false);
+        alice.disconnect();
+      }
+      const final = await ended;
+      assert.deepEqual(final.result, { winner: 'b', reason: 'forfeit' });
+      assert.deepEqual(final.wins, [0, 1]);
+      assert.deepEqual(final.ratingDeltas, [-20, 20]);
+      assert.equal(env.store.getAccountProfile(a)!.losses, 1);
+      assert.equal(env.store.getAccountProfile(b)!.wins, 1);
+      assert.equal(env.store.getRecentMatches(b).length, 1);
+    } finally {
+      await env.cleanup();
+    }
+  });
+}
+
+test('simultaneous network loss cancels a rated single without awarding either side', async () => {
+  const env = await startTestServer(200);
+  try {
+    const { alice, bob, a, b } = await startRatedMatch(env, false);
+    for (const [i, m] of ['e2e4', 'e7e5', 'g1f3', 'b8c6'].entries()) {
+      assert.ok((await emitAction(i % 2 ? bob : alice, 'move', { from: m.slice(0, 2), to: m.slice(2) })).ok);
+    }
+    alice.io.engine.close();
+    bob.io.engine.close();
+    await new Promise(resolve => setTimeout(resolve, 500));
+    assert.equal(env.rooms.getMetrics().activeRooms, 0);
+    assert.equal(env.store.getRecentMatches(a).length, 0);
+    assert.equal(env.store.getRecentMatches(b).length, 0);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('an early departure aborts a rated single without recording a loss', async () => {
+  const env = await startTestServer();
+  try {
+    const { alice, bob, a } = await startRatedMatch(env, false);
+    const closed = waitForEvent<string>(bob, 'problem');
+    alice.disconnect();
+    await closed;
+    assert.equal(env.store.getRecentMatches(a).length, 0);
+    assert.equal(env.store.getRating(a), 400);
+  } finally {
+    await env.cleanup();
+  }
+});
+
 test('leaving before the opening move forfeits the rated series exactly once', async () => {
   const env = await startTestServer();
   try {
-    const { alice, bob, state, a, b } = await startRatedSeries(env);
+    const { alice, bob, state, a, b } = await startRatedMatch(env);
     const ended = waitForEvent<RoomState>(bob, 'state', (s) => s.result?.reason === 'forfeit');
     assert.equal((await emitAction(alice, 'forfeit', undefined, state.matchId)).ok, true);
     const final = await ended;
@@ -641,7 +822,7 @@ test('leaving before the opening move forfeits the rated series exactly once', a
 test('departing while ahead between rounds preserves the round and awards the opponent the series', async () => {
   const env = await startTestServer();
   try {
-    const { alice, bob, state, a, b } = await startRatedSeries(env);
+    const { alice, bob, state, a, b } = await startRatedMatch(env);
     for (const [i, m] of ['e2e4', 'e7e5', 'g1f3', 'b8c6'].entries()) {
       await emitAction(i % 2 ? bob : alice, 'move', { from: m.slice(0, 2), to: m.slice(2) }, state.matchId);
     }
@@ -672,7 +853,7 @@ test('departing while ahead between rounds preserves the round and awards the op
 test('a dropped connection can resume, but an expired grace period awards a rated series win', async () => {
   const env = await startTestServer(500);
   try {
-    const { alice, bob, state, resume, a, b } = await startRatedSeries(env);
+    const { alice, bob, state, resume, a, b } = await startRatedMatch(env);
     const away = waitForEvent<RoomState>(bob, 'state', (s) => s.away === 0);
     alice.io.engine.close();
     const paused = await away;
@@ -733,19 +914,19 @@ test('a spectator or replaced connection leaving a rated friend series cannot fo
   }
 });
 
-test('no series forfeit for waiting rooms, Normal games, singles or completed series', () => {
+test('no forfeit for waiting rooms, Normal games, short singles or completed series', () => {
   const duel = new Duel('ABC123', 'Alice', { ...RATED_OPTS, series: true }, 1);
-  assert.equal(duel.forfeitSeries(0), false);
+  assert.equal(duel.forfeit(0), false);
   duel.state.names.push('Bob');
   duel.state.rated = false;
-  assert.equal(duel.forfeitSeries(0), false);
+  assert.equal(duel.forfeit(0), false);
   duel.state.rated = true;
   duel.state.options.series = false;
-  assert.equal(duel.forfeitSeries(0), false);
+  assert.equal(duel.forfeit(0), false);
   duel.state.options.series = true;
   duel.state.wins = [1, 0];
   duel.finish({ winner: 'w', reason: 'checkmate' });
-  assert.equal(duel.forfeitSeries(0), false);
+  assert.equal(duel.forfeit(0), false);
   assert.deepEqual(duel.state.wins, [2, 0]);
   assert.equal(duel.state.result?.reason, 'checkmate');
 });
@@ -1571,6 +1752,218 @@ test('Real-time SSE /api/challenges/stream pushes direct duel invites, declines,
   } finally {
     acChallenger.abort();
     acTarget.abort();
+    await env.cleanup();
+  }
+});
+
+test('Progress sync, Puzzle Rush leaderboard, persistent achievements, credentials update, H2H, health SSE metrics, and quick callouts', async () => {
+  const env = await startTestServer();
+  try {
+    const pwHash = await hashPassword('password123');
+    const regA = env.store.registerAccount({
+      username: 'SyncAlice',
+      email: 'sync.alice@example.com',
+      passwordHash: pwHash,
+      displayName: 'SyncAlice',
+    });
+    assert.equal(regA.ok, true);
+    if (!regA.ok) return;
+    const cA = `${SESSION_COOKIE_NAME}=${encodeURIComponent(regA.sessionToken)}`;
+    const aBody = { account: regA.account };
+
+    const regB = env.store.registerAccount({
+      username: 'SyncBob',
+      email: 'sync.bob@example.com',
+      passwordHash: pwHash,
+      displayName: 'SyncBob',
+    });
+    assert.equal(regB.ok, true);
+    if (!regB.ok) return;
+    const cB = `${SESSION_COOKIE_NAME}=${encodeURIComponent(regB.sessionToken)}`;
+    const bBody = { account: regB.account };
+
+    // 1. Cross-device progress sync + auto-unlock 'puzzle-sprinter' achievement at Rush >= 10
+    const saveRes = await fetch(`${env.url}/api/progress`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cA },
+      body: JSON.stringify({
+        solvedPuzzles: ['p1', 'p2'],
+        puzzleStreak: 5,
+        puzzleRushBest: 12,
+        trapMastery: { 'blackburne-shilling': 2 },
+        boardTheme: 'royal',
+        pieceSet: 'cburnett',
+      }),
+    });
+    assert.equal(saveRes.status, 200);
+    const saved = (await saveRes.json()) as {
+      ok: boolean;
+      progress: { puzzleRushBest: number; solvedPuzzles: string[]; trapMastery: Record<string, number> };
+      newlyUnlocked: Array<{ id: string }>;
+    };
+    assert.equal(saved.ok, true);
+    assert.equal(saved.progress.puzzleRushBest, 12);
+    assert.equal(saved.progress.trapMastery['blackburne-shilling'], 2);
+    assert.ok(saved.newlyUnlocked.some((a) => a.id === 'puzzle-sprinter'));
+
+    // 2. Puzzle Rush leaderboard includes SyncAlice ranked #1
+    const lbRes = await fetch(`${env.url}/api/leaderboard/puzzles`);
+    assert.equal(lbRes.status, 200);
+    const lb = (await lbRes.json()) as {
+      ok: boolean;
+      entries: Array<{ id: string; puzzleRushBest: number; puzzlesSolved: number }>;
+    };
+    assert.equal(lb.ok, true);
+    assert.equal(lb.entries[0]?.id, aBody.account.id);
+    assert.equal(lb.entries[0]?.puzzleRushBest, 12);
+    assert.equal(lb.entries[0]?.puzzlesSolved, 2);
+
+    // 3. Explicit achievement event trigger ('quick-mate') is persisted and idempotent
+    const achRes1 = await fetch(`${env.url}/api/achievements/event`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cA },
+      body: JSON.stringify({ eventId: 'quick-mate' }),
+    });
+    assert.equal(achRes1.status, 200);
+    const ach1 = (await achRes1.json()) as { ok: boolean; unlocked: { id: string } | null };
+    assert.equal(ach1.unlocked?.id, 'quick-mate');
+
+    const achRes2 = await fetch(`${env.url}/api/achievements/event`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cA },
+      body: JSON.stringify({ eventId: 'quick-mate' }),
+    });
+    const ach2 = (await achRes2.json()) as { ok: boolean; unlocked: { id: string } | null };
+    assert.equal(ach2.unlocked, null, 'Duplicate achievement trigger must not double-grant');
+
+    // 4. Credentials update: wrong current password rejected, valid update works
+    const badCred = await env.store.updateAccountCredentials(aBody.account.id, {
+      currentPassword: 'wrongpassword',
+      newPassword: 'newpassword456',
+    });
+    assert.equal(badCred.ok, false);
+    if (!badCred.ok) assert.equal(badCred.status, 401);
+
+    const okCred = await env.store.updateAccountCredentials(aBody.account.id, {
+      currentPassword: 'password123',
+      newEmail: 'sync.alice.updated@example.com',
+      newPassword: 'newpassword456',
+    });
+    assert.equal(okCred.ok, true);
+    if (okCred.ok) assert.equal(okCred.account.email, 'sync.alice.updated@example.com');
+
+    // 5. Socket quick callout delivery + H2H public profile summary + /api/health telemetry
+    const sA = await env.connect(cA);
+    const sB = await env.connect(cB);
+    const createdP = waitForEvent<RoomState>(sA, 'state', (s) => s.names.length === 1);
+    sA.emit(
+      'enter',
+      'SyncAlice',
+      { mode: 'friend', seconds: 300, series: false, rated: false, difficulty: 'Medium' },
+      null,
+      1,
+    );
+    const created = await createdP;
+    const readyP = waitForEvent<RoomState>(sA, 'state', (s) => s.names.length === 2);
+    sB.emit(
+      'enter',
+      'SyncBob',
+      { mode: 'friend', seconds: 300, series: false, rated: false, difficulty: 'Medium' },
+      created.code,
+      2,
+    );
+    const ready = await readyP;
+
+    const calloutP = waitForEvent<number>(sB, 'callout');
+    const calloutAck = await emitAction(sA, 'callout', 1, ready.matchId);
+    assert.equal(calloutAck.ok, true);
+    assert.equal(await calloutP, 1);
+
+    // Check /api/health exposes dbReady & sseStreams
+    const healthRes = await fetch(`${env.url}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const health = (await healthRes.json()) as { ok: boolean; dbReady: boolean; sseStreams: number };
+    assert.equal(health.ok, true);
+    assert.equal(health.dbReady, true);
+    assert.equal(typeof health.sseStreams, 'number');
+
+    // Public profile returns headToHead object and persisted achievements
+    const profRes = await fetch(`${env.url}/api/users/${bBody.account.id}`, {
+      headers: { cookie: cA },
+    });
+    assert.equal(profRes.status, 200);
+    const profData = (await profRes.json()) as {
+      profile: { headToHead: { total: number } | null; achievements: Array<{ id: string }> };
+    };
+    assert.ok(profData.profile.headToHead !== null);
+    assert.ok(profData.profile.achievements.length >= 10);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('HTTP ETag / 304 caching, immutable replay headers, and dual-key per-account login lockout with Retry-After', async () => {
+  const env = await startTestServer();
+  try {
+    // 1. Public leaderboard returns Cache-Control, ETag, RateLimit-* headers, and 304 on If-None-Match
+    const lb1 = await fetch(`${env.url}/api/leaderboard?pool=pvp`, {
+      headers: { 'x-forwarded-for': '203.0.113.10' },
+    });
+    assert.equal(lb1.status, 200);
+    const etag = lb1.headers.get('etag');
+    assert.ok(etag && etag.startsWith('W/"'), 'Expected weak ETag header on leaderboard');
+    assert.ok(
+      lb1.headers.get('cache-control')?.includes('max-age=15'),
+      'Expected 15s Cache-Control on leaderboard',
+    );
+    assert.ok(lb1.headers.get('ratelimit-limit'), 'Expected RateLimit-Limit header');
+
+    const lb2 = await fetch(`${env.url}/api/leaderboard?pool=pvp`, {
+      headers: { 'x-forwarded-for': '203.0.113.10', 'if-none-match': etag! },
+    });
+    assert.equal(lb2.status, 304, 'Matching If-None-Match must return 304 Not Modified');
+
+    // 2. Dual-key login lockout: 6 failed attempts across DIFFERENT IPs lock out the target account
+    const pwHash = await hashPassword('CorrectPass99');
+    const reg = env.store.registerAccount({
+      username: 'LockoutTarget',
+      email: 'lockout@example.com',
+      passwordHash: pwHash,
+      displayName: 'LockoutTarget',
+    });
+    assert.equal(reg.ok, true);
+    if (!reg.ok) return;
+
+    for (let i = 1; i <= 6; i++) {
+      const bad = await fetch(`${env.url}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          // Simulate distributed brute-force from distinct IPs
+          'x-forwarded-for': `198.51.100.${i}`,
+        },
+        body: JSON.stringify({ identifier: 'LockoutTarget', password: `WrongPass${i}` }),
+      });
+      assert.equal(bad.status, 401);
+      assert.ok(bad.headers.get('ratelimit-remaining') !== null);
+    }
+
+    // 7th attempt from a brand-new IP is blocked with 429 + Retry-After!
+    const locked = await fetch(`${env.url}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-forwarded-for': '198.51.100.99',
+      },
+      body: JSON.stringify({ identifier: 'LockoutTarget', password: 'CorrectPass99' }),
+    });
+    assert.equal(locked.status, 429);
+    const retryAfter = Number(locked.headers.get('retry-after') ?? 0);
+    assert.ok(retryAfter > 0, '429 lockout must include positive Retry-After header');
+    const lockedBody = (await locked.json()) as { ok: boolean; retryAfterSec?: number };
+    assert.equal(lockedBody.ok, false);
+    assert.ok((lockedBody.retryAfterSec ?? 0) > 0);
+  } finally {
     await env.cleanup();
   }
 });

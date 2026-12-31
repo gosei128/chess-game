@@ -8,7 +8,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-const devStore = new AccountStore(path.resolve(__dirname, '../server/data/crown-duel.db'));
+function openDevStore() {
+  return new AccountStore(path.resolve(__dirname, '../server/data/crown-duel.db'));
+}
 
 function syncStockfishEngine() {
   const srcDir = path.resolve(__dirname, '../node_modules/stockfish/bin');
@@ -41,11 +43,13 @@ export default defineConfig({
     {
       name: 'crown-duel-rooms',
       configureServer(server) {
+        const devStore = openDevStore();
         let rooms: AttachedRoomsHandle | null = null;
         if (server.httpServer instanceof HttpServer) {
           rooms = attachRooms(server.httpServer, devStore);
           server.httpServer.once('close', () => {
             rooms?.io.close();
+            devStore.close();
             rooms = null;
           });
         }
@@ -60,11 +64,13 @@ export default defineConfig({
         });
       },
       configurePreviewServer(server) {
+        const devStore = openDevStore();
         let rooms: AttachedRoomsHandle | null = null;
         if (server.httpServer instanceof HttpServer) {
           rooms = attachRooms(server.httpServer, devStore);
           server.httpServer.once('close', () => {
             rooms?.io.close();
+            devStore.close();
             rooms = null;
           });
         }

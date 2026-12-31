@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { LogIn } from 'lucide-react';
 import type { AccountProfile, UserPreferences } from '@arcade-chess/shared';
 import playIcon from '../../assets/navigation/play.svg';
@@ -31,7 +32,7 @@ const MOBILE_TABS = [
   { id: 'Profile', label: 'Profile', icon: profileIcon },
 ] as const;
 
-export function SidebarNav({
+export const SidebarNav = memo(function SidebarNav({
   profile,
   account = null,
   preferences,
@@ -184,4 +185,4 @@ export function SidebarNav({
       </nav>
     </>
   );
-}
+});

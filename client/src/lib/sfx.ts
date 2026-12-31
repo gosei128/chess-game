@@ -1,3 +1,5 @@
+import blunderHuhUrl from '../assets/audio/blunder-huh.wav';
+import brilliantMoveUrl from '../assets/audio/brilliant-move.wav';
 import checkmateUrl from '../assets/audio/checkmate.wav';
 import laughUrl from '../assets/audio/laugh-knight.wav';
 import { ARCADE_EMOTES } from './arcadeState';
@@ -9,6 +11,8 @@ class SoundEngine {
   private masterGain: GainNode | null = null;
   private voices = new Map<string, Promise<AudioBuffer | null>>();
   private activeLaugh: AudioBufferSourceNode | null = null;
+  private activeMoveCallout: AudioBufferSourceNode | null = null;
+  private moveCalloutSequence = 0;
   private emoteSequence = 0;
   private kingSequence = 0;
   private kingSource: AudioBufferSourceNode | null = null;
@@ -33,6 +37,8 @@ class SoundEngine {
       // Decode each short voice clip once, starting on the first game sound.
       void this.loadVoice(this.ctx, checkmateUrl);
       void this.loadVoice(this.ctx, laughUrl);
+      void this.loadVoice(this.ctx, brilliantMoveUrl);
+      void this.loadVoice(this.ctx, blunderHuhUrl);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
@@ -69,6 +75,43 @@ class SoundEngine {
     this.emoteSequence++;
     this.activeLaugh?.stop();
     this.activeLaugh = null;
+  }
+
+  private playMoveCalloutClip(enabled: boolean, url: string, gainLevel: number): void {
+    if (!enabled || !this.volume || (typeof document !== 'undefined' && document.hidden)) return;
+    const ctx = this.getContext();
+    if (!ctx) return;
+    this.moveCalloutSequence++;
+    const seq = this.moveCalloutSequence;
+    try {
+      this.activeMoveCallout?.stop();
+    } catch {
+      // Ignore already stopped source
+    }
+    this.activeMoveCallout = null;
+    void this.loadVoice(ctx, url).then((buffer) => {
+      if (!buffer || seq !== this.moveCalloutSequence) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      const gain = ctx.createGain();
+      gain.gain.value = gainLevel;
+      source.connect(gain);
+      gain.connect(this.dest());
+      this.activeMoveCallout = source;
+      source.onended = () => {
+        if (this.activeMoveCallout === source) this.activeMoveCallout = null;
+      };
+      source.start(ctx.currentTime + 0.01);
+    });
+  }
+
+  playBrilliant(enabled: boolean): void {
+    this.playMoveCalloutClip(enabled, brilliantMoveUrl, 0.95);
+  }
+
+  playBlunder(enabled: boolean): void {
+    this.playMoveCalloutClip(enabled, blunderHuhUrl, 0.95);
   }
 
   preloadKing(): void {

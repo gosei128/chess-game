@@ -1,3 +1,4 @@
+import { playerKey, type Owner } from './playerStorage';
 import type { BoardThemeId, PennantFrameId, TrailFxId } from '@arcade-chess/shared';
 
 export type ShopCategory = 'boards' | 'trails' | 'frames';
@@ -232,10 +233,10 @@ export function applyDailyReset(
   };
 }
 
-export function loadProgression(): ProgressionState {
+export function loadProgression(owner: Owner = null): ProgressionState {
   const today = getTodayKey();
   try {
-    const raw = window.localStorage.getItem(PROGRESSION_KEY);
+    const raw = window.localStorage.getItem(playerKey(PROGRESSION_KEY, owner));
     if (!raw) {
       return {
         ...DEFAULT_PROGRESSION,
@@ -270,9 +271,9 @@ export function loadProgression(): ProgressionState {
   }
 }
 
-export function saveProgression(state: ProgressionState): void {
+export function saveProgression(state: ProgressionState, owner: Owner = null): void {
   try {
-    window.localStorage.setItem(PROGRESSION_KEY, JSON.stringify(state));
+    window.localStorage.setItem(playerKey(PROGRESSION_KEY, owner), JSON.stringify(state));
   } catch {
     // Ignore storage quota errors
   }

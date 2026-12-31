@@ -120,6 +120,7 @@ interface Props extends PreferencesProps {
   onViewPlayer?: (idOrUsername: string) => void;
   friendsRefresh?: number;
   onFriendsChanged?: () => void;
+  trapMastery?: Record<string, number>;
   onChallengeFriend?: (
     target: FriendEntry,
     options?: Partial<MatchOptions>,
@@ -180,8 +181,8 @@ const MATCH_MODES: ReadonlyArray<{
   escalating: boolean;
 }> = [
   { id: "single", label: "Single", sub: "1 Game", series: false, escalating: false },
-  { id: "bo3", label: "Best of 3", sub: "First to 2", series: true, escalating: false },
-  { id: "escalating", label: "Escalating", sub: "5→3→1m Bo3", series: true, escalating: true },
+  { id: "bo3", label: "First to 2 wins", sub: "Swap on draws", series: true, escalating: false },
+  { id: "escalating", label: "Escalating", sub: "5→3→1m", series: true, escalating: true },
 ];
 
 const DIFFICULTIES: ReadonlyArray<{
@@ -280,6 +281,7 @@ export function HomeHub({
   onViewPlayer,
   friendsRefresh: externalFriendsRefresh = 0,
   onFriendsChanged,
+  trapMastery = {},
   onChallengeFriend,
   onCancelOutgoingInvite,
   outgoingInviteMessage = "",
@@ -308,18 +310,18 @@ export function HomeHub({
   // Live Match History state (server matches + local replay archive)
   const [serverMatches, setServerMatches] = useState<MatchSummary[]>([]);
   const [archivedMatches, setArchivedMatches] = useState<ArchivedMatch[]>(() =>
-    loadArchivedMatches(),
+    loadArchivedMatches(account?.id ?? null),
   );
   const [reviewMatch, setReviewMatch] = useState<ArchivedMatch | null>(null);
   const [loadingReplayId, setLoadingReplayId] = useState<string | null>(null);
 
   const defeatedBots = useMemo(
-    () => new Set(loadDefeatedBots()),
-    [progression.totalWins],
+    () => new Set(loadDefeatedBots(account?.id ?? null)),
+    [account?.id, progression.totalWins],
   );
 
   const refreshHubHistory = useCallback(async () => {
-    setArchivedMatches(loadArchivedMatches());
+    setArchivedMatches(loadArchivedMatches(account?.id ?? null));
     if (!account) {
       setServerMatches([]);
       return;
@@ -352,7 +354,7 @@ export function HomeHub({
         blackName: m.blackName,
         plyCount: m.plyCount,
         finishedAt: m.finishedAt,
-      });
+      }, account?.id ?? null);
       if (saved) usedLocalIds.add(saved.id);
 
       rows.push({
@@ -638,8 +640,8 @@ export function HomeHub({
   const formatSummary = !options.series
     ? "Single"
     : options.escalating
-      ? "5→3→1m Bo3"
-      : "Best of 3";
+      ? "5→3→1m"
+      : "First to 2 wins";
   const kingRating = KING_RATINGS[options.difficulty];
   const previewIndex = useRef(0);
   const speech = useKingSpeech();
@@ -712,7 +714,7 @@ export function HomeHub({
       return {
         speaker: "Friend:",
         quote: `Spin up a ${formatSummary} invite link—or paste your friend’s 6-char room code!`,
-        tag: `${matchType.toUpperCase()} · ${options.series ? "BO3" : "1V1"}`,
+        tag: `${matchType.toUpperCase()} · ${options.series ? "FIRST TO 2" : "1V1"}`,
       };
     }
     if (activeRival === "quick") {
@@ -958,7 +960,7 @@ export function HomeHub({
                 <span className="pennant-rod" aria-hidden="true" />
                 <span className="pennant-top-badge violet">
                   <Users />
-                  {options.series ? "Bo3" : "1v1"}
+                  {options.series ? "First to 2" : "1v1"}
                 </span>
                 <div className="pennant-art-well">
                   <ChallengerPortrait character="hood" />
@@ -1150,7 +1152,7 @@ export function HomeHub({
                     })}
                   </div>
 
-                  {/* Mode: 3 Explicit Options (Single · Best of 3 · Escalating) */}
+                  {/* Mode: 3 Explicit Options (Single · First to 2 wins · Escalating) */}
                   <div
                     className="morph-pill-group mode-choices"
                     role="group"
@@ -1327,9 +1329,25 @@ export function HomeHub({
                     <span className="util-trap-text">
                       <strong>{equippedTrap.name}</strong>
                       <small>
-                        {isRatedSetup ? "Off in Rated" : "Trap Ready"}
+                        {isRatedSetup
+                          ? "Off in Rated"
+                          : showSideChoice && sideChoice !== equippedTrap.side
+                            ? `Plays as ${equippedTrap.side === "w" ? "White" : "Black"}`
+                            : (trapMastery[equippedTrap.id] ?? 0) > 0
+                              ? `Trap Ready · Sprung ${trapMastery[equippedTrap.id]}×`
+                              : "Trap Ready"}
                       </small>
                     </span>
+                    {!isRatedSetup && showSideChoice && sideChoice !== equippedTrap.side && (
+                      <button
+                        type="button"
+                        className="util-mini-action"
+                        onClick={() => setSideChoice(equippedTrap.side)}
+                        title={`Switch Play As to ${equippedTrap.side === "w" ? "White" : "Black"} for this trap`}
+                      >
+                        Match {equippedTrap.side === "w" ? "White" : "Black"}
+                      </button>
+                    )}
                     {onOpenTrapPicker && (
                       <button
                         type="button"

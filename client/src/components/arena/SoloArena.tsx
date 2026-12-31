@@ -9,6 +9,7 @@ import {
   KING_RATINGS,
   MIN_RATED_PLIES,
   previewElo,
+  QUICK_CALLOUTS,
   type FxEvent,
   type PieceColor,
   type PieceType,
@@ -101,6 +102,7 @@ interface SoloArenaProps {
   friend: FriendRoom;
   round: number;
   wins: [number, number];
+  lostFirstPoint: boolean;
   muted: boolean;
   toggleMute: () => void;
   paused: boolean;
@@ -110,6 +112,9 @@ interface SoloArenaProps {
   onContinue: (score: [number, number], complete: boolean) => void;
   onHome: () => void;
   onOpenAuth?: (mode: AuthModalMode) => void;
+  onViewPlayer?: (idOrUsername: string) => void;
+  onTrapSprung?: (trapId: string) => void;
+  onAchievementEvent?: (eventId: 'trap-master' | 'gm-slayer' | 'quick-mate' | 'bo3-comeback') => void;
 }
 
 const EMOTE_COOLDOWN_MS = 2500;
@@ -129,6 +134,7 @@ export function SoloArena({
   friend,
   round,
   wins,
+  lostFirstPoint,
   muted: emotesMuted,
   toggleMute,
   paused,
@@ -138,6 +144,9 @@ export function SoloArena({
   onContinue,
   onHome,
   onOpenAuth,
+  onViewPlayer,
+  onTrapSprung,
+  onAchievementEvent,
 }: SoloArenaProps) {
   const { room, seat, spectator, offline, pingMs, quality, clockOffsetMs } = friend;
   const shared = options.mode === 'solo';
@@ -308,6 +317,17 @@ export function SoloArena({
   const handleCheckmateImpact = useCallback(() => setShakeKey((k) => k + 1), []);
   const handleQueuePremove = useCallback((from: Square, to: Square) => setPremove({ from, to }), []);
   const handleCancelPremove = useCallback(() => setPremove(null), []);
+  const handleLiveMoveGrade = useCallback(
+    (_ply: number, quality: 'brilliant' | 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder') => {
+      if (quality === 'brilliant') {
+        soundEngine.playBrilliant(soundEnabledRef.current);
+      } else if (quality === 'blunder') {
+        soundEngine.playBlunder(soundEnabledRef.current);
+      }
+    },
+    [],
+  );
+
   const volt = useMoveGrades(
     state.moves,
     !preferences.reducedFx && !paused && !waiting && !result && reviewPly === null && !panel,
@@ -315,6 +335,7 @@ export function SoloArena({
       ? { player, initialPly: room.moves.length, spectator: !!spectator, gameOver: Boolean(result) }
       : null,
     Boolean(preferences.liveEngineGrading),
+    handleLiveMoveGrade,
   );
   // A local cut-in takes no time off either clock. Room clocks stay server-authoritative.
   const holdPlay = paused || showEntrance || (!room && (volt.active || answeringDraw));
@@ -374,6 +395,13 @@ export function SoloArena({
       if (!spectator) {
         void onAward(earned, win, draw).then(setDiamondsEarned);
         if (win && earned > 0) onQuestEvent('arena-victor', 1);
+        if (win && result.reason === 'checkmate' && state.moves.length <= 30) {
+          onAchievementEvent?.('quick-mate');
+        }
+        const wasBehind = room ? room.firstWinner === other : lostFirstPoint;
+        if (win && result.reason !== 'forfeit' && options.series && wasBehind && score[0] === 2) {
+          onAchievementEvent?.('bo3-comeback');
+        }
       }
 
       if (result.reason !== 'checkmate') {
@@ -399,7 +427,7 @@ export function SoloArena({
           result,
           moves: state.moves,
           finishedAt: Date.now(),
-        });
+        }, account?.id ?? null);
       }
 
       const lastLine = kingAudible && kingCue(state.moves, player, result)?.voice;
@@ -506,10 +534,38 @@ export function SoloArena({
     if (trapState?.completed && !trapCelebratedRef.current) {
       trapCelebratedRef.current = true;
       soundEngine.playDiamondReward(preferences.soundEnabled);
+      onTrapSprung?.(trapState.trap.id);
     } else if (state.moves.length === 0) {
       trapCelebratedRef.current = false;
     }
-  }, [preferences.soundEnabled, state.moves.length, trapState?.completed]);
+  }, [onTrapSprung, preferences.soundEnabled, state.moves.length, trapState?.completed, trapState?.trap.id]);
+
+  // Live Quick Safe Callouts in online rooms
+  const [liveCallout, setLiveCallout] = useState<{ sender: string; text: string } | null>(null);
+  const [calloutCooldown, setCalloutCooldown] = useState(false);
+
+  useEffect(() => {
+    if (!friend.callout || emotesMuted) return;
+    const text = QUICK_CALLOUTS[friend.callout.index];
+    if (!text) return;
+    setLiveCallout({ sender: rivalName, text });
+    soundEngine.playMove(preferences.soundEnabled);
+    const t = window.setTimeout(() => setLiveCallout(null), 3200);
+    return () => window.clearTimeout(t);
+  }, [friend.callout, emotesMuted, rivalName, preferences.soundEnabled]);
+
+  function sendQuickCallout(index: number) {
+    if (!room || spectator || calloutCooldown) return;
+    const text = QUICK_CALLOUTS[index];
+    if (!text) return;
+    friend.send('callout', index);
+    setLiveCallout({ sender: name, text });
+    setCalloutCooldown(true);
+    window.setTimeout(() => setCalloutCooldown(false), 2100);
+    window.setTimeout(() => {
+      setLiveCallout((cur) => (cur?.text === text && cur.sender === name ? null : cur));
+    }, 2600);
+  }
 
   useEffect(() => {
     if (options.mode !== 'bot' || state.turn !== rival || result || holdPlay) return;
@@ -922,6 +978,19 @@ export function SoloArena({
   );
   const activeReviewTag =
     reviewMode && activeEvalIndex > 0 ? reviewSummary?.swingTags[activeEvalIndex] : undefined;
+  const lastReviewSoundPlyRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!reviewMode || reviewPly === null || reviewPly <= 0) {
+      lastReviewSoundPlyRef.current = null;
+      return;
+    }
+    if (lastReviewSoundPlyRef.current === reviewPly) return;
+    lastReviewSoundPlyRef.current = reviewPly;
+    const q = volt.grades[reviewPly] ?? activeReviewTag;
+    if (q === 'brilliant') soundEngine.playBrilliant(soundEnabledRef.current);
+    else if (q === 'blunder') soundEngine.playBlunder(soundEnabledRef.current);
+  }, [activeReviewTag, reviewMode, reviewPly, volt.grades]);
 
   const bestMoveHintArrow = useMemo(() => {
     if (!reviewMode || activeEvalIndex <= 0) return null;
@@ -961,8 +1030,8 @@ export function SoloArena({
     !options.series
       ? 'SINGLE GAME'
       : options.escalating
-        ? 'ESCALATING BO3'
-        : 'BEST OF 3',
+        ? 'ESCALATING SERIES'
+        : 'FIRST TO 2 WINS',
   ].join(' · ');
 
   const entranceStakesLabel = (() => {
@@ -1121,7 +1190,7 @@ export function SoloArena({
     >
       <div className="flank left">
         {person(rival)}
-        <section className="rail" inert={presenting}>
+        <section className="rail rail-moves" inert={presenting}>
           <button className="rail-title" onClick={() => setPanel('Moves')}>
             Moves
             <BookOpen />
@@ -1207,8 +1276,8 @@ export function SoloArena({
                 : result
                   ? undefined
                   : activePopup?.label ||
-                    (options.series && options.escalating && round === 3
-                      ? 'SUDDEN DEATH · 1 MIN!'
+                    (options.series && options.escalating && displayedScore.every(n => n === 1) && roundSecs === 60
+                      ? 'DECIDING GAME · 1 MIN'
                       : undefined)
           }
         />}
@@ -1233,13 +1302,6 @@ export function SoloArena({
         )}
         <div className="compact">{person(orientation === 'w' ? 'b' : 'w')}</div>
         <div className={'board-with-eval' + (reviewMode ? ' has-eval' : '')}>
-          {reviewMode && (
-            <EvalBar
-              evaluation={activeEval}
-              orientation={orientation}
-              analyzing={analyzingReview}
-            />
-          )}
           <ChessBoard
             boardPieces={reviewBoard ? reviewBoard.pieces : state.boardPieces}
             turn={state.turn}
@@ -1263,6 +1325,15 @@ export function SoloArena({
             activePopup={reviewBoard || volt.active ? null : activePopup}
             shakeKey={shakeKey}
             pov3d
+            leftEdgeSlot={
+              reviewMode ? (
+                <EvalBar
+                  evaluation={activeEval}
+                  orientation={orientation}
+                  analyzing={analyzingReview}
+                />
+              ) : null
+            }
             topEdgeSlot={
               vsKing && !reviewMode && reviewPly === null ? (
                 <KingOpponent
@@ -1417,7 +1488,34 @@ export function SoloArena({
       </div>
       <div className="flank right">
         {person(player)}
-        <section className="rail" inert={presenting}>{tray}</section>
+        <section className="rail" inert={presenting}>
+          {tray}
+          {room && !spectator && !emotesMuted && (
+            <div className="mt-1.5 flex flex-wrap gap-1 border-t-2 border-sand pt-1.5" aria-label="Quick chat callouts">
+              {QUICK_CALLOUTS.map((label, idx) => (
+                <button
+                  key={label}
+                  type="button"
+                  disabled={calloutCooldown || waiting}
+                  onClick={() => sendQuickCallout(idx)}
+                  className="flex-1 basis-[46%] rounded-lg border-2 border-sand bg-surface-2 px-1.5 py-1 font-sans text-[10.5px] leading-tight font-extrabold text-ink transition-colors hover:border-cobalt hover:bg-cobalt-tint hover:text-cobalt disabled:opacity-50"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+        {liveCallout && (
+          <div
+            role="status"
+            className="animate-banner-in mt-1 flex items-center justify-between gap-2 rounded-xl border-2 border-cobalt bg-cobalt-tint px-3 py-1.5 text-xs font-extrabold text-cobalt shadow-lip-cobalt-sm"
+          >
+            <span className="truncate">
+              <b>{liveCallout.sender}:</b> {liveCallout.text}
+            </span>
+          </div>
+        )}
       </div>
       {showEntrance && !spectator && !result && (
         <MatchEntrance
@@ -1438,8 +1536,8 @@ export function SoloArena({
           }
           roundLabel={
             options.series
-              ? options.escalating && round === 3
-                ? 'ROUND 3 · SUDDEN DEATH'
+              ? score.every(n => n === 1)
+                ? `ROUND ${round} · DECIDING GAME`
                 : `ROUND ${round}`
               : 'QUICK DUEL'
           }
@@ -1517,6 +1615,7 @@ export function SoloArena({
             onReview={startReview}
             onCopyPgn={handleCopyPgn}
             onSaveAccount={onOpenAuth ? () => onOpenAuth('register') : undefined}
+            onViewOpponent={onViewPlayer}
           />
         )}
         {panel === 'Moves' && (

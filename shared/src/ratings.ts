@@ -2,6 +2,11 @@ import { MIN_RATING, type RoomState } from './types.js';
 
 export const MIN_RATED_PLIES = 4;
 
+export function isOpenRatedSingle(room: RoomState): boolean {
+  return room.rated === true && !room.options.series && room.names.length === 2 &&
+    !room.result && room.moves.length >= MIN_RATED_PLIES;
+}
+
 export function isOpenRatedSeries(room: RoomState): boolean {
   return room.rated === true && room.options.series && room.names.length === 2 && !room.wins.includes(2);
 }

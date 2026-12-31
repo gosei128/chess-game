@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { BotDifficulty, GameResult, MoveRecord, PieceColor } from '@arcade-chess/shared';
 import { frames, kingCue, performances, type KingCue } from '../../lib/kingReactions';
 import { KingPerformance, useKingSpeech } from './KingPerformance';
@@ -14,7 +14,7 @@ interface Props {
   paused: boolean;
 }
 
-export function KingOpponent({ moves, player, difficulty, result, reduced, muted, paused }: Props) {
+export const KingOpponent = memo(function KingOpponent({ moves, player, difficulty, result, reduced, muted, paused }: Props) {
   const [beat, setBeat] = useState<(KingCue & { id: number }) | null>(null);
   const speech = useKingSpeech();
   const [intro, setIntro] = useState(!moves.length);
@@ -71,4 +71,4 @@ export function KingOpponent({ moves, player, difficulty, result, reduced, muted
       </div>
     </div>
   );
-}
+});

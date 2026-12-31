@@ -1,3 +1,4 @@
+import { playerKey, type Owner } from './playerStorage';
 import { Chess, type Move } from 'chess.js';
 import { KING_RATINGS } from '@arcade-chess/shared';
 import type { MatchOptions, PieceColor, PieceType, PromotionPiece, Square } from '@arcade-chess/shared';
@@ -9,12 +10,12 @@ export interface BotMoveDecision {
   promotion?: PromotionPiece;
 }
 
-// Keep existing players' level wins when upgrading from the opponent ladder.
+// Defeated difficulties belong to the current player.
 const DEFEATED_BOTS_KEY = 'arcade-chess:defeated-bots:v1';
 
-export function loadDefeatedBots(): MatchOptions['difficulty'][] {
+export function loadDefeatedBots(owner: Owner): MatchOptions['difficulty'][] {
   try {
-    const raw = window.localStorage.getItem(DEFEATED_BOTS_KEY);
+    const raw = window.localStorage.getItem(playerKey(DEFEATED_BOTS_KEY, owner));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
@@ -25,10 +26,10 @@ export function loadDefeatedBots(): MatchOptions['difficulty'][] {
   }
 }
 
-export function recordDefeatedBot(diff: MatchOptions['difficulty']): MatchOptions['difficulty'][] {
-  const next = Array.from(new Set([...loadDefeatedBots(), diff]));
+export function recordDefeatedBot(diff: MatchOptions['difficulty'], owner: Owner): MatchOptions['difficulty'][] {
+  const next = Array.from(new Set([...loadDefeatedBots(owner), diff]));
   try {
-    window.localStorage.setItem(DEFEATED_BOTS_KEY, JSON.stringify(next));
+    window.localStorage.setItem(playerKey(DEFEATED_BOTS_KEY, owner), JSON.stringify(next));
   } catch {
     // Ignore storage quota errors
   }

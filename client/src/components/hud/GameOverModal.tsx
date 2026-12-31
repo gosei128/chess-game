@@ -72,6 +72,7 @@ interface Props {
   onReview?: () => void;
   onCopyPgn?: () => void;
   onSaveAccount?: () => void;
+  onViewOpponent?: (userId: string) => void;
 }
 
 export function GameOverModal({
@@ -102,6 +103,7 @@ export function GameOverModal({
   onReview,
   onCopyPgn,
   onSaveAccount,
+  onViewOpponent,
 }: Props) {
   const [copiedPgn, setCopiedPgn] = useState(false);
   const [friendReqState, setFriendReqState] = useState<'idle' | 'sending' | 'pending' | 'accepted'>('idle');
@@ -131,7 +133,7 @@ export function GameOverModal({
     ratingToTier(ratingAfter) !== ratingToTier(ratingAfter - eloDelta);
   const title = draw
     ? 'Game drawn'
-    : (won ? name : rival) + (forfeited ? ' wins the series!' : ' wins!');
+    : (won ? name : rival) + (forfeited && score ? ' wins the series!' : ' wins!');
   const counts: Record<PieceType, number> = { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0 };
   for (const move of moves) if (move.captured && move.color === player) counts[move.piece]++;
   const [mvpPiece, mvpCaps] = (Object.entries(counts) as [PieceType, number][]).sort(
@@ -211,7 +213,7 @@ export function GameOverModal({
           <div className="trophy-hero-copy">
             <h2>{title}</h2>
             <p className="trophy-sub">
-              {REASON_LABELS[result.reason].toLowerCase().replace(/^./, (s) => s.toUpperCase())}
+              {forfeited && !score ? 'Forfeit' : REASON_LABELS[result.reason].toLowerCase().replace(/^./, (s) => s.toUpperCase())}
               {score && <> · <span className="trophy-series">{score} series</span></>}
               {rated === false && ' · Normal'}
               {rated && !complete && ' · Elo after series'}
@@ -234,29 +236,41 @@ export function GameOverModal({
                   draggable={false}
                 />
               )}
-              <b>{forfeited ? 'Series result' : mvpCaps ? `MVP · ${pieceNames[mvpPiece]}` : 'Match rewards'}</b>
+              <b>{forfeited ? (score ? 'Series result' : 'Game result') : mvpCaps ? `MVP · ${pieceNames[mvpPiece]}` : 'Match rewards'}</b>
               {opponentUserId && opponentIsRegistered && (
-                <button
-                  type="button"
-                  className="trophy-add-friend"
-                  disabled={friendReqState !== 'idle'}
-                  onClick={() => void handleAddOpponent()}
-                  title={isGuest ? 'Sign up free to add friends' : `Add ${rival} as a friend`}
-                >
-                  {friendReqState === 'accepted' ? (
-                    <>
-                      <UserCheck /> Friends
-                    </>
-                  ) : friendReqState === 'pending' ? (
-                    <>
-                      <Check /> Sent
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus /> Add Friend
-                    </>
+                <>
+                  {onViewOpponent && (
+                    <button
+                      type="button"
+                      className="trophy-add-friend"
+                      onClick={() => onViewOpponent(opponentUserId)}
+                      title={`View ${rival}'s profile`}
+                    >
+                      Profile
+                    </button>
                   )}
-                </button>
+                  <button
+                    type="button"
+                    className="trophy-add-friend"
+                    disabled={friendReqState !== 'idle'}
+                    onClick={() => void handleAddOpponent()}
+                    title={isGuest ? 'Sign up free to add friends' : `Add ${rival} as a friend`}
+                  >
+                    {friendReqState === 'accepted' ? (
+                      <>
+                        <UserCheck /> Friends
+                      </>
+                    ) : friendReqState === 'pending' ? (
+                      <>
+                        <Check /> Sent
+                      </>
+                    ) : (
+                      <>
+                        <UserPlus /> Add Friend
+                      </>
+                    )}
+                  </button>
+                </>
               )}
             </span>
             <span className="trophy-badges">
@@ -287,6 +301,9 @@ export function GameOverModal({
             </div>
           )}
 
+          {draw && score && !complete && (
+            <p className="trophy-status-note">Draws score no points. Swap colors and play again.</p>
+          )}
           {won && xp > 0 && streak > 0 && (
             <div className="trophy-streak" role="status">
               <WinStreakFlameIcon value={streak} celebrate />
@@ -297,7 +314,7 @@ export function GameOverModal({
 
           <div className="trophy-stats-line">
             {forfeited
-              ? `${won ? rival : name} left before the series ended.`
+              ? `${won ? rival : name} left before the ${score ? 'series' : 'game'} ended.`
               : `${count} ${count === 1 ? 'move' : 'moves'} · ${captures} ${captures === 1 ? 'capture' : 'captures'}`}
           </div>
         </div>

@@ -1,6 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import type { ServerResponse } from 'node:http';
-import type { FriendChallenge, MatchOptions } from '@arcade-chess/shared';
+import type {
+  AchievementUnlockPush,
+  FriendChallenge,
+  LiveFriendRequestPush,
+  MatchOptions,
+} from '@arcade-chess/shared';
 import type { RoomMetrics } from './rooms.js';
 
 const PRESENCE_TTL_MS = 45_000;
@@ -252,5 +257,51 @@ export class PresenceHub {
       }
     }
     return removed;
+  }
+
+  notifyFriendRequest(toUserId: string, payload: LiveFriendRequestPush): void {
+    this.pushToUser(toUserId, 'friend_request', payload);
+    this.pushToUser(toUserId, 'friends_dirty', { at: Date.now() });
+  }
+
+  notifyFriendAccepted(toUserId: string, byUserId: string, byNickname: string): void {
+    this.pushToUser(toUserId, 'friend_accepted', {
+      byUserId,
+      byNickname,
+      at: Date.now(),
+    });
+    this.pushToUser(toUserId, 'friends_dirty', { at: Date.now() });
+  }
+
+  notifyFriendsDirty(userIds: string[]): void {
+    const at = Date.now();
+    for (const uid of userIds) {
+      if (uid) this.pushToUser(uid, 'friends_dirty', { at });
+    }
+  }
+
+  notifyAchievementUnlocked(userId: string, achievement: AchievementUnlockPush): void {
+    this.pushToUser(userId, 'achievement_unlocked', achievement);
+  }
+
+  getStreamStats(): { activeStreams: number; connectedUsers: number } {
+    return {
+      activeStreams: this.totalStreams,
+      connectedUsers: this.userStreams.size,
+    };
+  }
+
+  closeAllStreams(): void {
+    for (const set of this.userStreams.values()) {
+      for (const res of set) {
+        try {
+          res.end();
+        } catch {
+          // Ignore already closed streams
+        }
+      }
+    }
+    this.userStreams.clear();
+    this.totalStreams = 0;
   }
 }

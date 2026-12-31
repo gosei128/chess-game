@@ -25,6 +25,7 @@ import type {
   AccountProfile,
   FriendEntry,
   FriendPresenceStatus,
+  MatchOptions,
   PlayerAchievement,
   PlayerSearchResult,
   PoolRatingSummary,
@@ -49,7 +50,7 @@ interface PlayerProfilePageProps {
   onBack: () => void;
   onSelectPlayer: (idOrUsername: string) => void;
   onFriendshipChanged?: () => void;
-  onChallengeFriend?: (friend: FriendEntry) => void;
+  onChallengeFriend?: (friend: FriendEntry, options?: Partial<MatchOptions>) => void;
   onSpectate?: (roomCode: string) => void;
   onOpenAuth?: (mode: AuthModalMode) => void;
 }
@@ -116,6 +117,10 @@ export function PlayerProfilePage({
   const [query, setQuery] = useState('');
   const [searchResults, setSearchResults] = useState<PlayerSearchResult[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [challengePickerOpen, setChallengePickerOpen] = useState(false);
+  const [challengeSeconds, setChallengeSeconds] = useState<MatchOptions['seconds']>(300);
+  const [challengeSeries, setChallengeSeries] = useState(true);
+  const [challengeRated, setChallengeRated] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -244,7 +249,7 @@ export function PlayerProfilePage({
         },
         {
           id: 'series',
-          label: 'Best of 3',
+          label: 'First to 2 wins',
           sub: 'Series ladder',
           icon: <Swords className="size-[15px]" />,
           summary: profile.poolRatings.series,
@@ -374,8 +379,9 @@ export function PlayerProfilePage({
             {/* Hero Identity Card */}
             <IvoryCard
               aria-label="Player overview"
-              className="flex-row flex-wrap items-center justify-between gap-4"
+              className="gap-4"
             >
+              <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex min-w-[260px] flex-1 items-center gap-4">
                 <div className="relative shrink-0">
                   <img
@@ -453,21 +459,9 @@ export function PlayerProfilePage({
                     {onChallengeFriend && (
                       <ChunkyButton
                         variant="primary"
-                        onClick={() =>
-                          onChallengeFriend({
-                            id: profile.id,
-                            username: profile.username,
-                            nickname: profile.nickname,
-                            champion: profile.champion,
-                            rating: profile.rating,
-                            tier: profile.tier,
-                            level: profile.level,
-                            status: profile.status,
-                            activeRoomCode: profile.activeRoomCode,
-                          })
-                        }
+                        onClick={() => setChallengePickerOpen((v) => !v)}
                       >
-                        <Swords /> Challenge
+                        <Swords /> {challengePickerOpen ? 'Hide Setup' : 'Challenge'}
                       </ChunkyButton>
                     )}
                     {profile.activeRoomCode && onSpectate && (
@@ -527,6 +521,123 @@ export function PlayerProfilePage({
                   </ChunkyButton>
                 )}
               </div>
+              </div>
+
+              {/* Inline Custom Challenge Setup Drawer */}
+              {challengePickerOpen && profile.friendship === 'friends' && onChallengeFriend && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[15px] border-2 border-cobalt bg-cobalt-tint px-3.5 py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-[10.5px] font-extrabold uppercase tracking-[0.05em] text-cobalt">
+                      Clock
+                    </span>
+                    {([180, 300, 600] as const).map((sec) => (
+                      <ChunkyButton
+                        key={sec}
+                        size="xs"
+                        variant="secondary"
+                        active={challengeSeconds === sec}
+                        onClick={() => setChallengeSeconds(sec)}
+                      >
+                        {sec / 60}m
+                      </ChunkyButton>
+                    ))}
+                    <span className="ml-1 font-mono text-[10.5px] font-extrabold uppercase tracking-[0.05em] text-cobalt">
+                      Mode
+                    </span>
+                    <ChunkyButton
+                      size="xs"
+                      variant="secondary"
+                      active={!challengeSeries}
+                      onClick={() => setChallengeSeries(false)}
+                    >
+                      Single
+                    </ChunkyButton>
+                    <ChunkyButton
+                      size="xs"
+                      variant="secondary"
+                      active={challengeSeries}
+                      onClick={() => setChallengeSeries(true)}
+                    >
+                      First to 2
+                    </ChunkyButton>
+                    <span className="ml-1 font-mono text-[10.5px] font-extrabold uppercase tracking-[0.05em] text-cobalt">
+                      Stakes
+                    </span>
+                    <ChunkyButton
+                      size="xs"
+                      variant="secondary"
+                      active={!challengeRated}
+                      onClick={() => setChallengeRated(false)}
+                    >
+                      Normal
+                    </ChunkyButton>
+                    <ChunkyButton
+                      size="xs"
+                      variant="secondary"
+                      active={challengeRated}
+                      onClick={() => setChallengeRated(true)}
+                    >
+                      Rated
+                    </ChunkyButton>
+                  </div>
+                  <ChunkyButton
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      setChallengePickerOpen(false);
+                      onChallengeFriend(
+                        {
+                          id: profile.id,
+                          username: profile.username,
+                          nickname: profile.nickname,
+                          champion: profile.champion,
+                          rating: profile.rating,
+                          tier: profile.tier,
+                          level: profile.level,
+                          status: profile.status,
+                          activeRoomCode: profile.activeRoomCode,
+                        },
+                        {
+                          seconds: challengeSeconds,
+                          series: challengeSeries,
+                          rated: challengeRated,
+                        },
+                      );
+                    }}
+                  >
+                    <Swords /> Send Invite
+                  </ChunkyButton>
+                </div>
+              )}
+
+              {/* Head-to-Head Rivalry Strip */}
+              {profile.headToHead &&
+                (profile.headToHead.total > 0 || profile.friendship === 'friends') && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border-2 border-sand bg-surface-2 px-3.5 py-2.5">
+                    <span className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-[0.04em] text-muted">
+                      <Swords className="size-4 text-cobalt" />
+                      Head-to-Head vs {profile.nickname}
+                    </span>
+                    {profile.headToHead.total === 0 ? (
+                      <span className="font-mono text-xs font-bold text-muted">
+                        0 duels yet — send an invite to start your rivalry!
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-2 font-mono text-xs font-extrabold">
+                        <span className="rounded-lg bg-mint-tint px-2 py-1 text-mint-lip">
+                          {profile.headToHead.wins}W
+                        </span>
+                        <span className="rounded-lg bg-crimson-tint px-2 py-1 text-crimson-lip">
+                          {profile.headToHead.losses}L
+                        </span>
+                        <span className="rounded-lg bg-surface px-2 py-1 text-muted">
+                          {profile.headToHead.draws}D
+                        </span>
+                        <span className="text-muted">({profile.headToHead.total} total)</span>
+                      </div>
+                    )}
+                  </div>
+                )}
             </IvoryCard>
 
             {notice && (

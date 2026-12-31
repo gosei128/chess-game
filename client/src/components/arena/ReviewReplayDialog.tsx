@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import {
   Check,
@@ -443,6 +443,19 @@ export function ReviewReplayDialog({
   const activeMove = ply > 0 ? match.moves[ply - 1] : null;
   const activeVarMove = isExploring ? variationMoves[variationMoves.length - 1] : null;
   const activeTag = !isExploring && ply > 0 ? summary?.swingTags[ply] : undefined;
+  const activeQuality = !isExploring && ply > 0 ? (mergedGrades[ply] ?? activeTag) : undefined;
+  const lastSoundPlyRef = useRef<number>(ply);
+
+  // Play Brilliant / Blunder ("Huh?") callout when stepping onto a graded move in Review Studio
+  useEffect(() => {
+    if (isExploring || ply <= 0 || ply === lastSoundPlyRef.current) return;
+    lastSoundPlyRef.current = ply;
+    if (activeQuality === 'brilliant') {
+      soundEngine.playBrilliant(preferences.soundEnabled);
+    } else if (activeQuality === 'blunder') {
+      soundEngine.playBlunder(preferences.soundEnabled);
+    }
+  }, [activeQuality, isExploring, ply, preferences.soundEnabled]);
 
   // Best-move / Counter-move arrow:
   // - While exploring a What-If variation: always show the engine's best counter-move / follow-up!
@@ -712,14 +725,7 @@ export function ReviewReplayDialog({
         {/* Left Column: Player Strips + Eval Bar + Interactive Explore Chessboard */}
         <div className="review-studio-left">
           {renderPlayerStrip(topColor)}
-          <div className="studio-board-row">
-            {!fairPlayLock && (
-              <EvalBar
-                evaluation={activeEval}
-                orientation={orientation}
-                analyzing={isExploring ? varAnalyzing : analyzing}
-              />
-            )}
+          <div className={'studio-board-row' + (!fairPlayLock ? ' has-eval' : '')}>
             <div className="studio-board-frame">
               <ChessBoard
                 boardPieces={snapshot.pieces}
@@ -737,6 +743,15 @@ export function ReviewReplayDialog({
                 activePopup={null}
                 shakeKey={0}
                 pov3d
+                leftEdgeSlot={
+                  !fairPlayLock ? (
+                    <EvalBar
+                      evaluation={activeEval}
+                      orientation={orientation}
+                      analyzing={isExploring ? varAnalyzing : analyzing}
+                    />
+                  ) : null
+                }
                 reducedFx={!isExploring}
                 disabled={!canExplore || snapshot.isCheckmate || snapshot.isDraw}
                 allowedColors={canExplore ? ['w', 'b'] : []}

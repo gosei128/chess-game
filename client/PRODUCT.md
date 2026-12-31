@@ -8,37 +8,39 @@ web
 
 ## Users
 
-Casual gamers and friends jumping into quick, low-pressure chess matches—playing solo pass-and-play, against a local bot, or against a friend via a shareable room code—with zero account creation or rating anxiety.
+Casual players can enter as guests and play on one device, challenge King Simon, share a room code or join matchmaking. Registered players can keep progress across devices, find friends and appear on public ladders.
 
 ## Product Purpose
 
-Deliver a 100% pure-rules web chess application wrapped in high-energy, tactile video-game feedback (arcade capture/tactical callouts, Clash Royale–style social emotes, Best-of-3 sets, and lightweight local XP progression). Success means anyone can open a browser, enter a temporary nickname, and immediately feel the thrill of a fast, expressive match while reading the board effortlessly.
+Make a short chess match easy to start and worth replaying. The board stays readable during captures, tactical callouts and celebrations. Players can review a finish or start another game in one click.
 
 ## Positioning
 
-Never modifies standard chess rules (`chess.js` is the single source of truth). Unlike traditional serious chess portals centered on Elo ladders and study tools, or chess variants that alter piece rules, all innovation lives in presentation, real-time move/capture feedback, social emotes, and Best-of-3 match pacing.
+Standard chess with expressive reactions, optional rated play and short series. The first player to win two games wins a series. Draws give neither player a point. Players swap colors for each new round.
 
 ## Operating Context
 
-Played primarily on desktop browsers during short breaks, solo sandboxes, or live friend sessions over chat/voice. Players enter a temporary nickname (persisted in `localStorage`) and move directly from a Play Hub into a centered square 8×8 Match Arena that must fit cleanly within desktop viewport height without vertical scrolling.
+Desktop browsers are the primary target. The centered 8×8 board should fit within the viewport height without scrolling. Preserve click, drag and keyboard controls, audio settings and reduced effects.
 
 ## Capabilities and Constraints
 
-- **Implemented (Milestone 1):** Play Hub (nickname + mode selection), Solo Sandbox / Pass-and-Play arena, custom 8×8 click-to-move and drag-and-drop board, inline pawn promotion picker, captured pieces & material diff, board flip / auto-flip, collapsible move log, resign/draw controls, and persisted SFX / Reduced FX preferences.
-- **Planned (Milestones 2–4):** Decoupled FX event bus with move/capture animations, tactical callouts (Castle, En Passant, Promotion, Check, Fork), checkmate cinematic, procedural Web Audio SFX; 3-tier local bot (JS + Stockfish WASM worker) + 6 animated SVG emotes with 2.5s cooldown & mute + `localStorage` XP/MVP summary; Express + Socket.io friend rooms (6-char code, 5+0 / 3+0 / Untimed clocks, 45s reconnect, First-to-2 Best-of-3 sets).
-- **Hard constraints:** Pure unmodified chess rules validated by `chess.js`; no authentication, OAuth, or database in v1; desktop-first centered square board fitting viewport height with no scrolling; chess piece SVGs loaded from `/public/pieces/{setName}/{color}{piece}.svg` for future skin swapping.
+- **Play** includes pass-and-play, a local bot, friend rooms, matchmaking, spectators and rematches. Normal and Rated use separate queues.
+- **Match integrity** relies on `chess.js` locally and on the room server. A rated single is at stake after four half-moves. A rated series is at stake as soon as both seats fill. A network interruption has a 45-second reconnect window.
+- **Study** includes tactical puzzles, Puzzle Rush, opening and mate lessons, PGN and FEN import, and post-game analysis. Keep answers and analysis tools out of live online play.
+- **Progress** includes XP, diamonds, cosmetics, achievements and quests. Device accessibility preferences are shared. Local replay history and progress belong to individual players.
+- **Infrastructure** uses React, Express, Socket.IO and SQLite. Room state and presence live in one process. A restart can interrupt active matches.
 
 ## Brand Commitments
 
-- **Name:** Arcade Chess
-- **Pieces:** Keep the local Wikimedia `cburnett` SVG piece set (`/public/pieces/cburnett/`) clearly legible against board squares.
+- The game is called **Chess Larpers**.
+- Keep all local SVG piece sets legible against board squares.
 - **Scope of current redesign:** Both the Play Hub (`HomeHub`) and the Match Arena (`SoloArena`, `ChessBoard`, HUD, move log, game-over modal) while preserving all existing chess functionality and constraints.
 
 ## Evidence on Hand
 
-- Product requirements: `prd-V1.md`
-- Working Milestone 1 web app: `client/src/` (`HomeHub.tsx`, `SoloArena.tsx`, `ChessBoard.tsx`, `PromotionPicker.tsx`, `PlayerCard.tsx`, `MoveHistory.tsx`, `GameOverModal.tsx`)
-- Local piece assets: `client/public/pieces/cburnett/{w,b}{P,N,B,R,Q,K}.svg`
+- [Original requirements](../prd-V1.md) and [current implementation plan](../GAMEPLAN.md)
+- Client code in `client/src/`, game logic in `shared/src/` and multiplayer services in `server/src/`
+- Local piece assets in `client/public/pieces/`
 - No fabricated player counts, leaderboards, ratings, or testimonials.
 
 ## Product Principles
@@ -46,7 +48,7 @@ Played primarily on desktop browsers during short breaks, solo sandboxes, or liv
 1. **Pure Chess Under the Hood:** Visual flair and game feel must never obscure legal moves, check status, captures, or board readability.
 2. **Zero-Friction Entry:** From landing to first legal move in seconds—no login walls, no clutter, no scrolling on desktop.
 3. **Expressive Feedback, Low Pressure:** Celebrate great moves, captures, and social banter while keeping progression always-up and rematch one click away.
-4. **Modular Craft:** Keep presentation and FX decoupled from chess rules so upcoming bot, emote, and multiplayer milestones drop cleanly into the same arena.
+4. **Modular Craft:** Separate presentation from chess rules so that settings and animations cannot change match outcomes.
 
 ## Accessibility & Inclusion
 

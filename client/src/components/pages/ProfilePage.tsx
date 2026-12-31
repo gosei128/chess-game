@@ -30,7 +30,8 @@ import type {
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
 import { SHOP_CATALOG, type ProgressionState } from '../../lib/progression';
-import { fetchMatchHistory, fetchMatchReplay, logoutAccount } from '../../lib/accountClient';
+import { fetchMatchHistory, fetchMatchReplay, logoutAccount, updateAccountCredentials } from '../../lib/accountClient';
+import { ChunkyButton, IvoryCard } from '../ui';
 import {
   findArchivedMatch,
   loadArchivedMatches,
@@ -57,6 +58,7 @@ interface ProfilePageProps {
   inRoom?: boolean;
   onUpdatePreferences: (patch: Partial<UserPreferences>) => void;
   onOpenAuth: (mode: AuthModalMode) => void;
+  onAccountUpdated?: (next: AccountProfile) => void;
   onLogout: () => void;
   confirmSignOut: () => boolean;
   onPlay: (queue: 'normal' | 'rated') => void;
@@ -91,14 +93,41 @@ export function ProfilePage({
   inRoom = false,
   onUpdatePreferences,
   onOpenAuth,
+  onAccountUpdated,
   onLogout,
   confirmSignOut,
   onPlay,
   onOpenSection,
   onOpenSettings,
 }: ProfilePageProps) {
+  const [credOpen, setCredOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newEmail, setNewEmail] = useState(account?.email ?? '');
+  const [newPassword, setNewPassword] = useState('');
+  const [credBusy, setCredBusy] = useState(false);
+  const [credNotice, setCredNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  async function handleUpdateCredentials(e: React.FormEvent) {
+    e.preventDefault();
+    setCredNotice(null);
+    setCredBusy(true);
+    const res = await updateAccountCredentials({
+      currentPassword,
+      newEmail: newEmail.trim() && newEmail.trim() !== account?.email ? newEmail.trim() : undefined,
+      newPassword: newPassword || undefined,
+    });
+    setCredBusy(false);
+    if (!res.ok) {
+      setCredNotice({ kind: 'err', text: res.error ?? 'Could not update account security.' });
+      return;
+    }
+    setCurrentPassword('');
+    setNewPassword('');
+    if (res.account) onAccountUpdated?.(res.account);
+    setCredNotice({ kind: 'ok', text: 'Account credentials updated.' });
+  }
   const [matches, setMatches] = useState<MatchSummary[]>([]);
-  const [archived, setArchived] = useState<ArchivedMatch[]>(() => loadArchivedMatches());
+  const [archived, setArchived] = useState<ArchivedMatch[]>(() => loadArchivedMatches(account?.id ?? null));
   const [reviewMatch, setReviewMatch] = useState<ArchivedMatch | null>(null);
   const [loadingReplayId, setLoadingReplayId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -107,6 +136,7 @@ export function ProfilePage({
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(preferences.nickname);
   const [signingOut, setSigningOut] = useState(false);
+  const [logoutFailed, setLogoutFailed] = useState(false);
   const [selectedEmote, setSelectedEmote] = useState(0);
   const activeEmote = ARCADE_EMOTES[selectedEmote];
 
@@ -128,7 +158,7 @@ export function ProfilePage({
   const championFrame = preferences.pennantFrame === 'champion';
 
   const loadHistory = useCallback(async () => {
-    setArchived(loadArchivedMatches());
+    setArchived(loadArchivedMatches(account?.id ?? null));
     if (!account) {
       setMatches([]);
       return;
@@ -157,8 +187,9 @@ export function ProfilePage({
   async function handleSignOut() {
     if (!confirmSignOut()) return;
     setSigningOut(true);
-    await logoutAccount();
+    const ok = await logoutAccount();
     setSigningOut(false);
+    if (!ok) return setLogoutFailed(true);
     onLogout();
   }
 
@@ -207,7 +238,7 @@ export function ProfilePage({
     },
     {
       id: 'series',
-      label: 'Best of 3',
+      label: 'First to 2 wins',
       subtitle: 'Crown Duel Sets',
       Icon: Crown,
       data: account?.poolRatings?.series,
@@ -307,6 +338,7 @@ export function ProfilePage({
                     <LogOut />
                     Sign Out
                   </button>
+                  {logoutFailed && <p role="alert">Couldn’t sign out. Check your connection and try again.</p>}
                 </>
               )}
             </div>
@@ -539,7 +571,7 @@ export function ProfilePage({
                     blackName: m.blackName,
                     plyCount: m.plyCount,
                     finishedAt: m.finishedAt,
-                  });
+                  }, account?.id ?? null);
 
                   return (
                     <div key={m.id} className="profile-match-item">
@@ -730,6 +762,96 @@ export function ProfilePage({
             </div>
           </div>
         </section>
+
+        {/* Account Security & Credentials (Registered Accounts) */}
+        {account?.kind === 'registered' && (
+          <IvoryCard className="gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="inline-flex items-center gap-2 font-display text-[21px] leading-tight font-normal text-ink">
+                  <ShieldCheck className="size-5 text-cobalt" />
+                  Account Security
+                </h2>
+                <p className="m-0 text-xs font-semibold text-muted">
+                  Update your recovery email or change your password.
+                </p>
+              </div>
+              <ChunkyButton
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setCredOpen((v) => !v);
+                  setCredNotice(null);
+                  setNewEmail(account.email ?? '');
+                }}
+              >
+                {credOpen ? 'Close' : 'Manage Email & Password'}
+              </ChunkyButton>
+            </div>
+
+            {credOpen && (
+              <form
+                onSubmit={(e) => void handleUpdateCredentials(e)}
+                className="grid gap-3 pt-1 sm:grid-cols-3"
+              >
+                <label className="grid gap-1 text-xs font-bold text-muted">
+                  <span>Current Password *</span>
+                  <input
+                    type="password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Current password"
+                    className="mt-0 h-10 rounded-xl border-2 border-sand bg-surface-2 px-3 text-sm font-semibold text-ink focus:border-cobalt focus:bg-surface focus:outline-none"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-bold text-muted">
+                  <span>Email Address</span>
+                  <input
+                    type="email"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="mt-0 h-10 rounded-xl border-2 border-sand bg-surface-2 px-3 text-sm font-semibold text-ink focus:border-cobalt focus:bg-surface focus:outline-none"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs font-bold text-muted">
+                  <span>New Password (optional)</span>
+                  <input
+                    type="password"
+                    minLength={8}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Min. 8 characters"
+                    className="mt-0 h-10 rounded-xl border-2 border-sand bg-surface-2 px-3 text-sm font-semibold text-ink focus:border-cobalt focus:bg-surface focus:outline-none"
+                  />
+                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-3">
+                  {credNotice ? (
+                    <span
+                      role="status"
+                      className={
+                        credNotice.kind === 'ok'
+                          ? 'text-xs font-extrabold text-mint-lip'
+                          : 'text-xs font-extrabold text-crimson-lip'
+                      }
+                    >
+                      {credNotice.text}
+                    </span>
+                  ) : (
+                    <span className="text-xs font-semibold text-muted">
+                      Leave New Password blank to only update email.
+                    </span>
+                  )}
+                  <ChunkyButton type="submit" size="sm" variant="primary" disabled={credBusy}>
+                    <Check />
+                    {credBusy ? 'Saving…' : 'Save Credentials'}
+                  </ChunkyButton>
+                </div>
+              </form>
+            )}
+          </IvoryCard>
+        )}
 
         {/* Emotes & Reactions Deck (moved inside Profile) */}
         <section className="profile-emotes-section" aria-label="Emotes and reactions">

@@ -4,6 +4,7 @@ import type { GameResult, UserPreferences } from '@arcade-chess/shared';
 import type { ArchivedMatch } from '../../lib/matchArchive';
 import { parsePgnOrFen } from '../../lib/pgn';
 import { Dialog } from '../hud/NavOverlays';
+import { ChunkyButton } from '../ui';
 import { ReviewReplayDialog } from './ReviewReplayDialog';
 
 const SAMPLE_PGN = `[Event "Opera Game (1858)"]
@@ -66,14 +67,14 @@ export function ImportAnalysisDialog({ preferences, onClose }: ImportAnalysisDia
 
   return (
     <Dialog title="Import PGN / FEN Sandbox" onClose={onClose}>
-      <div className="import-sandbox">
-        <p className="import-sandbox-lead">
-          Paste any PGN game or FEN position to analyze it with <b>Stockfish 19</b> and explore
-          What-If counter-moves on the board.
+      <div className="grid gap-3">
+        <p className="m-0 text-[13.5px] leading-snug font-medium text-muted">
+          Paste any PGN game or FEN position to analyze it with <b className="text-ink">Stockfish 19</b>{' '}
+          and explore What-If counter-moves on the board.
         </p>
 
         <textarea
-          className="import-sandbox-textarea"
+          className="w-full resize-y rounded-xl border-2 border-sand bg-surface-2 px-3 py-2.5 font-mono text-[12.5px] leading-snug font-semibold text-ink placeholder:text-muted focus:border-cobalt focus:bg-surface focus:outline-none"
           value={input}
           onChange={(e) => {
             setInput(e.target.value);
@@ -85,25 +86,28 @@ export function ImportAnalysisDialog({ preferences, onClose }: ImportAnalysisDia
         />
 
         {error && (
-          <p className="puzzle-feedback wrong" role="alert">
+          <p
+            className="m-0 rounded-xl border-2 border-crimson bg-crimson-tint px-3 py-2 text-xs font-extrabold text-crimson-lip"
+            role="alert"
+          >
             {error}
           </p>
         )}
 
-        <div className="import-sandbox-samples">
-          <button
-            type="button"
-            className="soft"
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <ChunkyButton
+            size="sm"
+            variant="secondary"
             onClick={() => {
               setInput(SAMPLE_PGN);
               setError('');
             }}
           >
             Sample: Opera Game PGN
-          </button>
-          <button
-            type="button"
-            className="soft"
+          </ChunkyButton>
+          <ChunkyButton
+            size="sm"
+            variant="secondary"
             onClick={() => {
               setInput(SAMPLE_FEN);
               setError('');
@@ -111,18 +115,19 @@ export function ImportAnalysisDialog({ preferences, onClose }: ImportAnalysisDia
           >
             <FlaskConical />
             Sample: Tactical FEN
-          </button>
+          </ChunkyButton>
         </div>
 
-        <button
-          type="button"
-          className="primary"
+        <ChunkyButton
+          size="md"
+          variant="primary"
           disabled={!input.trim()}
           onClick={() => handleAnalyze(input)}
+          className="w-full"
         >
           <FileUp />
           Open in Stockfish Analysis Studio
-        </button>
+        </ChunkyButton>
       </div>
     </Dialog>
   );

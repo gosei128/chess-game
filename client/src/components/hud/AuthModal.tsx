@@ -110,8 +110,9 @@ export function AuthModal({
   async function handleLogout() {
     if (confirmSignOut && !confirmSignOut()) return;
     setBusy(true);
-    await logoutAccount();
+    const ok = await logoutAccount();
     setBusy(false);
+    if (!ok) return setError('Couldn’t sign out. Check your connection and try again.');
     onAuthChange(null, 'Signed out.');
     onClose();
   }
@@ -197,6 +198,7 @@ export function AuthModal({
           )}
         </div>
 
+        {error && <p className="error" role="alert">{error}</p>}
         <div className="pair">
           <button type="button" className="soft" onClick={onClose}>
             Done

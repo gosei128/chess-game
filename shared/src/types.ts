@@ -160,6 +160,7 @@ export interface RoomState {
   ratingDeltas?: [number, number] | null;
   rated?: boolean;
   matchId: number;
+  firstWinner?: Seat;
   options: MatchOptions;
   moves: RoomMove[];
   round: number;
@@ -371,6 +372,67 @@ export interface PlayerSearchResult {
   isSeed?: boolean;
 }
 
+export const QUICK_CALLOUTS = [
+  'Good luck!',
+  'Nice move!',
+  'Rematch?',
+  'Good game!',
+] as const;
+
+export type QuickCalloutText = (typeof QUICK_CALLOUTS)[number];
+
+export interface HeadToHeadSummary {
+  wins: number;
+  losses: number;
+  draws: number;
+  total: number;
+}
+
+export interface LiveFriendRequestPush {
+  fromUserId: string;
+  fromUsername: string | null;
+  fromNickname: string;
+  fromChampion: number;
+  fromRating: number;
+  createdAt: number;
+}
+
+export interface AchievementUnlockPush {
+  id: string;
+  title: string;
+  description: string;
+  icon: PlayerAchievement['icon'];
+  tier: PlayerAchievement['tier'];
+  rewardDiamonds: number;
+  rewardXp: number;
+  unlockedAt: number;
+}
+
+export interface UserProgressSync {
+  solvedPuzzles: string[];
+  puzzleStreak: number;
+  puzzleRushBest: number;
+  trapMastery: Record<string, number>;
+  questProgress: Record<string, number>;
+  questDateKey: string;
+  boardTheme?: BoardThemeId;
+  pieceSet?: string;
+  equippedOpeningId?: string | null;
+  updatedAt: number;
+}
+
+export interface PuzzleLeaderboardEntry {
+  rank: number;
+  id: string;
+  username: string | null;
+  nickname: string;
+  champion: number;
+  puzzleRushBest: number;
+  puzzlesSolved: number;
+  puzzleStreak: number;
+  isSeed?: boolean;
+}
+
 export interface PlayerAchievement {
   id: string;
   title: string;
@@ -380,6 +442,9 @@ export interface PlayerAchievement {
   progress: number;
   target: number;
   tier: 'bronze' | 'silver' | 'gold' | 'diamond';
+  unlockedAt?: number | null;
+  rewardDiamonds?: number;
+  rewardXp?: number;
 }
 
 export interface PublicPlayerProfile {
@@ -410,6 +475,7 @@ export interface PublicPlayerProfile {
   status: FriendPresenceStatus;
   activeRoomCode?: string | null;
   friendship: FriendshipStatus;
+  headToHead?: HeadToHeadSummary | null;
   isSeed?: boolean;
   recentMatches: MatchSummary[];
   achievements: PlayerAchievement[];

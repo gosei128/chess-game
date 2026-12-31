@@ -1,3 +1,4 @@
+import { playerKey, type Owner } from './playerStorage';
 import { DEFAULT_RATING } from '@arcade-chess/shared';
 
 export interface EmoteDef {
@@ -75,9 +76,9 @@ export const DEFAULT_ARCADE_PROFILE: ArcadeProfile = {
   rating: DEFAULT_RATING,
 };
 
-export function loadArcadeProfile(): ArcadeProfile {
+export function loadArcadeProfile(owner: Owner = null): ArcadeProfile {
   try {
-    const raw = window.localStorage.getItem(PROFILE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(playerKey(PROFILE_STORAGE_KEY, owner));
     if (!raw) return { ...DEFAULT_ARCADE_PROFILE };
     const parsed = JSON.parse(raw) as Partial<ArcadeProfile> & { coins?: number; gems?: number };
     return {
@@ -97,9 +98,9 @@ export function loadArcadeProfile(): ArcadeProfile {
   }
 }
 
-export function saveArcadeProfile(profile: ArcadeProfile): void {
+export function saveArcadeProfile(profile: ArcadeProfile, owner: Owner = null): void {
   try {
-    window.localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
+    window.localStorage.setItem(playerKey(PROFILE_STORAGE_KEY, owner), JSON.stringify(profile));
   } catch {
     // Ignore storage errors
   }
