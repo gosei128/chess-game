@@ -3,7 +3,9 @@ import type {
   FriendsOverview,
   LiveRoomSummary,
   MatchOptions,
+  PlayerSearchResult,
   PresenceSnapshot,
+  PublicPlayerProfile,
 } from '@arcade-chess/shared';
 
 async function jsonPost<T>(url: string, body: Record<string, unknown>): Promise<T> {
@@ -112,5 +114,38 @@ export async function respondFriendChallenge(
     return await jsonPost('/api/challenges/respond', { challengeId, accept });
   } catch {
     return { ok: false, error: 'Network error.' };
+  }
+}
+
+export async function searchPlayers(query: string, limit = 10): Promise<PlayerSearchResult[]> {
+  try {
+    const res = await fetch(
+      `/api/users/search?q=${encodeURIComponent(query)}&limit=${encodeURIComponent(String(limit))}`,
+      {
+        credentials: 'include',
+        cache: 'no-store',
+      },
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as { ok?: boolean; players?: PlayerSearchResult[] };
+    return Array.isArray(data.players) ? data.players : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchPublicPlayerProfile(
+  idOrUsername: string,
+): Promise<PublicPlayerProfile | null> {
+  try {
+    const res = await fetch(`/api/users/${encodeURIComponent(idOrUsername)}`, {
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { ok?: boolean; profile?: PublicPlayerProfile };
+    return data.profile ?? null;
+  } catch {
+    return null;
   }
 }

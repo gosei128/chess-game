@@ -1,16 +1,16 @@
-/* Option B: Compact Trophy Card (Zero-Scroll GameOverModal) */
+/* Option B: Compact Trophy Card — Grandmaster Ivory Flat Kit */
 dialog.dialog-trophy {
   width: min(100% - 24px, 476px);
   max-height: min(94dvh, 560px);
-  overflow: auto;
+  overflow: visible;
 }
 dialog.dialog-trophy .sheet {
-  padding: 16px 17px;
+  padding: 18px 18px 16px;
   gap: 0;
 }
 .trophy-card {
   display: grid;
-  gap: 11px;
+  gap: 12px;
 }
 .trophy-hero {
   display: flex;
@@ -21,13 +21,15 @@ dialog.dialog-trophy .sheet {
   flex: none;
   width: 66px;
   height: 66px;
-  border-radius: 99px;
+  border-radius: 18px;
+  border: 2px solid var(--amber);
   background: var(--amber-tint);
   display: grid;
   place-items: center;
   overflow: hidden;
 }
 .trophy-mascot.loss {
+  border-color: var(--danger-solid);
   background: var(--danger-tint);
 }
 .trophy-mascot .emote-stage {
@@ -36,7 +38,7 @@ dialog.dialog-trophy .sheet {
   margin: 0 !important;
 }
 .trophy-mascot .emote-art {
-  filter: drop-shadow(0 3px 0 rgba(9, 15, 36, 0.55));
+  filter: drop-shadow(0 2px 0 rgba(29, 36, 50, 0.16));
 }
 .trophy-hero-copy {
   display: grid;
@@ -47,15 +49,18 @@ dialog.dialog-trophy .sheet {
 .trophy-hero-copy h2 {
   margin: 0;
   font: 400 24px / 1.08 var(--font-display);
-  letter-spacing: 0.015em;
+  letter-spacing: 0.01em;
   color: var(--text);
-  overflow-wrap: anywhere;
+  text-shadow: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .trophy-sub {
   margin: 0;
   font: 700 11.5px / 1.25 var(--font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
   color: var(--muted);
 }
 .trophy-hero .sheet-close {
@@ -69,10 +74,11 @@ dialog.dialog-trophy .sheet {
 .trophy-rewards {
   display: grid;
   gap: 8px;
-  padding: 11px 12px;
-  border-radius: 14px;
+  padding: 12px;
+  border-radius: 16px;
   border: 2px solid var(--border);
   background: var(--surface-2);
+  box-shadow: none;
 }
 .trophy-rewards-top {
   display: flex;
@@ -86,23 +92,23 @@ dialog.dialog-trophy .sheet {
   align-items: center;
   gap: 5px;
   padding: 5px 9px;
-  border-radius: 8px;
-  border: 2px solid var(--ink);
+  border-radius: 9px;
+  border: 2px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  font: 400 13px / 1.05 var(--font-display);
-  letter-spacing: 0.02em;
+  font: 800 12px / 1.05 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 .trophy-mvp-pill img {
   width: 17px;
   height: 17px;
   object-fit: contain;
-  filter: drop-shadow(0 1px 1px rgba(6, 12, 28, 0.7));
 }
 .trophy-badges {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 .trophy-xp-pill {
@@ -110,20 +116,20 @@ dialog.dialog-trophy .sheet {
   align-items: center;
   padding: 4px 8px;
   border-radius: 8px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--amber);
   background: var(--amber);
-  color: #2b1400;
+  color: #291800;
   font: 800 11.5px / 1 var(--font-mono);
 }
 .trophy-coin-pill {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 4px 7px;
+  padding: 4px 8px;
   border-radius: 8px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--border);
   background: var(--surface);
-  color: var(--gold);
+  color: var(--amber-text);
   font: 800 11.5px / 1 var(--font-mono);
 }
 .trophy-coin-pill svg {
@@ -131,8 +137,10 @@ dialog.dialog-trophy .sheet {
   height: 13px;
 }
 .trophy-rank-row {
-  padding: 5px 8px;
+  padding: 6px 9px;
   border-radius: 10px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
 }
 .trophy-stats-line {
   font: 700 11.5px / 1.15 var(--font-mono);
@@ -144,28 +152,22 @@ dialog.dialog-trophy .sheet {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  min-height: 36px !important;
+  min-height: 38px !important;
   padding: 6px 10px !important;
-  border-radius: 11px;
+  border-radius: 12px;
   border: 2px solid var(--amber);
-  box-shadow: 0 4px 0 var(--amber-lip);
-  margin-bottom: 4px;
   background: var(--amber-tint);
-  color: var(--gold);
+  color: var(--amber-text);
   cursor: pointer;
 }
-.trophy-guest-bar:enabled:active {
-  transform: translateY(4px);
-  box-shadow: none;
-}
 .trophy-guest-bar:hover {
-  background: var(--sec-tint);
+  background: #FFEFBD;
 }
 .trophy-guest-left {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 700 12px / 1.25 var(--font-sans);
+  font: 800 12px / 1 var(--font-sans);
   min-width: 0;
 }
 .trophy-guest-left svg {
@@ -180,23 +182,23 @@ dialog.dialog-trophy .sheet {
 }
 .trophy-guest-bar b {
   flex: none;
-  padding: 4px 8px;
-  border-radius: 7px;
-  border: 1.5px solid var(--ink);
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 0;
   background: var(--amber);
-  color: #2b1400;
-  font: 800 11px / 1 var(--font-sans);
+  color: #291800;
+  font: 800 10.5px / 1 var(--font-mono);
   text-transform: uppercase;
 }
 .trophy-status-note {
   margin: 0;
   text-align: center;
   font: 700 12px / 1.2 var(--font-mono);
-  color: var(--acc-text);
+  color: var(--acc-lip);
 }
 .trophy-actions {
   display: grid;
-  gap: 7px;
+  gap: 8px;
 }
 .trophy-primary-row {
   display: grid;
@@ -206,13 +208,13 @@ dialog.dialog-trophy .sheet {
   grid-template-columns: 1.25fr 1fr;
 }
 .trophy-primary-row button {
-  min-height: 42px !important;
+  min-height: 44px !important;
   padding: 8px 12px !important;
-  font-size: 14px !important;
+  font-size: 13.5px !important;
 }
 .trophy-util-row {
   display: grid;
-  gap: 7px;
+  gap: 8px;
 }
 .trophy-util-row.three {
   grid-template-columns: repeat(3, 1fr);
@@ -221,17 +223,12 @@ dialog.dialog-trophy .sheet {
   grid-template-columns: repeat(2, 1fr);
 }
 .trophy-util-row button {
-  min-height: 36px !important;
+  min-height: 38px !important;
   padding: 6px 8px !important;
-  font-size: 12.5px !important;
+  font-size: 11.5px !important;
   gap: 5px !important;
 }
 .trophy-util-row button svg {
   width: 14px;
   height: 14px;
-}
-@media (max-width: 420px) {
-  .trophy-primary-row.split { grid-template-columns: 1fr; }
-  .trophy-util-row button { flex-direction: column; font-size: 11px !important; }
-  .trophy-guest-left span { white-space: normal; text-align: left; }
 }

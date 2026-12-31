@@ -1461,14 +1461,21 @@ export function SoloArena({
             onFinish={revealResult}
           />
         )}
-        {drawPhase && (
+        {drawPhase ? (
           <RoyalAccord
             phase={drawPhase}
-            offerer={room ? rivalName : shared ? (state.turn === 'w' ? 'White' : 'Black') : name}
+            opponent={room ? rivalName : shared ? (state.turn === 'w' ? 'White' : 'Black') : name}
             reducedFx={preferences.reducedFx}
-            soundEnabled={preferences.soundEnabled}
             onAnswer={answerDraw}
             onFinish={draw.finish}
+          />
+        ) : panel === 'Draw' && room && room.drawOffer !== seat && (
+          <RoyalAccord
+            phase="confirm"
+            opponent={rivalName}
+            reducedFx={preferences.reducedFx}
+            onAnswer={(offer) => offer ? confirm() : setPanel(null)}
+            onFinish={() => setPanel(null)}
           />
         )}
         {promotion && finishPromotion ? (
@@ -1531,7 +1538,8 @@ export function SoloArena({
           />
         )}
       </Suspense>
-      {panel && panel !== 'Result' && panel !== 'Moves' && (
+      {panel && panel !== 'Result' && panel !== 'Moves' &&
+        (panel !== 'Draw' || room?.drawOffer === seat) && (
         <Dialog title={panel === 'Help' ? 'Controls & Shortcuts' : panel} onClose={() => setPanel(null)}>
           {panel === 'Help' ? (
             <div className="shortcuts-list">
@@ -1550,9 +1558,7 @@ export function SoloArena({
             <>
               <p>
                 {panel === 'Draw'
-                  ? room?.drawOffer === seat
-                    ? 'Withdraw your draw offer?'
-                    : 'Offer a draw to ' + rivalName + '?'
+                  ? 'Withdraw your draw offer?'
                   : shared
                     ? (state.turn === 'w' ? 'White' : 'Black') + ' resigns.'
                     : 'Resigning gives this game to ' + rivalName + '.'}
@@ -1560,7 +1566,7 @@ export function SoloArena({
               <button className="primary" onClick={() => setPanel(null)}>
                 Keep playing
               </button>
-              {panel === 'Draw' && room?.drawOffer === seat ? (
+              {panel === 'Draw' && room ? (
                 <button
                   className="soft"
                   onClick={() => {
@@ -1571,8 +1577,8 @@ export function SoloArena({
                   Withdraw offer
                 </button>
               ) : (
-                <button className={panel === 'Resign' ? 'danger' : 'soft'} onClick={confirm}>
-                  {panel === 'Draw' ? 'Offer draw' : 'Confirm resignation'}
+                <button className="danger" onClick={confirm}>
+                  Confirm resignation
                 </button>
               )}
             </>

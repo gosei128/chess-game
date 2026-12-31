@@ -1,4 +1,13 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowUpRight,
   BarChart3,
@@ -24,7 +33,7 @@ import {
   Volume2,
   VolumeX,
   X,
-} from 'lucide-react';
+} from "lucide-react";
 import {
   getPieceAssetPath,
   KING_RATINGS,
@@ -36,56 +45,73 @@ import {
   type MatchOptions,
   type MatchSummary,
   type PieceColor,
-} from '@arcade-chess/shared';
-import type { FriendRoom } from '../../hooks/useFriendRoom';
-import { usePresence } from '../../hooks/usePresence';
-import type { ArcadeProfile } from '../../lib/arcadeState';
-import { PIECE_SETS } from '../../lib/preferences';
-import { loadDefeatedBots } from '../../lib/botEngine';
-import { KingPerformance, useKingSpeech } from '../arena/KingPerformance';
-import { kingVoices, performances } from '../../lib/kingReactions';
-import { loadKingSheet } from '../../lib/kingSpeech';
-import { soundEngine } from '../../lib/sfx';
-import '../../styles/king.css';
-import { getOpeningById } from '../../lib/openingLessons';
-import { fetchMatchHistory, fetchMatchReplay } from '../../lib/accountClient';
+} from "@arcade-chess/shared";
+import type { FriendRoom } from "../../hooks/useFriendRoom";
+import { usePresence } from "../../hooks/usePresence";
+import type { ArcadeProfile } from "../../lib/arcadeState";
+import { PIECE_SETS } from "../../lib/preferences";
+import { loadDefeatedBots } from "../../lib/botEngine";
+import { KingPerformance, useKingSpeech } from "../arena/KingPerformance";
+import { kingVoices, performances } from "../../lib/kingReactions";
+import { loadKingSheet } from "../../lib/kingSpeech";
+import { soundEngine } from "../../lib/sfx";
+import "../../styles/king.css";
+import { getOpeningById } from "../../lib/openingLessons";
+import { fetchMatchHistory, fetchMatchReplay } from "../../lib/accountClient";
 import {
   findArchivedMatch,
   loadArchivedMatches,
   type ArchivedMatch,
-} from '../../lib/matchArchive';
-import { parsePgnOrFen } from '../../lib/pgn';
-import { BlueGemIcon, GoldCoinIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
-import { InlineRank } from '../hud/RankBadge';
-import { QUEST_DEFS, SHOP_CATALOG, type ProgressionState, type QuestId } from '../../lib/progression';
-import { getElementCenter, type RewardOrigin } from '../../lib/rewardFxBus';
-import { respondFriendChallenge, sendFriendChallenge } from '../../lib/socialClient';
-import type { PreferencesProps, Section } from '../hud/TopNavBar';
-import type { AuthModalMode } from '../hud/AuthModal';
-import type { SocialTab } from '../hud/SocialArenaModal';
-import { Dialog } from '../hud/NavOverlays';
-import { ImportAnalysisDialog } from '../arena/ImportAnalysisDialog';
-import '../../styles/play-lobby.css';
+} from "../../lib/matchArchive";
+import { parsePgnOrFen } from "../../lib/pgn";
+import {
+  BlueGemIcon,
+  GoldCoinIcon,
+  WinStreakFlameIcon,
+} from "../hud/ArcadeIcons";
+import { InlineRank } from "../hud/RankBadge";
+import {
+  QUEST_DEFS,
+  SHOP_CATALOG,
+  type ProgressionState,
+  type QuestId,
+} from "../../lib/progression";
+import { getElementCenter, type RewardOrigin } from "../../lib/rewardFxBus";
+import {
+  respondFriendChallenge,
+  sendFriendChallenge,
+} from "../../lib/socialClient";
+import type { PreferencesProps, Section } from "../hud/TopNavBar";
+import type { AuthModalMode } from "../hud/AuthModal";
+import type { SocialTab } from "../hud/SocialArenaModal";
+import { Dialog } from "../hud/NavOverlays";
+import { ImportAnalysisDialog } from "../arena/ImportAnalysisDialog";
+import { FriendsHubCard } from "./FriendsHubCard";
+import "../../styles/play-lobby.css";
 
 const SocialArenaModal = lazy(() =>
-  import('../hud/SocialArenaModal').then((m) => ({ default: m.SocialArenaModal })),
+  import("../hud/SocialArenaModal").then((m) => ({
+    default: m.SocialArenaModal,
+  })),
 );
 const ReviewReplayDialog = lazy(() =>
-  import('../arena/ReviewReplayDialog').then((m) => ({ default: m.ReviewReplayDialog })),
+  import("../arena/ReviewReplayDialog").then((m) => ({
+    default: m.ReviewReplayDialog,
+  })),
 );
 
 export const defaults: MatchOptions = {
-  mode: 'bot',
+  mode: "bot",
   series: true,
   escalating: false,
   rated: false,
   seconds: 300,
-  difficulty: 'Medium',
+  difficulty: "Medium",
 };
 
 interface Props extends PreferencesProps {
   initialCode: string;
-  initialQueue?: 'normal' | 'rated';
+  initialQueue?: "normal" | "rated";
   friend: FriendRoom;
   onLaunch: (options: MatchOptions) => void;
   profile: ArcadeProfile;
@@ -98,217 +124,124 @@ interface Props extends PreferencesProps {
   onOpenSettings: () => void;
   onOpenSection: (section: Section) => void;
   onOpenAuth: (mode: AuthModalMode) => void;
+  onViewPlayer?: (idOrUsername: string) => void;
+  friendsRefresh?: number;
+  onFriendsChanged?: () => void;
+  pendingChallengeFriend?: FriendEntry | null;
+  onConsumeChallengeFriend?: () => void;
 }
 
 interface SpeedPreset {
-  seconds: MatchOptions['seconds'];
-  increment: NonNullable<MatchOptions['increment']>;
+  seconds: MatchOptions["seconds"];
+  increment: NonNullable<MatchOptions["increment"]>;
   label: string;
   onlineOnly?: boolean;
   offlineOnly?: boolean;
 }
 
 const SPEED_PRESETS: ReadonlyArray<SpeedPreset> = [
-  { seconds: 600, increment: 0, label: '10m' },
-  { seconds: 600, increment: 5, label: '10|5' },
-  { seconds: 300, increment: 0, label: '5m' },
-  { seconds: 300, increment: 3, label: '5|3' },
-  { seconds: 180, increment: 0, label: '3m' },
-  { seconds: 180, increment: 2, label: '3|2' },
-  { seconds: 60, increment: 0, label: '1m' },
-  { seconds: 0, increment: 0, label: 'Untimed', offlineOnly: true },
+  { seconds: 600, increment: 0, label: "10m" },
+  { seconds: 600, increment: 5, label: "10|5" },
+  { seconds: 300, increment: 0, label: "5m" },
+  { seconds: 300, increment: 3, label: "5|3" },
+  { seconds: 180, increment: 0, label: "3m" },
+  { seconds: 180, increment: 2, label: "3|2" },
+  { seconds: 60, increment: 0, label: "1m" },
+  { seconds: 0, increment: 0, label: "Untimed", offlineOnly: true },
 ];
 
-function getSpeedCategory(seconds: MatchOptions['seconds']): 'Untimed' | 'Bullet' | 'Blitz' | 'Rapid' {
-  if (seconds === 0) return 'Untimed';
-  if (seconds === 60) return 'Bullet';
-  if (seconds <= 300) return 'Blitz';
-  return 'Rapid';
+function getSpeedCategory(
+  seconds: MatchOptions["seconds"],
+): "Untimed" | "Bullet" | "Blitz" | "Rapid" {
+  if (seconds === 0) return "Untimed";
+  if (seconds === 60) return "Bullet";
+  if (seconds <= 300) return "Blitz";
+  return "Rapid";
 }
 
 function formatRelativeTime(ts: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 60) return 'Just now';
+  if (diffSec < 60) return "Just now";
   const mins = Math.floor(diffSec / 60);
   if (mins < 60) return `${mins}m ago`;
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs}h ago`;
   const days = Math.floor(hrs / 24);
   if (days < 7) return `${days}d ago`;
-  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return new Date(ts).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
 }
 
-const DIFFICULTIES: ReadonlyArray<{ value: MatchOptions['difficulty']; label: string }> = [
-  { value: 'Easy', label: 'Easy' },
-  { value: 'Medium', label: 'Med' },
-  { value: 'Hard', label: 'Hard' },
-  { value: 'Master', label: 'Master' },
-  { value: 'Grandmaster', label: 'GM' },
+const DIFFICULTIES: ReadonlyArray<{
+  value: MatchOptions["difficulty"];
+  label: string;
+}> = [
+  { value: "Easy", label: "Easy" },
+  { value: "Medium", label: "Med" },
+  { value: "Hard", label: "Hard" },
+  { value: "Master", label: "Master" },
+  { value: "Grandmaster", label: "GM" },
 ];
 
-function FriendSquireArt({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 223 209" className={className} aria-hidden="true">
-      {/* Back curly hair */}
-      <path
-        d="M65 98C61 65 78 42 111 42C145 42 162 65 158 98Z"
-        fill="#5321b5"
-      />
-      {/* Squire beret / gold-trimmed cap */}
-      <path
-        d="M72 56L68 35L93 43L111 27L130 43L155 35L151 56Z"
-        fill="#ffc814"
-      />
-      <path d="M72 52H151V60H72Z" fill="#e59d0c" />
-      <polygon points="111,36 117,43 111,50 105,43" fill="#27d99b" />
-      {/* Ears */}
-      <ellipse cx="64" cy="111" rx="9" ry="13" fill="#b483f2" />
-      <ellipse cx="159" cy="111" rx="9" ry="13" fill="#b483f2" />
-      {/* Cape & Emerald Surcoat */}
-      <path
-        d="M48 209C51 168 74 152 111 152C149 152 172 168 175 209Z"
-        fill="#6b35d9"
-      />
-      <path d="M74 209L84 156H139L149 209Z" fill="#1fd698" />
-      <path d="M84 156H139L133 172H90Z" fill="#12ad78" />
-      {/* Neck & Face */}
-      <rect x="95" y="138" width="33" height="24" rx="12" fill="#b483f2" />
-      <rect x="67" y="58" width="89" height="90" rx="40" fill="#cfa6ff" />
-      {/* Front swoop curls */}
-      <path
-        d="M66 86C66 60 85 49 112 49C139 49 157 60 157 86C145 74 130 69 112 70C93 69 77 75 66 86Z"
-        fill="#6329cf"
-      />
-      <circle cx="113" cy="64" r="11" fill="#783ef0" />
-      {/* Friendly Brows */}
-      <path
-        d="M81 85Q92 79 102 84"
-        fill="none"
-        stroke="#43159c"
-        strokeWidth="6.5"
-        strokeLinecap="round"
-      />
-      <path
-        d="M121 84Q131 79 142 85"
-        fill="none"
-        stroke="#43159c"
-        strokeWidth="6.5"
-        strokeLinecap="round"
-      />
-      {/* Eyes */}
-      <rect x="82" y="92" width="21" height="25" rx="10.5" fill="#ffffff" />
-      <rect x="120" y="92" width="21" height="25" rx="10.5" fill="#ffffff" />
-      <circle cx="94" cy="105" r="6.2" fill="#2c0f66" />
-      <circle cx="132" cy="105" r="6.2" fill="#2c0f66" />
-      <circle cx="96" cy="102" r="2.2" fill="#ffffff" />
-      <circle cx="134" cy="102" r="2.2" fill="#ffffff" />
-      {/* Rosy Cheeks, Bulbous Nose & Smile */}
-      <ellipse cx="78" cy="118" rx="8.5" ry="5" fill="#f075ae" opacity="0.65" />
-      <ellipse cx="145" cy="118" rx="8.5" ry="5" fill="#f075ae" opacity="0.65" />
-      <circle cx="111.5" cy="113" r="6.5" fill="#a86ef0" />
-      <path
-        d="M99 127Q112 137 125 126"
-        fill="none"
-        stroke="#43159c"
-        strokeWidth="5.2"
-        strokeLinecap="round"
-      />
-      {/* Gold Medallion & Folded Sleeves */}
-      <circle cx="111.5" cy="171" r="8.5" fill="#ffc814" />
-      <path
-        d="M52 209C53 185 68 176 92 182L103 209Z"
-        fill="#5724bf"
-      />
-      <path
-        d="M171 209C170 185 155 176 131 182L120 209Z"
-        fill="#5724bf"
-      />
-      <ellipse cx="111.5" cy="194" rx="18" ry="11" fill="#cfa6ff" />
-    </svg>
-  );
-}
+// Portrait windows in the original 1152 × 864 illustration. Clip the paper
+// around each silhouette so the card color shows through without tinting eyes.
+const PORTRAITS = {
+  hood: {
+    viewBox: "78 8 494 584",
+    outline: `M146 608 Q157 584 168 582 L176 566
+      C151 522 172 489 205 436 Q216 420 233 411
+      C194 395 152 361 160 320 C164 295 179 269 188 240
+      C154 233 141 207 173 185 C230 152 269 110 321 110
+      C368 110 414 141 447 174 C477 205 476 243 491 295
+      C506 348 516 386 431 418 L430 425
+      C460 462 499 518 496 550 Q495 587 461 605 Z`,
+  },
+  detective: {
+    viewBox: "578 -30 480 567",
+    outline: `M665 552 C598 525 677 429 715 399
+      Q671 337 675 333 Q678 326 700 314 L696 295
+      C588 305 601 277 685 239 C687 187 693 125 707 113
+      C725 96 759 114 790 102 C825 80 848 60 871 86
+      Q889 106 918 179 C1016 168 1023 196 929 234
+      L932 262 Q962 263 963 273 Q961 303 935 372
+      C974 395 1019 480 1017 510 Q1017 528 1002 554 Z`,
+  },
+};
 
-function ArenaChallengerArt({ className }: { className?: string }) {
+function ChallengerPortrait({ character }: { character: keyof typeof PORTRAITS }) {
+  const clipId = useId();
+  const { viewBox, outline } = PORTRAITS[character];
   return (
-    <svg viewBox="0 0 223 209" className={className} aria-hidden="true">
-      {/* Horned Gold Crest */}
-      <path d="M70 62L50 32L84 45Z" fill="#ffc814" />
-      <path d="M153 62L173 32L139 45Z" fill="#ffc814" />
-      <path d="M70 62L56 39L77 50Z" fill="#e09408" />
-      <path d="M153 62L167 39L146 50Z" fill="#e09408" />
-      {/* Back Hair / Hood */}
-      <path
-        d="M63 102C60 64 79 40 111 40C144 40 163 64 160 102Z"
-        fill="#6e0b24"
+    <svg
+      className="pennant-art challenger-portrait"
+      viewBox={viewBox}
+      preserveAspectRatio="xMidYMax meet"
+      aria-hidden="true"
+    >
+      <defs>
+        <clipPath id={clipId}>
+          <path d={outline} />
+        </clipPath>
+      </defs>
+      <image
+        href="/assets/lobby-challengers.png"
+        width="1152"
+        height="864"
+        clipPath={`url(#${clipId})`}
       />
-      {/* Ears */}
-      <ellipse cx="64" cy="111" rx="9" ry="13" fill="#e04660" />
-      <ellipse cx="159" cy="111" rx="9" ry="13" fill="#e04660" />
-      {/* Crimson Battle Tunic & Cloak */}
-      <path
-        d="M46 209C50 166 74 151 111 151C149 151 173 166 177 209Z"
-        fill="#a81437"
-      />
-      <path d="M76 209L86 155H137L147 209Z" fill="#e62e56" />
-      {/* Neck & Face */}
-      <rect x="95" y="138" width="33" height="24" rx="12" fill="#e04660" />
-      <rect x="67" y="58" width="89" height="90" rx="40" fill="#ff6b81" />
-      {/* Swept Rival Crest Hair */}
-      <path
-        d="M66 86C66 56 85 44 112 44C140 44 157 57 157 86L136 75L112 83L87 75Z"
-        fill="#870e2c"
-      />
-      {/* Focused Competitive Brows */}
-      <path
-        d="M80 86L103 92"
-        fill="none"
-        stroke="#59071c"
-        strokeWidth="7"
-        strokeLinecap="round"
-      />
-      <path
-        d="M143 86L120 92"
-        fill="none"
-        stroke="#59071c"
-        strokeWidth="7"
-        strokeLinecap="round"
-      />
-      {/* Half-lidded Confident Eyes */}
-      <path d="M83 96H104V106A10.5 10.5 0 0 1 83 106Z" fill="#ffffff" />
-      <path d="M119 96H140V106A10.5 10.5 0 0 1 119 106Z" fill="#ffffff" />
-      <circle cx="94" cy="103" r="5.8" fill="#380512" />
-      <circle cx="129" cy="103" r="5.8" fill="#380512" />
-      {/* Cheeks, Nose & Confident Smirk */}
-      <ellipse cx="78" cy="117" rx="8" ry="4.8" fill="#d92b4b" opacity="0.55" />
-      <ellipse cx="145" cy="117" rx="8" ry="4.8" fill="#d92b4b" opacity="0.55" />
-      <circle cx="111.5" cy="112" r="6.5" fill="#d93250" />
-      <path
-        d="M99 128Q113 135 126 123"
-        fill="none"
-        stroke="#59071c"
-        strokeWidth="5.2"
-        strokeLinecap="round"
-      />
-      {/* Gold Crossed-Blades Emblem & Crossed Arms */}
-      <path
-        d="M103 166L120 183M120 166L103 183"
-        stroke="#ffc814"
-        strokeWidth="4.8"
-        strokeLinecap="round"
-      />
-      <path d="M50 209C53 185 71 178 97 185L106 209Z" fill="#870e2c" />
-      <path d="M173 209C170 185 152 178 126 185L117 209Z" fill="#870e2c" />
     </svg>
   );
 }
 
 interface HubMatchRow {
   id: string;
-  outcome: 'win' | 'loss' | 'draw';
+  outcome: "win" | "loss" | "draw";
   opponent: string;
   subtitle: string;
   badge: string;
-  badgeTone: 'up' | 'down' | 'neutral';
+  badgeTone: "up" | "down" | "neutral";
   finishedAt: number;
   savedReplay: ArchivedMatch | null;
   serverMatchId?: string;
@@ -331,22 +264,29 @@ export function HomeHub({
   onOpenSettings,
   onOpenSection,
   onOpenAuth,
+  onViewPlayer,
+  friendsRefresh: externalFriendsRefresh = 0,
+  onFriendsChanged,
+  pendingChallengeFriend = null,
+  onConsumeChallengeFriend,
   preferences,
   onUpdatePreferences,
 }: Props) {
   const [options, setOptions] = useState<MatchOptions>(() =>
     initialCode || initialQueue
-      ? { ...defaults, mode: 'friend', rated: initialQueue === 'rated' }
+      ? { ...defaults, mode: "friend", rated: initialQueue === "rated" }
       : defaults,
   );
   const [quickMatchTab, setQuickMatchTab] = useState(Boolean(initialQueue));
-  const [sideChoice, setSideChoice] = useState<'w' | 'random' | 'b'>('w');
+  const [sideChoice, setSideChoice] = useState<"w" | "random" | "b">("w");
   const [queueElapsed, setQueueElapsed] = useState(0);
   const [code, setCode] = useState(initialCode);
-  const [copied, setCopied] = useState('');
+  const [copied, setCopied] = useState("");
   const [importOpen, setImportOpen] = useState(false);
   const [socialModal, setSocialModal] = useState<SocialTab | null>(null);
-  const [challengeStatus, setChallengeStatus] = useState('');
+  const [localFriendsRefresh, setLocalFriendsRefresh] = useState(0);
+  const combinedFriendsRefresh = externalFriendsRefresh + localFriendsRefresh;
+  const [challengeStatus, setChallengeStatus] = useState("");
   const [challengeBusyId, setChallengeBusyId] = useState<string | null>(null);
   const pendingChallengeRef = useRef<FriendEntry | null>(null);
   const [questPage, setQuestPage] = useState(0);
@@ -359,7 +299,10 @@ export function HomeHub({
   const [reviewMatch, setReviewMatch] = useState<ArchivedMatch | null>(null);
   const [loadingReplayId, setLoadingReplayId] = useState<string | null>(null);
 
-  const defeatedBots = useMemo(() => new Set(loadDefeatedBots()), [progression.totalWins]);
+  const defeatedBots = useMemo(
+    () => new Set(loadDefeatedBots()),
+    [progression.totalWins],
+  );
 
   const refreshHubHistory = useCallback(async () => {
     setArchivedMatches(loadArchivedMatches());
@@ -382,11 +325,13 @@ export function HomeHub({
     for (const m of serverMatches) {
       const isWhite = Boolean(account && m.whiteId === account.id);
       const opp = isWhite ? m.blackName : m.whiteName;
-      const won = (isWhite && m.winner === 'w') || (!isWhite && m.winner === 'b');
-      const draw = m.winner === 'draw';
+      const won =
+        (isWhite && m.winner === "w") || (!isWhite && m.winner === "b");
+      const draw = m.winner === "draw";
       const before = isWhite ? m.whiteEloBefore : m.blackEloBefore;
       const after = isWhite ? m.whiteEloAfter : m.blackEloAfter;
-      const delta = m.rated && before !== null && after !== null ? after - before : null;
+      const delta =
+        m.rated && before !== null && after !== null ? after - before : null;
       const moveCount = Math.ceil(m.plyCount / 2);
       const saved = findArchivedMatch({
         whiteName: m.whiteName,
@@ -398,7 +343,7 @@ export function HomeHub({
 
       rows.push({
         id: `srv-${m.id}`,
-        outcome: draw ? 'draw' : won ? 'win' : 'loss',
+        outcome: draw ? "draw" : won ? "win" : "loss",
         opponent: opp,
         subtitle: `${m.pool.toUpperCase()} · ${moveCount}m · ${formatRelativeTime(m.finishedAt)}`,
         badge:
@@ -406,8 +351,8 @@ export function HomeHub({
             ? `${delta > 0 ? `+${delta}` : delta}`
             : m.ratedSeriesRound != null
               ? `R${m.ratedSeriesRound}`
-              : 'Normal',
-        badgeTone: delta !== null ? (delta >= 0 ? 'up' : 'down') : 'neutral',
+              : "Normal",
+        badgeTone: delta !== null ? (delta >= 0 ? "up" : "down") : "neutral",
         finishedAt: m.finishedAt,
         savedReplay: saved,
         serverMatchId: m.id,
@@ -419,18 +364,19 @@ export function HomeHub({
     for (const g of archivedMatches) {
       if (usedLocalIds.has(g.id)) continue;
       const won = g.result.winner === g.playerColor;
-      const draw = g.result.winner === 'draw';
-      const opp = g.playerColor === 'w' ? g.blackName : g.whiteName;
+      const draw = g.result.winner === "draw";
+      const opp = g.playerColor === "w" ? g.blackName : g.whiteName;
       const moveCount = Math.ceil(g.moves.length / 2);
-      const modeTag = g.mode === 'bot' ? 'Vs King' : g.mode === 'solo' ? 'Couch 2P' : 'PvP';
+      const modeTag =
+        g.mode === "bot" ? "Vs King" : g.mode === "solo" ? "Couch 2P" : "PvP";
 
       rows.push({
         id: `loc-${g.id}`,
-        outcome: draw ? 'draw' : won ? 'win' : 'loss',
+        outcome: draw ? "draw" : won ? "win" : "loss",
         opponent: opp,
         subtitle: `${g.opening ?? modeTag} · ${moveCount}m · ${formatRelativeTime(g.finishedAt)}`,
         badge: modeTag,
-        badgeTone: won ? 'up' : 'neutral',
+        badgeTone: won ? "up" : "neutral",
         finishedAt: g.finishedAt,
         savedReplay: g,
         canReview: g.moves.length > 0,
@@ -456,14 +402,14 @@ export function HomeHub({
         id: replay.id,
         whiteName: replay.whiteName,
         blackName: replay.blackName,
-        playerColor: row.isWhite ? 'w' : 'b',
-        mode: 'friend',
+        playerColor: row.isWhite ? "w" : "b",
+        mode: "friend",
         rated: replay.rated,
         opening: parsed.data.opening,
         eco: parsed.data.eco,
         result: {
           winner: replay.winner,
-          reason: replay.reason as ArchivedMatch['result']['reason'],
+          reason: replay.reason as ArchivedMatch["result"]["reason"],
         },
         moves: parsed.data.moves,
         finishedAt: replay.finishedAt,
@@ -480,9 +426,14 @@ export function HomeHub({
       if (!claimed) return 1;
       return 2;
     };
-    return [...QUEST_DEFS].sort((a, b) => rank(a.id, a.target) - rank(b.id, b.target));
+    return [...QUEST_DEFS].sort(
+      (a, b) => rank(a.id, a.target) - rank(b.id, b.target),
+    );
   }, [progression.questProgress, progression.claimedQuests]);
-  const questTotalPages = Math.max(1, Math.ceil(orderedQuests.length / QUESTS_PER_HUB_PAGE));
+  const questTotalPages = Math.max(
+    1,
+    Math.ceil(orderedQuests.length / QUESTS_PER_HUB_PAGE),
+  );
   const safeQuestPage = Math.min(questPage, questTotalPages - 1);
   const visibleHubQuests = orderedQuests.slice(
     safeQuestPage * QUESTS_PER_HUB_PAGE,
@@ -491,11 +442,15 @@ export function HomeHub({
 
   const room = friend.room;
   const queued = Boolean(friend.queueStatus?.queued);
-  const { presence, refreshPresence } = usePresence(!room && !queued, account?.id);
+  const { presence, refreshPresence } = usePresence(
+    !room && !queued,
+    account?.id,
+  );
   const rated = room?.rated ?? friend.queueStatus?.rated ?? options.rated;
-  const matchType = rated ? 'Rated' : 'Normal';
-  const name = preferences.nickname.trim() || 'Sam';
-  const currentSet = PIECE_SETS.find((s) => s.id === preferences.pieceSet) ?? PIECE_SETS[0];
+  const matchType = rated ? "Rated" : "Normal";
+  const name = preferences.nickname.trim() || "Sam";
+  const currentSet =
+    PIECE_SETS.find((s) => s.id === preferences.pieceSet) ?? PIECE_SETS[0];
 
   // Dispatch direct challenge once the host's waiting room code is created.
   useEffect(() => {
@@ -504,30 +459,44 @@ export function HomeHub({
     pendingChallengeRef.current = null;
     void sendFriendChallenge(target.id, room.code, room.options).then((res) => {
       if (res.ok) {
-        setChallengeStatus(`Challenge sent to ${target.nickname}! Waiting for them to accept…`);
+        setChallengeStatus(
+          `Challenge sent to ${target.nickname}! Waiting for them to accept…`,
+        );
       } else {
-        setChallengeStatus(res.error ?? 'Could not send challenge — share the room code below.');
+        setChallengeStatus(
+          res.error ?? "Could not send challenge — share the room code below.",
+        );
       }
     });
   }, [room?.code, room?.names.length, room?.options]);
 
   useEffect(() => {
-    if (!room) setChallengeStatus('');
+    if (!pendingChallengeFriend) return;
+    onConsumeChallengeFriend?.();
+    handleChallengeFriend(pendingChallengeFriend);
+  }, [pendingChallengeFriend]);
+
+  useEffect(() => {
+    if (!room) setChallengeStatus("");
   }, [room]);
 
   function handleSpectateRoom(roomCode: string) {
     setSocialModal(null);
-    void friend.enter(name, { ...options, mode: 'friend', rated: false }, roomCode);
+    void friend.enter(
+      name,
+      { ...options, mode: "friend", rated: false },
+      roomCode,
+    );
   }
 
   function handleChallengeFriend(target: FriendEntry) {
     setSocialModal(null);
     setQuickMatchTab(false);
     const resolvedColor: PieceColor =
-      sideChoice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : sideChoice;
+      sideChoice === "random" ? (Math.random() < 0.5 ? "w" : "b") : sideChoice;
     const nextOpts: MatchOptions = {
       ...options,
-      mode: 'friend',
+      mode: "friend",
       seconds: options.seconds || 300,
       playerColor: resolvedColor,
     };
@@ -545,18 +514,19 @@ export function HomeHub({
     if (accept && res.ok && res.challenge) {
       void friend.enter(
         name,
-        { ...res.challenge.options, mode: 'friend' },
+        { ...res.challenge.options, mode: "friend" },
         res.challenge.roomCode,
       );
     }
   }
 
-  const incomingChallenges = !room && !queued ? presence?.incomingChallenges ?? [] : [];
+  const incomingChallenges =
+    !room && !queued ? (presence?.incomingChallenges ?? []) : [];
   const pendingSocialAlerts =
     (presence?.pendingFriendRequests ?? 0) + incomingChallenges.length;
   const presenceTooltip = presence
     ? `${presence.online} larpers online · ${presence.playing} playing · ${presence.queued} in queue — Click for Live Matches & Friends`
-    : 'Live Arena & Friends';
+    : "Live Arena & Friends";
 
   useEffect(() => {
     if (!queued) {
@@ -564,20 +534,21 @@ export function HomeHub({
       return;
     }
     const start = friend.queueStatus?.startedAt ?? Date.now();
-    const tick = () => setQueueElapsed(Math.max(0, Math.floor((Date.now() - start) / 1000)));
+    const tick = () =>
+      setQueueElapsed(Math.max(0, Math.floor((Date.now() - start) / 1000)));
     tick();
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
   }, [queued, friend.queueStatus?.startedAt]);
 
-  function selectMode(mode: GameMode | 'quick') {
+  function selectMode(mode: GameMode | "quick") {
     if (room || queued) friend.leave();
-    setCopied('');
-    if (mode === 'quick') {
+    setCopied("");
+    if (mode === "quick") {
       setQuickMatchTab(true);
       setOptions((prev) => ({
         ...prev,
-        mode: 'friend',
+        mode: "friend",
         seconds: prev.seconds || 300,
       }));
       return;
@@ -586,7 +557,7 @@ export function HomeHub({
     setOptions((prev) => ({
       ...prev,
       mode,
-      seconds: mode === 'solo' ? 0 : prev.seconds || 300,
+      seconds: mode === "solo" ? 0 : prev.seconds || 300,
     }));
   }
 
@@ -597,26 +568,30 @@ export function HomeHub({
   }
 
   const ownedBoardThemes = SHOP_CATALOG.filter(
-    (item) => item.category === 'boards' && progression.ownedIds.includes(item.id),
+    (item) =>
+      item.category === "boards" && progression.ownedIds.includes(item.id),
   );
   const currentBoardTheme =
-    ownedBoardThemes.find((t) => t.value === (preferences.boardTheme ?? 'ivory')) ??
-    ownedBoardThemes[0];
+    ownedBoardThemes.find(
+      (t) => t.value === (preferences.boardTheme ?? "ivory"),
+    ) ?? ownedBoardThemes[0];
 
   function cycleBoardTheme() {
     if (ownedBoardThemes.length < 2) {
-      onOpenSection('Shop');
+      onOpenSection("Shop");
       return;
     }
     const idx = ownedBoardThemes.findIndex(
-      (t) => t.value === (preferences.boardTheme ?? 'ivory'),
+      (t) => t.value === (preferences.boardTheme ?? "ivory"),
     );
     const next = ownedBoardThemes[(idx + 1) % ownedBoardThemes.length];
     onUpdatePreferences({ boardTheme: next.value as BoardThemeId });
   }
 
   function cycleSideChoice() {
-    setSideChoice((prev) => (prev === 'w' ? 'random' : prev === 'random' ? 'b' : 'w'));
+    setSideChoice((prev) =>
+      prev === "w" ? "random" : prev === "random" ? "b" : "w",
+    );
   }
 
   function cycleSeriesFormat() {
@@ -640,20 +615,20 @@ export function HomeHub({
       await navigator.clipboard.writeText(value);
       setCopied(label);
     } catch {
-      window.prompt('Copy this invitation', value);
+      window.prompt("Copy this invitation", value);
     }
   }
 
   function handlePrimaryPlay() {
     if (quickMatchTab) {
-      void friend.joinQueue(name, { ...options, mode: 'friend' });
+      void friend.joinQueue(name, { ...options, mode: "friend" });
       return;
     }
     const resolvedColor: PieceColor =
-      sideChoice === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : sideChoice;
-    if (options.mode === 'friend') {
+      sideChoice === "random" ? (Math.random() < 0.5 ? "w" : "b") : sideChoice;
+    if (options.mode === "friend") {
       void friend.enter(name, { ...options, playerColor: resolvedColor }, null);
-    } else if (options.mode === 'bot') {
+    } else if (options.mode === "bot") {
       onLaunch({ ...options, playerColor: resolvedColor });
     } else {
       onLaunch(options);
@@ -663,81 +638,95 @@ export function HomeHub({
   function handleJoinSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (code.length !== 6 || friend.connecting) return;
-    void friend.enter(name, { ...options, mode: 'friend', rated: false }, code);
+    void friend.enter(name, { ...options, mode: "friend", rated: false }, code);
   }
 
-  const activeRival: 'bot' | 'friend' | 'quick' | 'solo' = quickMatchTab
-    ? 'quick'
+  const activeRival: "bot" | "friend" | "quick" | "solo" = quickMatchTab
+    ? "quick"
     : options.mode;
 
   const speedCategory =
-    options.series && options.escalating ? 'Escalating' : getSpeedCategory(options.seconds);
+    options.series && options.escalating
+      ? "Escalating"
+      : getSpeedCategory(options.seconds);
   const timeSummary =
     options.series && options.escalating
-      ? '5→3→1m'
+      ? "5→3→1m"
       : options.seconds === 0
-        ? 'Untimed'
+        ? "Untimed"
         : options.increment
           ? `${options.seconds / 60}|${options.increment}`
           : `${options.seconds / 60}m`;
   const timeBadgeSummary =
     options.series && options.escalating
-      ? '5m→3m→1m'
+      ? "5m→3m→1m"
       : options.seconds === 0
-        ? 'Untimed'
+        ? "Untimed"
         : `${timeSummary} ${speedCategory}`;
   const formatSummary = !options.series
-    ? 'Single'
+    ? "Single"
     : options.escalating
-      ? '5→3→1m Bo3'
-      : 'Best of 3';
+      ? "5→3→1m Bo3"
+      : "Best of 3";
   const kingRating = KING_RATINGS[options.difficulty];
   const previewIndex = useRef(0);
   const speech = useKingSpeech();
-  const previewEnabled = activeRival === 'bot' && preferences.soundEnabled && preferences.volume !== 0;
+  const previewEnabled =
+    activeRival === "bot" &&
+    preferences.soundEnabled &&
+    preferences.volume !== 0;
   useEffect(() => {
     if (!previewEnabled) return;
     void loadKingSheet(kingVoices[previewIndex.current % kingVoices.length]);
     return () => soundEngine.stopKing();
   }, [previewEnabled]);
-  const showSideChoice = activeRival === 'bot' || activeRival === 'friend';
-  const visibleSpeeds = SPEED_PRESETS.filter((p) => !(quickMatchTab && p.offlineOnly));
+  const showSideChoice = activeRival === "bot" || activeRival === "friend";
+  const visibleSpeeds = SPEED_PRESETS.filter(
+    (p) => !(quickMatchTab && p.offlineOnly),
+  );
 
   const ctaConfig = useMemo(() => {
-    if (activeRival === 'quick') {
+    if (activeRival === "quick") {
       return {
-        tone: 'crimson' as const,
-        xp: '+40 XP',
+        tone: "crimson" as const,
+        xp: "+40 XP",
         label: friend.connecting
-          ? 'Joining Queue…'
-          : `Find ${rated ? 'Rated' : 'Online'} Match · ${timeSummary}`,
+          ? "Joining Queue…"
+          : `Find ${rated ? "Rated" : "Online"} Match · ${timeSummary}`,
       };
     }
-    if (activeRival === 'friend') {
+    if (activeRival === "friend") {
       return {
-        tone: 'emerald' as const,
-        xp: '+30 XP',
+        tone: "emerald" as const,
+        xp: "+30 XP",
         label: friend.connecting
-          ? 'Creating Room…'
+          ? "Creating Room…"
           : `Play a Friend · ${options.series ? formatSummary : timeSummary}`,
       };
     }
-    if (activeRival === 'bot') {
+    if (activeRival === "bot") {
       return {
-        tone: 'gold' as const,
-        xp: '+25 XP',
+        tone: "gold" as const,
+        xp: "+25 XP",
         label: `Challenge King · ${timeSummary}`,
       };
     }
     return {
-      tone: 'blue' as const,
-      xp: '+15 XP',
+      tone: "blue" as const,
+      xp: "+15 XP",
       label: `Start Couch 2P · ${timeSummary}`,
     };
-  }, [activeRival, friend.connecting, rated, timeSummary, options.series, formatSummary]);
+  }, [
+    activeRival,
+    friend.connecting,
+    rated,
+    timeSummary,
+    options.series,
+    formatSummary,
+  ]);
 
   const tauntBanner = useMemo(() => {
-    if (activeRival === 'bot') {
+    if (activeRival === "bot") {
       const beaten = defeatedBots.has(options.difficulty);
       return {
         speaker: `King (${kingRating} Elo):`,
@@ -747,30 +736,30 @@ export function HomeHub({
         tag: `${defeatedBots.size}/${DIFFICULTIES.length} WON`,
       };
     }
-    if (activeRival === 'friend') {
+    if (activeRival === "friend") {
       return {
-        speaker: 'Friend Squire:',
+        speaker: "Friend:",
         quote: `Spin up a ${formatSummary} invite link—or paste your friend’s 6-char room code!`,
-        tag: `${matchType.toUpperCase()} · ${options.series ? 'BO3' : '1V1'}`,
+        tag: `${matchType.toUpperCase()} · ${options.series ? "BO3" : "1V1"}`,
       };
     }
-    if (activeRival === 'quick') {
+    if (activeRival === "quick") {
       const qCount = presence?.queued ?? 0;
       return {
-        speaker: 'Arena Challenger:',
+        speaker: "Detective:",
         quote:
           qCount > 0
-            ? `${qCount} duelist${qCount === 1 ? '' : 's'} waiting in matchmaking—win the duel to climb!`
+            ? `${qCount} duelist${qCount === 1 ? "" : "s"} waiting in matchmaking—win the duel to climb!`
             : `Queue into live ${timeBadgeSummary} matchmaking and battle for Season Elo.`,
-        tag: rated ? 'RATED PVP' : 'CASUAL PVP',
+        tag: rated ? "RATED PVP" : "CASUAL PVP",
       };
     }
     return {
-      speaker: 'Couch 2P:',
+      speaker: "Couch 2P:",
       quote: preferences.autoFlipSolo
-        ? 'Pass & Play on one device—board flips automatically after each turn.'
-        : 'Pass & Play on one device—shared tabletop view for two players.',
-      tag: 'SAME DEVICE',
+        ? "Pass & Play on one device—board flips automatically after each turn."
+        : "Pass & Play on one device—shared tabletop view for two players.",
+      tag: "SAME DEVICE",
     };
   }, [
     activeRival,
@@ -789,7 +778,8 @@ export function HomeHub({
 
   const equippedTrap = getOpeningById(equippedOpeningId);
   const isRatedSetup =
-    (activeRival === 'friend' || activeRival === 'quick') && Boolean(options.rated);
+    (activeRival === "friend" || activeRival === "quick") &&
+    Boolean(options.rated);
 
   return (
     <main className="dash-page">
@@ -800,40 +790,49 @@ export function HomeHub({
             <h1>Welcome, {name}</h1>
             <p className="dash-rank-line">
               <InlineRank rating={account?.rating ?? profile.rating} />
-              {account ? ` · ${account.rating}${account.provisional ? '?' : ''} Elo` : ''}
-              {account?.kind === 'guest' ? ' (Guest)' : ''}
+              {account
+                ? ` · ${account.rating}${account.provisional ? "?" : ""} Elo`
+                : ""}
+              {account?.kind === "guest" ? " (Guest)" : ""}
             </p>
           </div>
           <div className="dash-balances" aria-label="Player balances">
             <button
               type="button"
               className="presence-text-link"
-              onClick={() => setSocialModal(pendingSocialAlerts > 0 ? 'friends' : 'live')}
+              onClick={() =>
+                setSocialModal(pendingSocialAlerts > 0 ? "friends" : "live")
+              }
               title={presenceTooltip}
               aria-label={presenceTooltip}
             >
-              <span>{presence ? `${presence.online} online` : 'Live arena'}</span>
+              <span>
+                {presence ? `${presence.online} online` : "Live arena"}
+              </span>
               {pendingSocialAlerts > 0 && (
                 <em className="presence-alert-badge">{pendingSocialAlerts}</em>
               )}
             </button>
             <button
               type="button"
-              className={'hud-pill account-pill' + (account?.kind === 'registered' ? ' signed' : '')}
+              className={
+                "hud-pill account-pill" +
+                (account?.kind === "registered" ? " signed" : "")
+              }
               onClick={() => {
-                if (account?.kind === 'registered') {
-                  onOpenSection('Profile');
+                if (account?.kind === "registered") {
+                  onOpenSection("Profile");
                 } else {
-                  onOpenAuth(account?.kind === 'guest' ? 'register' : 'login');
+                  onOpenAuth(account?.kind === "guest" ? "register" : "login");
                 }
               }}
               title={
-                account?.kind === 'registered'
+                account?.kind === "registered"
                   ? `Signed in as @${account.username} · Open Profile & Match History`
-                  : 'Sign in or save your Guest Elo & cosmetics'
+                  : "Sign in or save your Guest Elo & cosmetics"
               }
             >
-              {account?.kind === 'registered' ? (
+              {account?.kind === "registered" ? (
                 <>
                   <ShieldCheck />
                   <span>
@@ -843,7 +842,9 @@ export function HomeHub({
               ) : (
                 <>
                   <LogIn />
-                  <span>{account?.kind === 'guest' ? 'Save Elo' : 'Sign In'}</span>
+                  <span>
+                    {account?.kind === "guest" ? "Save Elo" : "Sign In"}
+                  </span>
                 </>
               )}
             </button>
@@ -879,9 +880,13 @@ export function HomeHub({
             <button
               type="button"
               className="hud-pill dash-sound"
-              onClick={() => onUpdatePreferences({ soundEnabled: !preferences.soundEnabled })}
-              aria-label={preferences.soundEnabled ? 'Mute sound' : 'Enable sound'}
-              title={preferences.soundEnabled ? 'Mute sound' : 'Enable sound'}
+              onClick={() =>
+                onUpdatePreferences({ soundEnabled: !preferences.soundEnabled })
+              }
+              aria-label={
+                preferences.soundEnabled ? "Mute sound" : "Enable sound"
+              }
+              title={preferences.soundEnabled ? "Mute sound" : "Enable sound"}
             >
               {preferences.soundEnabled ? <Volume2 /> : <VolumeX />}
             </button>
@@ -893,13 +898,13 @@ export function HomeHub({
             <div className="incoming-challenge-copy">
               <Swords />
               <span>
-                <b>{incomingChallenges[0].fromNickname}</b> ({incomingChallenges[0].fromRating} Elo)
-                challenged you ·{' '}
+                <b>{incomingChallenges[0].fromNickname}</b> (
+                {incomingChallenges[0].fromRating} Elo) challenged you ·{" "}
                 {incomingChallenges[0].options.seconds === 0
-                  ? 'Untimed'
-                  : `${incomingChallenges[0].options.seconds / 60}m${incomingChallenges[0].options.increment ? `+${incomingChallenges[0].options.increment}` : ''}`}{' '}
-                · {incomingChallenges[0].options.rated ? 'Rated' : 'Normal'}
-                {incomingChallenges[0].options.series ? ' · Bo3' : ''}
+                  ? "Untimed"
+                  : `${incomingChallenges[0].options.seconds / 60}m${incomingChallenges[0].options.increment ? `+${incomingChallenges[0].options.increment}` : ""}`}{" "}
+                · {incomingChallenges[0].options.rated ? "Rated" : "Normal"}
+                {incomingChallenges[0].options.series ? " · Bo3" : ""}
               </span>
             </div>
             <div className="incoming-challenge-actions">
@@ -907,7 +912,9 @@ export function HomeHub({
                 type="button"
                 className="primary"
                 disabled={challengeBusyId === incomingChallenges[0].id}
-                onClick={() => void handleRespondChallenge(incomingChallenges[0], true)}
+                onClick={() =>
+                  void handleRespondChallenge(incomingChallenges[0], true)
+                }
               >
                 <Check /> Accept
               </button>
@@ -915,7 +922,9 @@ export function HomeHub({
                 type="button"
                 className="soft"
                 disabled={challengeBusyId === incomingChallenges[0].id}
-                onClick={() => void handleRespondChallenge(incomingChallenges[0], false)}
+                onClick={() =>
+                  void handleRespondChallenge(incomingChallenges[0], false)
+                }
               >
                 <X /> Decline
               </button>
@@ -933,11 +942,11 @@ export function HomeHub({
                 Play Chess
               </h2>
               <div className="duel-head-pills">
-                {activeRival === 'friend' && !queued && !room && (
+                {activeRival === "friend" && !queued && !room && (
                   <button
                     type="button"
                     className="duel-head-pill"
-                    onClick={() => setSocialModal('friends')}
+                    onClick={() => setSocialModal("friends")}
                     title="Challenge an online friend directly"
                   >
                     <UserPlus />
@@ -946,47 +955,73 @@ export function HomeHub({
                 )}
                 <button
                   type="button"
-                  className={'duel-head-pill' + (activeRival === 'solo' ? ' active' : '')}
-                  aria-pressed={activeRival === 'solo'}
+                  className={
+                    "duel-head-pill" + (activeRival === "solo" ? " active" : "")
+                  }
+                  aria-pressed={activeRival === "solo"}
                   disabled={friend.connecting}
-                  onClick={() => selectMode('solo')}
+                  onClick={() => selectMode("solo")}
                   title="Pass & Play for two players on this device"
                 >
                   <Gamepad2 />
-                  Couch 2P
+                  Local 2P
                 </button>
               </div>
             </div>
 
             {/* Reactive Rival Speech-Bubble Banner */}
             <div className="rival-taunt-banner" data-tone={ctaConfig.tone}>
-              {activeRival === 'bot' && (
+              {activeRival === "bot" && (
                 <button
-                  type="button" className="king-listen" disabled={!previewEnabled}
-                  title={previewEnabled ? 'Hear King’s next line' : 'Turn on game sound to hear King'}
+                  type="button"
+                  className="king-listen"
+                  disabled={!previewEnabled}
+                  title={
+                    previewEnabled
+                      ? "Hear King’s next line"
+                      : "Turn on game sound to hear King"
+                  }
                   aria-label="Preview King’s voice"
-                  onClick={() => soundEngine.playKing(kingVoices[previewIndex.current++ % kingVoices.length])}
+                  onClick={() =>
+                    soundEngine.playKing(
+                      kingVoices[previewIndex.current++ % kingVoices.length],
+                    )
+                  }
                 >
-                  {previewEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+                  {previewEnabled ? (
+                    <Volume2 size={16} />
+                  ) : (
+                    <VolumeX size={16} />
+                  )}
                 </button>
               )}
               <p className="rival-taunt-copy">
-                <b>{tauntBanner.speaker}</b> “{speech && previewEnabled ? performances[speech.name][0] : tauntBanner.quote}”
+                <b>{tauntBanner.speaker}</b> “
+                {speech && previewEnabled
+                  ? performances[speech.name][0]
+                  : tauntBanner.quote}
+                ”
               </p>
               <span className="rival-taunt-tag">{tauntBanner.tag}</span>
             </div>
 
             {/* 3 Stitched Crown Duel Rival Pennants: King · Friend · Anyone */}
-            <div className="pennant-deck" role="tablist" aria-label="Choose your challenger">
+            <div
+              className="pennant-deck"
+              role="tablist"
+              aria-label="Choose your challenger"
+            >
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeRival === 'bot'}
-                aria-pressed={activeRival === 'bot'}
+                aria-selected={activeRival === "bot"}
+                aria-pressed={activeRival === "bot"}
                 data-accent="gold"
-                className={'pennant-card' + (activeRival === 'bot' ? ' active' : '')}
+                className={
+                  "pennant-card" + (activeRival === "bot" ? " active" : "")
+                }
                 disabled={friend.connecting}
-                onClick={() => selectMode('bot')}
+                onClick={() => selectMode("bot")}
               >
                 <span className="pennant-rod" aria-hidden="true" />
                 <span className="pennant-top-badge gold">
@@ -994,10 +1029,20 @@ export function HomeHub({
                   {defeatedBots.size}/{DIFFICULTIES.length}
                 </span>
                 <div className="pennant-art-well">
-                  {speech && previewEnabled && !preferences.reducedFx &&
-                    !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-                    ? <KingPerformance className="pennant-art" speech={speech} />
-                    : <img src="/king/portrait.webp" alt="" draggable={false} className="pennant-art" />}
+                  {speech &&
+                  previewEnabled &&
+                  !preferences.reducedFx &&
+                  !window.matchMedia("(prefers-reduced-motion: reduce)")
+                    .matches ? (
+                    <KingPerformance className="pennant-art" speech={speech} />
+                  ) : (
+                    <img
+                      src="/king/portrait.webp"
+                      alt=""
+                      draggable={false}
+                      className="pennant-art"
+                    />
+                  )}
                 </div>
                 <div className="pennant-plate">
                   <strong>King</strong>
@@ -1010,20 +1055,22 @@ export function HomeHub({
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeRival === 'friend'}
-                aria-pressed={activeRival === 'friend'}
+                aria-selected={activeRival === "friend"}
+                aria-pressed={activeRival === "friend"}
                 data-accent="emerald"
-                className={'pennant-card' + (activeRival === 'friend' ? ' active' : '')}
+                className={
+                  "pennant-card" + (activeRival === "friend" ? " active" : "")
+                }
                 disabled={friend.connecting}
-                onClick={() => selectMode('friend')}
+                onClick={() => selectMode("friend")}
               >
                 <span className="pennant-rod" aria-hidden="true" />
                 <span className="pennant-top-badge violet">
                   <Users />
-                  {options.series ? 'Bo3' : '1v1'}
+                  {options.series ? "Bo3" : "1v1"}
                 </span>
                 <div className="pennant-art-well">
-                  <FriendSquireArt className="pennant-art" />
+                  <ChallengerPortrait character="hood" />
                 </div>
                 <div className="pennant-plate">
                   <strong>Friend</strong>
@@ -1034,12 +1081,14 @@ export function HomeHub({
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeRival === 'quick'}
-                aria-pressed={activeRival === 'quick'}
+                aria-selected={activeRival === "quick"}
+                aria-pressed={activeRival === "quick"}
                 data-accent="crimson"
-                className={'pennant-card' + (activeRival === 'quick' ? ' active' : '')}
+                className={
+                  "pennant-card" + (activeRival === "quick" ? " active" : "")
+                }
                 disabled={friend.connecting}
-                onClick={() => selectMode('quick')}
+                onClick={() => selectMode("quick")}
               >
                 <span className="pennant-rod" aria-hidden="true" />
                 <span className="pennant-top-badge live">
@@ -1049,7 +1098,7 @@ export function HomeHub({
                     : `${presence?.online ?? 1} Live`}
                 </span>
                 <div className="pennant-art-well">
-                  <ArenaChallengerArt className="pennant-art" />
+                  <ChallengerPortrait character="detective" />
                 </div>
                 <div className="pennant-plate">
                   <strong>Anyone</strong>
@@ -1062,17 +1111,21 @@ export function HomeHub({
             {queued ? (
               <div className="dash-room-wait loadout-wait-box">
                 <p className="dash-well-lbl">
-                  {matchType} match · {rated ? 'Ranked PvP' : 'No Elo change'}
+                  {matchType} match · {rated ? "Ranked PvP" : "No Elo change"}
                 </p>
                 <div className="queue-radar" role="status">
                   <Globe className="queue-spin" />
                   <strong>Finding opponent… {queueElapsed}s</strong>
                   <small>
-                    {timeBadgeSummary} · {formatSummary} ·{' '}
+                    {timeBadgeSummary} · {formatSummary} ·{" "}
                     {friend.queueStatus?.waitingCount ?? 1} in queue
                   </small>
                 </div>
-                <button type="button" className="danger" onClick={() => friend.cancelQueue()}>
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => friend.cancelQueue()}
+                >
                   <X />
                   Cancel search
                 </button>
@@ -1080,40 +1133,48 @@ export function HomeHub({
             ) : room ? (
               <div className="dash-room-wait loadout-wait-box">
                 <p className="dash-well-lbl">
-                  {matchType} room · You play{' '}
-                  {room.options.playerColor === 'b' ? 'Black' : 'White'}
+                  {matchType} room · You play{" "}
+                  {room.options.playerColor === "b" ? "Black" : "White"}
                 </p>
                 <button
                   type="button"
                   className="room-code"
-                  onClick={() => copy(room.code, 'Code')}
-                  aria-label={'Copy room code ' + room.code}
+                  onClick={() => copy(room.code, "Code")}
+                  aria-label={"Copy room code " + room.code}
                 >
                   {room.code}
-                  {copied === 'Code' ? <Check /> : <Copy />}
+                  {copied === "Code" ? <Check /> : <Copy />}
                 </button>
                 <p role="status" className="dash-room-status">
                   {friend.offline
-                    ? 'Reconnecting…'
-                    : challengeStatus || 'Waiting for your friend to join…'}
+                    ? "Reconnecting…"
+                    : challengeStatus || "Waiting for your friend to join…"}
                 </p>
                 <div className="room-wait-actions">
                   <button
                     type="button"
                     className="primary"
                     onClick={() =>
-                      copy(location.origin + location.pathname + '?room=' + room.code, 'Link')
+                      copy(
+                        location.origin +
+                          location.pathname +
+                          "?room=" +
+                          room.code,
+                        "Link",
+                      )
                     }
                   >
                     <Link />
-                    {copied === 'Link' ? 'Invite link copied!' : 'Copy invite link'}
+                    {copied === "Link"
+                      ? "Invite link copied!"
+                      : "Copy invite link"}
                   </button>
                   <button
                     type="button"
                     className="danger"
                     onClick={() => {
                       friend.leave();
-                      setCopied('');
+                      setCopied("");
                     }}
                   >
                     <X />
@@ -1126,8 +1187,12 @@ export function HomeHub({
                 {/* Always-Visible Morphing Pill Strip */}
                 <div className="morph-loadout-strip" inert={friend.connecting}>
                   {/* Morphing Left Group: King Difficulty OR Speed Presets */}
-                  {activeRival === 'bot' && (
-                    <div className="morph-pill-group tier-choices" role="group" aria-label="King difficulty">
+                  {activeRival === "bot" && (
+                    <div
+                      className="morph-pill-group tier-choices"
+                      role="group"
+                      aria-label="King difficulty"
+                    >
                       <span className="morph-lbl">Difficulty</span>
                       {DIFFICULTIES.map((d) => {
                         const elo = KING_RATINGS[d.value];
@@ -1136,10 +1201,12 @@ export function HomeHub({
                           <button
                             key={d.value}
                             type="button"
-                            className={'morph-pill' + (beaten ? ' beaten' : '')}
+                            className={"morph-pill" + (beaten ? " beaten" : "")}
                             aria-pressed={options.difficulty === d.value}
-                            title={`${d.value} · ${elo} Elo${beaten ? ' · Defeated' : ''}`}
-                            onClick={() => setOptions({ ...options, difficulty: d.value })}
+                            title={`${d.value} · ${elo} Elo${beaten ? " · Defeated" : ""}`}
+                            onClick={() =>
+                              setOptions({ ...options, difficulty: d.value })
+                            }
                           >
                             {beaten && <Check className="beaten-ico" />}
                             <span>{d.label}</span>
@@ -1150,9 +1217,13 @@ export function HomeHub({
                     </div>
                   )}
 
-                  <div className="morph-pill-group speed-choices" role="group" aria-label="Time control">
+                  <div
+                    className="morph-pill-group speed-choices"
+                    role="group"
+                    aria-label="Time control"
+                  >
                     <span className="morph-lbl">Time control</span>
-                    {(activeRival === 'bot'
+                    {(activeRival === "bot"
                       ? SPEED_PRESETS.filter((p) => p.increment === 0)
                       : visibleSpeeds
                     ).map((t) => {
@@ -1176,14 +1247,22 @@ export function HomeHub({
                           }
                         >
                           <span>{t.label}</span>
-                          <small>{t.seconds ? getSpeedCategory(t.seconds) : 'No clock'}</small>
+                          <small>
+                            {t.seconds
+                              ? getSpeedCategory(t.seconds)
+                              : "No clock"}
+                          </small>
                         </button>
                       );
                     })}
                   </div>
 
                   {/* Right Modifiers: Series Format + Rated/Auto-Flip + Side */}
-                  <div className="morph-pill-group morph-modifiers" role="group" aria-label="Match rules">
+                  <div
+                    className="morph-pill-group morph-modifiers"
+                    role="group"
+                    aria-label="Match rules"
+                  >
                     <button
                       type="button"
                       className="morph-pill"
@@ -1195,35 +1274,41 @@ export function HomeHub({
                       {formatSummary}
                     </button>
 
-                    {(activeRival === 'friend' || activeRival === 'quick') && (
+                    {(activeRival === "friend" || activeRival === "quick") && (
                       <button
                         type="button"
                         className="morph-pill"
                         aria-pressed={Boolean(options.rated)}
-                        onClick={() => setOptions({ ...options, rated: !options.rated })}
+                        onClick={() =>
+                          setOptions({ ...options, rated: !options.rated })
+                        }
                         title={
                           options.rated
-                            ? 'Rated match — counts toward your PvP Elo'
-                            : 'Normal match — no Elo change'
+                            ? "Rated match — counts toward your PvP Elo"
+                            : "Normal match — no Elo change"
                         }
                       >
                         {options.rated ? <Trophy /> : <ShieldCheck />}
-                        {options.rated ? 'Rated' : 'Normal'}
+                        {options.rated ? "Rated" : "Normal"}
                       </button>
                     )}
 
-                    {activeRival === 'solo' && (
+                    {activeRival === "solo" && (
                       <button
                         type="button"
                         className="morph-pill"
                         aria-pressed={preferences.autoFlipSolo}
                         onClick={() =>
-                          onUpdatePreferences({ autoFlipSolo: !preferences.autoFlipSolo })
+                          onUpdatePreferences({
+                            autoFlipSolo: !preferences.autoFlipSolo,
+                          })
                         }
                         title="Flip board automatically after each move"
                       >
                         <RotateCcw />
-                        {preferences.autoFlipSolo ? 'Auto-Flip On' : 'Auto-Flip Off'}
+                        {preferences.autoFlipSolo
+                          ? "Auto-Flip On"
+                          : "Auto-Flip Off"}
                       </button>
                     )}
 
@@ -1232,21 +1317,29 @@ export function HomeHub({
                         type="button"
                         className="morph-pill side-cycle-pill"
                         onClick={cycleSideChoice}
-                        title={`Play as ${sideChoice === 'w' ? 'White' : sideChoice === 'b' ? 'Black' : 'Random'} (click to cycle)`}
-                        aria-label={`Play as ${sideChoice === 'w' ? 'White' : sideChoice === 'b' ? 'Black' : 'Random'}`}
+                        title={`Play as ${sideChoice === "w" ? "White" : sideChoice === "b" ? "Black" : "Random"} (click to cycle)`}
+                        aria-label={`Play as ${sideChoice === "w" ? "White" : sideChoice === "b" ? "Black" : "Random"}`}
                       >
-                        {sideChoice === 'random' ? (
+                        {sideChoice === "random" ? (
                           <Shuffle />
                         ) : (
                           <img
                             className="side-chip-piece"
-                            src={getPieceAssetPath(sideChoice, 'k', preferences.pieceSet)}
+                            src={getPieceAssetPath(
+                              sideChoice,
+                              "k",
+                              preferences.pieceSet,
+                            )}
                             alt=""
                             draggable={false}
                           />
                         )}
                         <span>
-                          {sideChoice === 'w' ? 'White' : sideChoice === 'b' ? 'Black' : 'Random'}
+                          {sideChoice === "w"
+                            ? "White"
+                            : sideChoice === "b"
+                              ? "Black"
+                              : "Random"}
                         </span>
                       </button>
                     )}
@@ -1274,18 +1367,31 @@ export function HomeHub({
             )}
 
             {/* Bottom Utility Strip: Opening Trap + Relocated Board Theme & Piece Style Pills */}
-            <footer className="duel-utility-strip" aria-label="Loadout and board appearance">
+            <footer
+              className="duel-utility-strip"
+              aria-label="Loadout and board appearance"
+            >
               <div className="duel-util-left">
                 {equippedTrap ? (
-                  <div className={'util-trap-pill' + (isRatedSetup ? ' muted' : '')}>
+                  <div
+                    className={
+                      "util-trap-pill" + (isRatedSetup ? " muted" : "")
+                    }
+                  >
                     <img
-                      src={getPieceAssetPath(equippedTrap.side, 'n', preferences.pieceSet)}
+                      src={getPieceAssetPath(
+                        equippedTrap.side,
+                        "n",
+                        preferences.pieceSet,
+                      )}
                       alt=""
                       draggable={false}
                     />
                     <span className="util-trap-text">
                       <strong>{equippedTrap.name}</strong>
-                      <small>{isRatedSetup ? 'Off in Rated' : 'Trap Ready'}</small>
+                      <small>
+                        {isRatedSetup ? "Off in Rated" : "Trap Ready"}
+                      </small>
                     </span>
                     {onOpenTrapPicker && (
                       <button
@@ -1309,7 +1415,11 @@ export function HomeHub({
                     )}
                   </div>
                 ) : onOpenTrapPicker ? (
-                  <button type="button" className="util-pill" onClick={onOpenTrapPicker}>
+                  <button
+                    type="button"
+                    className="util-pill"
+                    onClick={onOpenTrapPicker}
+                  >
                     <span>Equip Opening Trap</span>
                     <ChevronRight />
                   </button>
@@ -1323,16 +1433,23 @@ export function HomeHub({
                   onClick={cycleBoardTheme}
                   title={
                     ownedBoardThemes.length > 1
-                      ? 'Cycle unlocked board themes'
-                      : 'Unlock more board themes in Shop'
+                      ? "Cycle unlocked board themes"
+                      : "Unlock more board themes in Shop"
                   }
                 >
                   <span
                     className="util-board-swatch"
-                    style={{ background: currentBoardTheme?.swatch?.[1] ?? '#B67D4B' }}
+                    style={{
+                      background: currentBoardTheme?.swatch?.[1] ?? "#B67D4B",
+                    }}
                     aria-hidden="true"
                   />
-                  <span>{currentBoardTheme?.value === 'ivory' ? 'Ivory' : currentBoardTheme?.name.split(' ')[0] ?? 'Ivory'} Board</span>
+                  <span>
+                    {currentBoardTheme?.value === "ivory"
+                      ? "Ivory"
+                      : (currentBoardTheme?.name.split(" ")[0] ?? "Ivory")}{" "}
+                    Board
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1341,19 +1458,37 @@ export function HomeHub({
                   title="Switch chess piece style"
                 >
                   <img
-                    src={getPieceAssetPath('w', 'n', preferences.pieceSet)}
+                    src={getPieceAssetPath("w", "n", preferences.pieceSet)}
                     alt=""
                     draggable={false}
                     className="util-piece-ico"
                   />
-                  <span>{currentSet.label.split(' ')[0]}</span>
+                  <span>{currentSet.label.split(" ")[0]}</span>
                 </button>
               </div>
             </footer>
           </div>
 
-          {/* RIGHT COLUMN: Live Match History (+ PGN/FEN) & Daily Quests + 6-Char Room Code */}
-          <aside className="pennant-right-rail" aria-label="Match history and daily quests">
+          {/* RIGHT COLUMN: Friends & Player Search + Live Match History + Daily Quests */}
+          <aside
+            className="pennant-right-rail"
+            aria-label="Friends, match history, and daily quests"
+          >
+            {/* Friends & Live Player Search Card */}
+            <FriendsHubCard
+              account={account}
+              refreshSignal={combinedFriendsRefresh}
+              onViewProfile={(idOrUsername) => onViewPlayer?.(idOrUsername)}
+              onChallengeFriend={handleChallengeFriend}
+              onSpectate={handleSpectateRoom}
+              onOpenAuth={onOpenAuth}
+              onFriendsChanged={() => {
+                setLocalFriendsRefresh((n) => n + 1);
+                onFriendsChanged?.();
+                void refreshPresence();
+              }}
+            />
+
             {/* Live Match History Card with PGN / FEN Link */}
             <div className="dash-card dash-history-card">
               <div className="dash-card-head">
@@ -1374,7 +1509,7 @@ export function HomeHub({
                   <button
                     type="button"
                     className="duel-head-pill"
-                    onClick={() => onOpenSection('Profile')}
+                    onClick={() => onOpenSection("Profile")}
                     title="Open full Profile & Match History"
                   >
                     All
@@ -1389,8 +1524,8 @@ export function HomeHub({
                   <div>
                     <strong>No duels recorded yet</strong>
                     <p>
-                      Challenge King, a friend, or an online rival—your recent results and 1-click
-                      Stockfish reviews appear here.
+                      Challenge King, a friend, or an online rival—your recent
+                      results and 1-click Stockfish reviews appear here.
                     </p>
                   </div>
                 </div>
@@ -1398,15 +1533,21 @@ export function HomeHub({
                 <div className="hub-history-list">
                   {recentDuels.map((row) => (
                     <div key={row.id} className="hub-history-row">
-                      <span className={'hub-wl-badge ' + row.outcome}>
-                        {row.outcome === 'win' ? 'W' : row.outcome === 'loss' ? 'L' : 'D'}
+                      <span className={"hub-wl-badge " + row.outcome}>
+                        {row.outcome === "win"
+                          ? "W"
+                          : row.outcome === "loss"
+                            ? "L"
+                            : "D"}
                       </span>
                       <div className="hub-history-meta">
                         <strong>vs {row.opponent}</strong>
                         <small>{row.subtitle}</small>
                       </div>
                       <div className="hub-history-right">
-                        <span className={'hub-delta-tag ' + row.badgeTone}>{row.badge}</span>
+                        <span className={"hub-delta-tag " + row.badgeTone}>
+                          {row.badge}
+                        </span>
                         {row.canReview && (
                           <button
                             type="button"
@@ -1468,7 +1609,11 @@ export function HomeHub({
                       type="button"
                       className="dash-pager-btn !w-7 !h-7 !min-h-7 !p-0 rounded-lg"
                       disabled={safeQuestPage >= questTotalPages - 1}
-                      onClick={() => setQuestPage((p) => Math.min(questTotalPages - 1, p + 1))}
+                      onClick={() =>
+                        setQuestPage((p) =>
+                          Math.min(questTotalPages - 1, p + 1),
+                        )
+                      }
                       aria-label="Next quests"
                     >
                       <ChevronRight />
@@ -1479,7 +1624,10 @@ export function HomeHub({
 
               <div className="hub-quest-stack">
                 {visibleHubQuests.map((q) => {
-                  const current = Math.min(q.target, progression.questProgress[q.id] ?? 0);
+                  const current = Math.min(
+                    q.target,
+                    progression.questProgress[q.id] ?? 0,
+                  );
                   const completed = current >= q.target;
                   const claimed = progression.claimedQuests.includes(q.id);
                   const pct = Math.round((current / q.target) * 100);
@@ -1488,7 +1636,8 @@ export function HomeHub({
                     <div
                       key={q.id}
                       className={
-                        'dash-quest-item' + (claimed ? ' claimed' : completed ? ' done' : '')
+                        "dash-quest-item" +
+                        (claimed ? " claimed" : completed ? " done" : "")
                       }
                     >
                       <div className="dash-quest-info">
@@ -1498,7 +1647,11 @@ export function HomeHub({
                             {current}/{q.target}
                           </span>
                         </div>
-                        <progress value={pct} max={100} aria-label={`${q.title} progress`} />
+                        <progress
+                          value={pct}
+                          max={100}
+                          aria-label={`${q.title} progress`}
+                        />
                         <div className="dash-quest-rewards">
                           {(claimed || completed) && <span>+{q.xp} XP</span>}
                           <span>
@@ -1520,7 +1673,12 @@ export function HomeHub({
                         <button
                           type="button"
                           className="primary dash-quest-claim"
-                          onClick={(e) => onClaimQuest(q.id, getElementCenter(e.currentTarget))}
+                          onClick={(e) =>
+                            onClaimQuest(
+                              q.id,
+                              getElementCenter(e.currentTarget),
+                            )
+                          }
                         >
                           <Gift />
                           Claim
@@ -1541,14 +1699,20 @@ export function HomeHub({
                     placeholder="ROOM CODE"
                     maxLength={6}
                     value={code}
-                    onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                    onChange={(e) =>
+                      setCode(
+                        e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""),
+                      )
+                    }
                   />
                   <button
                     type="submit"
                     className="soft dash-join-btn"
-                    disabled={code.length !== 6 || friend.connecting || queued || !!room}
+                    disabled={
+                      code.length !== 6 || friend.connecting || queued || !!room
+                    }
                   >
-                    {friend.connecting ? 'Joining…' : 'Join'}
+                    {friend.connecting ? "Joining…" : "Join"}
                   </button>
                 </div>
               </form>
@@ -1560,13 +1724,17 @@ export function HomeHub({
       {friend.ratedInvite && (
         <Dialog title="Join a rated room?" onClose={friend.leave}>
           <p>
-            Room {friend.ratedInvite} affects your PvP rank. In best of three, Elo changes once when
-            a player wins twice.
+            Room {friend.ratedInvite} affects your PvP rank. In best of three,
+            Elo changes once when a player wins twice.
           </p>
           <button
             className="primary"
             onClick={() =>
-              friend.enter(name, { ...options, mode: 'friend', rated: true }, friend.ratedInvite)
+              friend.enter(
+                name,
+                { ...options, mode: "friend", rated: true },
+                friend.ratedInvite,
+              )
             }
           >
             <Trophy /> Join Rated
@@ -1578,7 +1746,10 @@ export function HomeHub({
       )}
 
       {importOpen && (
-        <ImportAnalysisDialog preferences={preferences} onClose={() => setImportOpen(false)} />
+        <ImportAnalysisDialog
+          preferences={preferences}
+          onClose={() => setImportOpen(false)}
+        />
       )}
 
       {reviewMatch && (
@@ -1601,7 +1772,11 @@ export function HomeHub({
             onSpectate={handleSpectateRoom}
             onChallengeFriend={handleChallengeFriend}
             onOpenAuth={onOpenAuth}
-            onPresenceDirty={() => void refreshPresence()}
+            onPresenceDirty={() => {
+              setLocalFriendsRefresh((n) => n + 1);
+              onFriendsChanged?.();
+              void refreshPresence();
+            }}
           />
         </Suspense>
       )}

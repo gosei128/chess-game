@@ -1245,3 +1245,109 @@ test('Presence, live spectate list, friendships, and direct friend challenges wo
     await env.cleanup();
   }
 });
+
+test('Player search, public profile + achievements view, and add-friend from viewed profile work end-to-end', async () => {
+  const env = await startTestServer();
+  try {
+    const regViewer = env.store.registerAccount({
+      username: 'ScoutViewer',
+      email: 'scout.viewer@example.com',
+      passwordHash: 'test-hash-viewer',
+      displayName: 'Scout Viewer',
+    });
+    assert.equal(regViewer.ok, true);
+    if (!regViewer.ok) throw new Error(regViewer.error);
+    const cViewer = `${SESSION_COOKIE_NAME}=${encodeURIComponent(regViewer.sessionToken)}`;
+    const viewerBody = { account: regViewer.account };
+
+    const regTarget = env.store.registerAccount({
+      username: 'GambitHunter',
+      email: 'gambit.hunter@example.com',
+      passwordHash: 'test-hash-target',
+      displayName: 'Gambit Hunter',
+    });
+    assert.equal(regTarget.ok, true);
+    if (!regTarget.ok) throw new Error(regTarget.error);
+    const cTarget = `${SESSION_COOKIE_NAME}=${encodeURIComponent(regTarget.sessionToken)}`;
+    const targetBody = { account: regTarget.account };
+
+    // 1. Search by partial username/name
+    const searchRes = await fetch(`${env.url}/api/users/search?q=Gambit`, {
+      headers: { cookie: cViewer },
+    });
+    assert.equal(searchRes.status, 200);
+    const searchData = (await searchRes.json()) as {
+      ok: boolean;
+      players: Array<{ id: string; username: string | null; nickname: string; friendship: string }>;
+    };
+    assert.equal(searchData.ok, true);
+    const match = searchData.players.find((p) => p.id === targetBody.account.id);
+    assert.ok(match, 'Expected GambitHunter to appear in search results');
+    assert.equal(match.friendship, 'none');
+
+    // 2. View searched player's public profile & achievements (must not leak private fields!)
+    const profRes = await fetch(`${env.url}/api/users/${targetBody.account.id}`, {
+      headers: { cookie: cViewer },
+    });
+    assert.equal(profRes.status, 200);
+    const profData = (await profRes.json()) as {
+      ok: boolean;
+      profile: {
+        id: string;
+        username: string | null;
+        nickname: string;
+        friendship: string;
+        achievements: Array<{ id: string; title: string; unlocked: boolean; progress: number; target: number }>;
+        email?: string;
+        coins?: number;
+      };
+    };
+    assert.equal(profData.ok, true);
+    assert.equal(profData.profile.username, 'GambitHunter');
+    assert.equal(profData.profile.friendship, 'none');
+    assert.equal(profData.profile.email, undefined, 'Private email must never be leaked on public profile');
+    assert.equal(profData.profile.coins, undefined, 'Private coins must never be leaked on public profile');
+    assert.ok(profData.profile.achievements.length >= 6, 'Public profile should return achievements list');
+    const goldAch = profData.profile.achievements.find((a) => a.id === 'gold-contender');
+    assert.ok(goldAch, 'Expected gold-contender achievement entry');
+    assert.equal(goldAch.target, 800);
+    assert.equal(goldAch.progress, Math.min(800, targetBody.account.rating));
+
+    // 3. Add friend directly from the viewed profile
+    const addRes = await fetch(`${env.url}/api/friends/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cViewer },
+      body: JSON.stringify({ userId: targetBody.account.id }),
+    });
+    assert.equal(addRes.status, 200);
+    const addData = (await addRes.json()) as { ok: boolean; status: string };
+    assert.equal(addData.ok, true);
+    assert.equal(addData.status, 'pending');
+
+    // 4. Re-viewing the profile reflects 'outgoing' for viewer and 'incoming' for target
+    const profAfterViewer = (await (
+      await fetch(`${env.url}/api/users/${targetBody.account.id}`, { headers: { cookie: cViewer } })
+    ).json()) as { profile: { friendship: string } };
+    assert.equal(profAfterViewer.profile.friendship, 'outgoing');
+
+    const profFromTarget = (await (
+      await fetch(`${env.url}/api/users/${viewerBody.account.id}`, { headers: { cookie: cTarget } })
+    ).json()) as { profile: { friendship: string } };
+    assert.equal(profFromTarget.profile.friendship, 'incoming');
+
+    // 5. Target accepts from their profile view -> both now see friendship === 'friends'
+    const acceptRes = await fetch(`${env.url}/api/friends/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: cTarget },
+      body: JSON.stringify({ requesterId: viewerBody.account.id, accept: true }),
+    });
+    assert.equal(acceptRes.status, 200);
+
+    const profFriends = (await (
+      await fetch(`${env.url}/api/users/GambitHunter`, { headers: { cookie: cViewer } })
+    ).json()) as { profile: { friendship: string } };
+    assert.equal(profFriends.profile.friendship, 'friends');
+  } finally {
+    await env.cleanup();
+  }
+});

@@ -31,8 +31,8 @@
   border-radius: 10px;
   border: 2px solid var(--border);
   background: var(--surface);
-  box-shadow: 0 3px 0 var(--card-lip);
-  margin-bottom: 3px;
+  box-shadow: 0 4px 0 var(--card-lip);
+  margin-bottom: 4px;
   color: var(--pri-lip);
 }
 .king-listen + .rival-taunt-copy { flex: 1; }
@@ -41,7 +41,7 @@
   border-color: var(--pri);
 }
 .king-listen:enabled:active {
-  transform: translateY(3px);
+  transform: translateY(4px);
   box-shadow: none;
 }
 .king-listen:disabled { opacity: 0.55; }
@@ -157,10 +157,14 @@
   .arena[data-king] {
     --king-height: clamp(94px, 14.8dvh, 134px);
     --king-headroom: calc(var(--king-height) * 0.7);
-    --size: min(calc(100vw - 24px), max(276px, 100dvh - 250px - var(--king-headroom)), 600px);
+    /* Reserve both player rows, controls, gaps and the fixed bottom navigation. */
+    --match-ui: 320px;
+    --round-ui: 48px;
+    --stage-overhead: calc(var(--match-ui) + var(--king-headroom) + env(safe-area-inset-bottom, 0px));
+    --size: min(calc(100vw - 24px), max(260px, 100dvh - var(--stage-overhead)), 600px);
   }
   .arena[data-king][data-series] {
-    --size: min(calc(100vw - 24px), max(276px, 100dvh - 296px - var(--king-headroom)), 600px);
+    --stage-overhead: calc(var(--match-ui) + var(--round-ui) + var(--king-headroom) + env(safe-area-inset-bottom, 0px));
   }
   .king-pennant {
     overflow: hidden;
@@ -178,6 +182,26 @@
   .arena[data-king] .compact .duelist { gap: 6px; }
   .king-speech { padding: 7px 13px; gap: 2px; margin-bottom: 9px; }
   .duel-board > .king-opponent { bottom: calc(100% - 8px); }
+}
+@media (max-width: 880px) and (max-height: 780px) {
+  .arena[data-king] {
+    --match-ui: 258px;
+    --round-ui: 44px;
+    padding-block: 8px 12px;
+  }
+  .arena[data-king] .stage { gap: 6px; }
+  .arena[data-king] .compact .arena-rank-pill { display: none; }
+  .arena[data-king] .compact .time svg:first-child { display: none; }
+}
+@media (max-width: 880px) and (max-height: 625px) {
+  /* The portrait in the player row stays visible when the mascot won't fit. */
+  .arena[data-king] { --king-headroom: 0px; }
+  .arena[data-king] .king-opponent { display: none; }
+}
+@container (max-width: 335px) {
+  .arena[data-king] .compact .arena-rank-tier { display: none; }
+  .arena[data-king] .compact .time svg:first-child { display: none; }
+  .arena[data-king] .compact .time { padding-inline: 6px; font-size: 16px; }
 }
 @media (max-width: 440px) {
   .king-setup-head { flex-wrap: wrap; }

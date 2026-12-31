@@ -34,12 +34,14 @@ export function LeaderboardsPage({
   progression,
   name,
   onOpenAuth,
+  onViewPlayer,
 }: {
   profile: ArcadeProfile;
   account: AccountProfile | null;
   progression: ProgressionState;
   name: string;
   onOpenAuth?: (mode: AuthModalMode) => void;
+  onViewPlayer?: (idOrUsername: string) => void;
 }) {
   const [pool, setPool] = useState<LeaderboardPool>('pvp');
   const [liveEntries, setLiveEntries] = useState<LeaderboardEntry[] | null>(null);
@@ -171,6 +173,10 @@ export function LeaderboardsPage({
                 <article
                   key={entry.id}
                   className={'lb-podium-card ' + placeClass + (entry.isYou ? ' mine' : '')}
+                  style={onViewPlayer && !entry.isYou ? { cursor: 'pointer' } : undefined}
+                  onClick={() => {
+                    if (onViewPlayer && !entry.isYou) onViewPlayer(entry.id);
+                  }}
                 >
                   <span className={'lb-place-badge ' + placeClass}>
                     {entry.rank === 1 && <Crown />} #{entry.rank}
@@ -214,7 +220,14 @@ export function LeaderboardsPage({
               </p>
             )}
             {restRows.map((row) => (
-              <div key={row.id} className={'standing' + (row.isYou ? ' mine' : '')}>
+              <div
+                key={row.id}
+                className={'standing' + (row.isYou ? ' mine' : '')}
+                style={onViewPlayer && !row.isYou ? { cursor: 'pointer' } : undefined}
+                onClick={() => {
+                  if (onViewPlayer && !row.isYou) onViewPlayer(row.id);
+                }}
+              >
                 <strong>#{row.rank}</strong>
                 <RankBadge rating={row.rating} size={42} />
                 <div>
@@ -239,7 +252,10 @@ export function LeaderboardsPage({
                       type="button"
                       className="lb-add-friend-btn"
                       disabled={Boolean(friendStates[row.id])}
-                      onClick={() => void handleAddLeaderboardPlayer(row.id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleAddLeaderboardPlayer(row.id);
+                      }}
                       title={
                         isGuestViewer
                           ? 'Sign up free to add friends'

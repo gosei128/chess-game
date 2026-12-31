@@ -459,6 +459,48 @@ export async function handleApiRequest(
     return true;
   }
 
+  // ---- Search Registered Players (by @username or nickname) ----
+  if (method === 'GET' && url === '/api/users/search') {
+    const account = store.resolveSession(rawToken);
+    const qStr = rawUrl.includes('?') ? rawUrl.slice(rawUrl.indexOf('?') + 1) : '';
+    const params = new URLSearchParams(qStr);
+    const query = (params.get('q') ?? '').trim();
+    const limit = Math.min(20, Math.max(1, Number(params.get('limit') || 10) || 10));
+    const roomsHandle = getRooms();
+    const players = store.searchPlayers(
+      query,
+      account?.id ?? null,
+      (userId) => {
+        const activeRoomCode = roomsHandle?.getActiveRoomForUser(userId) ?? null;
+        if (activeRoomCode) return { status: 'in-match', activeRoomCode };
+        if (presenceHub.isUserOnline(userId)) return { status: 'online', activeRoomCode: null };
+        return { status: 'offline', activeRoomCode: null };
+      },
+      limit,
+    );
+    sendJson(res, 200, { ok: true, players });
+    return true;
+  }
+
+  // ---- View Public Player Profile & Achievements (by userId or @username) ----
+  if (method === 'GET' && url.startsWith('/api/users/') && url !== '/api/users/search') {
+    const account = store.resolveSession(rawToken);
+    const identifier = decodeURIComponent(url.slice('/api/users/'.length));
+    const roomsHandle = getRooms();
+    const profile = store.getPublicPlayerProfile(identifier, account?.id ?? null, (userId) => {
+      const activeRoomCode = roomsHandle?.getActiveRoomForUser(userId) ?? null;
+      if (activeRoomCode) return { status: 'in-match', activeRoomCode };
+      if (presenceHub.isUserOnline(userId)) return { status: 'online', activeRoomCode: null };
+      return { status: 'offline', activeRoomCode: null };
+    });
+    if (!profile) {
+      sendJson(res, 404, { ok: false, error: 'Player profile not found.' });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, profile });
+    return true;
+  }
+
   // ---- Friends List + Live Status ----
   if (method === 'GET' && url === '/api/friends') {
     const account = store.resolveSession(rawToken);

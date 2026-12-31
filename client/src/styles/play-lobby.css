@@ -310,6 +310,16 @@
   transform: translateY(-2px) scale(1.04);
 }
 
+.pennant-art.challenger-portrait {
+  width: auto;
+  overflow: hidden;
+  transform-origin: center bottom;
+}
+
+.pennant-card:is(:hover, .active) .challenger-portrait {
+  transform: scale(1.04);
+}
+
 .pennant-plate {
   position: relative;
   z-index: 2;
@@ -748,6 +758,8 @@
 
 .hub-history-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 9px;
 }
 
@@ -756,6 +768,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   padding: 10px 12px;
   border-radius: 14px;
   border: 2px solid var(--border);

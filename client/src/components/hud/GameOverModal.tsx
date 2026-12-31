@@ -208,7 +208,7 @@ export function GameOverModal({
             <h2>{title}</h2>
             <p className="trophy-sub">
               {REASON_LABELS[result.reason].toLowerCase().replace(/^./, (s) => s.toUpperCase())}
-              {score && ` · ${score} series`}
+              {score && <> · <span className="trophy-series">{score} series</span></>}
               {rated === false && ' · Normal'}
               {rated && !complete && ' · Elo after series'}
               {rated && complete && (eloDelta == null ? ' · No Elo change' : ' · Rated')}

@@ -17,9 +17,13 @@ import type {
   FriendPresenceStatus,
   FriendRequestEntry,
   FriendsOverview,
+  FriendshipStatus,
   LeaderboardEntry,
   MatchSummary,
+  PlayerAchievement,
+  PlayerSearchResult,
   PoolRatingSummary,
+  PublicPlayerProfile,
   UserKind,
   UserPlan,
 } from '@arcade-chess/shared';
@@ -1910,6 +1914,229 @@ export class AccountStore {
         WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)
       `)
       .run(userId, otherId, otherId, userId);
+  }
+
+  getFriendshipStatus(viewerId: string | null, targetId: string): FriendshipStatus {
+    if (!viewerId) return 'none';
+    if (viewerId === targetId) return 'self';
+    const row = this.db
+      .prepare(`
+        SELECT requester_id, addressee_id, status FROM friendships
+        WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)
+        LIMIT 1
+      `)
+      .get(viewerId, targetId, targetId, viewerId) as
+      | { requester_id: string; addressee_id: string; status: 'pending' | 'accepted' }
+      | undefined;
+    if (!row) return 'none';
+    if (row.status === 'accepted') return 'friends';
+    return row.requester_id === viewerId ? 'outgoing' : 'incoming';
+  }
+
+  private buildAchievements(profile: AccountProfile): PlayerAchievement[] {
+    const totalGames = profile.wins + profile.losses + profile.draws;
+    const peak = Math.max(profile.rating, profile.peakRating);
+    return [
+      {
+        id: 'first-blood',
+        title: 'First Victory',
+        description: 'Win your first recorded match in the arena.',
+        icon: 'swords',
+        unlocked: profile.wins >= 1,
+        progress: Math.min(1, profile.wins),
+        target: 1,
+        tier: 'bronze',
+      },
+      {
+        id: 'hot-streak',
+        title: 'Hot Streak',
+        description: 'String together 3 consecutive wins.',
+        icon: 'flame',
+        unlocked: profile.bestStreak >= 3,
+        progress: Math.min(3, profile.bestStreak),
+        target: 3,
+        tier: 'silver',
+      },
+      {
+        id: 'arena-regular',
+        title: 'Arena Regular',
+        description: 'Complete 10 chess duels.',
+        icon: 'shield',
+        unlocked: totalGames >= 10,
+        progress: Math.min(10, totalGames),
+        target: 10,
+        tier: 'silver',
+      },
+      {
+        id: 'gold-contender',
+        title: 'Gold Contender',
+        description: 'Reach 800+ peak Elo rating.',
+        icon: 'star',
+        unlocked: peak >= 800,
+        progress: Math.min(800, peak),
+        target: 800,
+        tier: 'gold',
+      },
+      {
+        id: 'platinum-tactician',
+        title: 'Platinum Tactician',
+        description: 'Climb to 1,100+ peak Elo rating.',
+        icon: 'trophy',
+        unlocked: peak >= 1100,
+        progress: Math.min(1100, peak),
+        target: 1100,
+        tier: 'gold',
+      },
+      {
+        id: 'grandmaster-summit',
+        title: 'Grandmaster Summit',
+        description: 'Reach 2,000+ peak Elo rating.',
+        icon: 'crown',
+        unlocked: peak >= 2000,
+        progress: Math.min(2000, peak),
+        target: 2000,
+        tier: 'diamond',
+      },
+    ];
+  }
+
+  searchPlayers(
+    query: string,
+    viewerId: string | null,
+    getPresence: (userId: string) => { status: FriendPresenceStatus; activeRoomCode?: string | null },
+    limit = 10,
+  ): PlayerSearchResult[] {
+    const clean = query.trim().replace(/^@+/, '');
+    const safeLimit = Math.min(20, Math.max(1, limit));
+    const likeTerm = `%${clean.toLowerCase()}%`;
+    const prefixTerm = `${clean.toLowerCase()}%`;
+
+    const rows = (
+      clean.length === 0
+        ? this.db
+            .prepare(`
+              SELECT u.id, u.username, u.display_name, u.champion, u.level,
+                     COALESCE(r.wins, 0) AS wins, COALESCE(r.losses, 0) AS losses,
+                     COALESCE(r.draws, 0) AS draws, u.is_seed, COALESCE(r.elo, ?) AS elo
+              FROM users u
+              LEFT JOIN ratings r ON r.user_id = u.id AND r.pool = 'pvp'
+              WHERE u.kind = 'registered' AND (? IS NULL OR u.id != ?)
+              ORDER BY u.is_seed ASC, elo DESC, wins DESC
+              LIMIT ?
+            `)
+            .all(DEFAULT_RATING, viewerId, viewerId, safeLimit)
+        : this.db
+            .prepare(`
+              SELECT u.id, u.username, u.display_name, u.champion, u.level,
+                     COALESCE(r.wins, 0) AS wins, COALESCE(r.losses, 0) AS losses,
+                     COALESCE(r.draws, 0) AS draws, u.is_seed, COALESCE(r.elo, ?) AS elo
+              FROM users u
+              LEFT JOIN ratings r ON r.user_id = u.id AND r.pool = 'pvp'
+              WHERE u.kind = 'registered'
+                AND (? IS NULL OR u.id != ?)
+                AND (LOWER(COALESCE(u.username, '')) LIKE ? OR LOWER(u.display_name) LIKE ?)
+              ORDER BY
+                CASE
+                  WHEN LOWER(COALESCE(u.username, '')) = LOWER(?) THEN 0
+                  WHEN LOWER(u.display_name) = LOWER(?) THEN 1
+                  WHEN LOWER(COALESCE(u.username, '')) LIKE ? THEN 2
+                  WHEN LOWER(u.display_name) LIKE ? THEN 3
+                  ELSE 4
+                END,
+                u.is_seed ASC,
+                elo DESC
+              LIMIT ?
+            `)
+            .all(
+              DEFAULT_RATING,
+              viewerId,
+              viewerId,
+              likeTerm,
+              likeTerm,
+              clean,
+              clean,
+              prefixTerm,
+              prefixTerm,
+              safeLimit,
+            )
+    ) as Array<{
+      id: string;
+      username: string | null;
+      display_name: string;
+      champion: number;
+      level: number;
+      wins: number;
+      losses: number;
+      draws: number;
+      is_seed: number;
+      elo: number;
+    }>;
+
+    return rows.map((r) => ({
+      id: r.id,
+      username: r.username,
+      nickname: r.display_name,
+      champion: r.champion,
+      rating: r.elo,
+      tier: ratingToTier(r.elo),
+      level: r.level,
+      wins: r.wins,
+      losses: r.losses,
+      draws: r.draws,
+      status: getPresence(r.id).status,
+      friendship: this.getFriendshipStatus(viewerId, r.id),
+      isSeed: r.is_seed === 1,
+    }));
+  }
+
+  getPublicPlayerProfile(
+    identifier: string,
+    viewerId: string | null,
+    getPresence: (userId: string) => { status: FriendPresenceStatus; activeRoomCode?: string | null },
+  ): PublicPlayerProfile | null {
+    const clean = identifier.trim().replace(/^@+/, '');
+    if (!clean) return null;
+
+    const row = this.db
+      .prepare(`
+        SELECT id, is_seed FROM users
+        WHERE id = ? OR LOWER(COALESCE(username, '')) = LOWER(?)
+        LIMIT 1
+      `)
+      .get(clean, clean) as { id: string; is_seed: number } | undefined;
+
+    if (!row) return null;
+    const profile = this.getAccountProfile(row.id, false);
+    if (!profile) return null;
+
+    const pres = getPresence(row.id);
+    return {
+      id: profile.id,
+      kind: profile.kind,
+      username: profile.username,
+      nickname: profile.nickname,
+      champion: profile.champion,
+      rating: profile.rating,
+      peakRating: profile.peakRating,
+      gamesPlayed: profile.gamesPlayed,
+      provisional: profile.provisional,
+      tier: profile.tier,
+      botRating: profile.botRating,
+      poolRatings: profile.poolRatings ?? {},
+      level: profile.level,
+      wins: profile.wins,
+      losses: profile.losses,
+      draws: profile.draws,
+      winStreak: profile.winStreak,
+      bestStreak: profile.bestStreak,
+      createdAt: profile.createdAt ?? profile.updatedAt,
+      status: pres.status,
+      activeRoomCode: pres.activeRoomCode ?? null,
+      friendship: this.getFriendshipStatus(viewerId, row.id),
+      isSeed: row.is_seed === 1,
+      recentMatches: this.getRecentMatches(row.id, 6),
+      achievements: this.buildAchievements(profile),
+    };
   }
 
   pruneInactiveGuests(maxAgeMs = 30 * 24 * 60 * 60 * 1000): { sessionsDeleted: number; guestsDeleted: number } {

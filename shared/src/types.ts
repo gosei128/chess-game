@@ -352,3 +352,65 @@ export interface PresenceSnapshot {
   incomingChallenges: FriendChallenge[];
   updatedAt: number;
 }
+
+export type FriendshipStatus = 'none' | 'friends' | 'outgoing' | 'incoming' | 'self';
+
+export interface PlayerSearchResult {
+  id: string;
+  username: string | null;
+  nickname: string;
+  champion: number;
+  rating: number;
+  tier: string;
+  level: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  status: FriendPresenceStatus;
+  friendship: FriendshipStatus;
+  isSeed?: boolean;
+}
+
+export interface PlayerAchievement {
+  id: string;
+  title: string;
+  description: string;
+  icon: 'trophy' | 'flame' | 'crown' | 'swords' | 'shield' | 'star';
+  unlocked: boolean;
+  progress: number;
+  target: number;
+  tier: 'bronze' | 'silver' | 'gold' | 'diamond';
+}
+
+export interface PublicPlayerProfile {
+  id: string;
+  kind: UserKind;
+  username: string | null;
+  nickname: string;
+  champion: number;
+  rating: number;
+  peakRating: number;
+  gamesPlayed: number;
+  provisional: boolean;
+  tier: string;
+  botRating: number;
+  poolRatings: {
+    bullet?: PoolRatingSummary;
+    blitz?: PoolRatingSummary;
+    series?: PoolRatingSummary;
+    bot?: PoolRatingSummary;
+  };
+  level: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  winStreak: number;
+  bestStreak: number;
+  createdAt: number;
+  status: FriendPresenceStatus;
+  activeRoomCode?: string | null;
+  friendship: FriendshipStatus;
+  isSeed?: boolean;
+  recentMatches: MatchSummary[];
+  achievements: PlayerAchievement[];
+}

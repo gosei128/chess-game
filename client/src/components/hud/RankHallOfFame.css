@@ -1,27 +1,24 @@
 /* ==========================================================================
-   Hall of Fame of Ranks — Option B: Royal Ascension Corridor (7 Pillars)
+   Hall of Fame of Ranks — Royal Ascension Corridor (Grandmaster Ivory Flat Kit)
    ========================================================================== */
 
 dialog.dialog-hof {
   width: min(100% - 24px, 980px);
   max-height: min(94dvh, 660px);
-  overflow: auto;
+  overflow: visible;
 }
 
 dialog.dialog-hof .sheet {
   padding: 18px 18px 16px;
   gap: 0;
-  background:
-    var(--surface);
+  background: var(--surface) !important;
 }
 
 .hof-corridor-shell {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: 13px;
 }
 
-/* Header */
 .hof-header {
   display: flex;
   align-items: center;
@@ -40,9 +37,9 @@ dialog.dialog-hof .sheet {
   align-items: center;
   gap: 5px;
   font: 800 10.5px / 1 var(--font-mono);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--gold);
+  color: var(--pri);
 }
 
 .hof-kicker svg {
@@ -53,8 +50,9 @@ dialog.dialog-hof .sheet {
 .hof-header h2 {
   margin: 0;
   font: 400 26px / 1.06 var(--font-display);
-  letter-spacing: 0.015em;
+  letter-spacing: 0.01em;
   color: var(--text);
+  text-shadow: none;
 }
 
 .hof-header-right {
@@ -68,16 +66,16 @@ dialog.dialog-hof .sheet {
   align-items: center;
   gap: 7px;
   padding: 5px 11px 5px 7px;
-  border-radius: 11px;
-  border: 2px solid var(--rank-c, var(--gold));
-  background: var(--surface);
-  box-shadow: 0 4px 0 var(--card-lip);
+  border-radius: 12px;
+  border: 2px solid var(--pri);
+  background: var(--pri-tint);
+  box-shadow: 0 3px 0 var(--pri-lip);
   font: 800 12px / 1 var(--font-mono);
   color: var(--text);
 }
 
 .hof-you-pill small {
-  color: var(--pri-lip);
+  color: var(--pri);
   font: 800 11.5px / 1 var(--font-mono);
 }
 
@@ -89,7 +87,7 @@ dialog.dialog-hof .sheet {
   flex: none;
 }
 
-/* 7-Pillar Ascending Corridor */
+/* 7-Pillar Ascending Corridor (Sunlit Flat Gallery) */
 .hof-corridor {
   list-style: none;
   margin: 0;
@@ -98,10 +96,10 @@ dialog.dialog-hof .sheet {
   gap: 8px;
   align-items: end;
   padding: 20px 11px 11px;
-  border-radius: 16px;
+  border-radius: 18px;
   border: 2px solid var(--border);
-  background:
-    var(--surface-2);
+  background: var(--surface-2);
+  box-shadow: none;
 }
 
 .hof-corridor > li {
@@ -119,54 +117,54 @@ dialog.dialog-hof .sheet {
   gap: 6px;
   padding: 14px 6px 10px !important;
   min-height: var(--pillar-h, 160px) !important;
-  border-radius: 14px 14px 10px 10px;
+  border-radius: 15px 15px 11px 11px;
   border: 2px solid var(--border);
-  background:
-    var(--surface);
-  box-shadow:
-    0 4px 0 var(--card-lip);
+  background: var(--surface);
+  box-shadow: 0 4px 0 var(--card-lip);
   color: var(--text);
   text-align: center;
   cursor: pointer;
   overflow: visible;
-  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.hof-pillar-sheen {
+  display: none;
 }
 
 .hof-pillar:hover {
+  background: #FAF9F4;
   border-color: var(--pri);
 }
 
-.hof-pillar.current {
-  border-color: var(--rank-c);
-  box-shadow:
-    0 4px 0 var(--card-lip);
-}
-
-.hof-pillar.apex {
-  border-color: var(--gold);
-  background:
-    var(--amber-tint);
-  box-shadow:
-    0 4px 0 var(--amber-lip);
-}
-
-.hof-pillar.selected {
-  background: var(--pri-tint);
-  border-color: var(--pri);
-  box-shadow: 0 4px 0 var(--pri-lip);
-}
-.hof-pillar:active:enabled {
+.hof-pillar:active {
   transform: translateY(4px);
   box-shadow: none;
 }
 
+.hof-pillar.current {
+  background: var(--pri-tint);
+  border-color: var(--pri);
+  box-shadow: 0 4px 0 var(--pri-lip);
+}
+
+.hof-pillar.apex {
+  background: var(--amber-tint);
+  border-color: var(--amber);
+  box-shadow: 0 4px 0 var(--amber-lip);
+}
+
+.hof-pillar.selected {
+  outline: 3px solid var(--pri);
+  outline-offset: 2px;
+}
+
 .hof-pillar.locked .hof-coin-wrap img {
-  filter: saturate(0.45) brightness(0.74) drop-shadow(0 3px 0 var(--card-lip));
+  filter: saturate(0.45) opacity(0.65);
 }
 
 .hof-pillar.locked:hover .hof-coin-wrap img,
 .hof-pillar.locked.selected .hof-coin-wrap img {
-  filter: saturate(0.78) brightness(0.92) drop-shadow(0 3px 0 var(--card-lip));
+  filter: saturate(0.85) opacity(0.95);
 }
 
 .hof-pillar-badge {
@@ -178,9 +176,9 @@ dialog.dialog-hof .sheet {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 2.5px 7px;
+  padding: 3px 7px;
   border-radius: 99px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--border);
   font: 800 9.5px / 1 var(--font-mono);
   text-transform: uppercase;
   white-space: nowrap;
@@ -193,23 +191,26 @@ dialog.dialog-hof .sheet {
 
 .hof-pillar-badge.you {
   background: var(--acc);
-  color: var(--text);
+  border-color: var(--acc-lip);
+  color: #FFFFFF;
 }
 
 .hof-pillar-badge.claimed {
   background: var(--acc-tint);
-  color: var(--acc-text);
+  border-color: var(--acc);
+  color: var(--acc-lip);
 }
 
 .hof-pillar-badge.locked {
-  background: var(--surface-2);
+  background: var(--surface);
+  border-color: var(--border);
   color: var(--muted);
 }
 
 .hof-pillar-badge.apex-locked {
-  background: var(--amber-tint);
-  border-color: var(--gold);
-  color: var(--gold);
+  background: var(--amber);
+  border-color: var(--amber-lip);
+  color: #291800;
 }
 
 .hof-coin-wrap {
@@ -220,8 +221,8 @@ dialog.dialog-hof .sheet {
 }
 
 .hof-coin-wrap img {
-  filter: drop-shadow(0 3px 0 var(--card-lip));
-  transition: transform 0.16s ease, filter 0.16s ease;
+  filter: drop-shadow(0 3px 3px rgba(29, 36, 50, 0.22));
+  transition: transform 0.14s ease;
 }
 
 .hof-pillar:hover .hof-coin-wrap img {
@@ -229,23 +230,30 @@ dialog.dialog-hof .sheet {
 }
 
 .hof-plinth {
-  width: 78%;
+  width: 72%;
   height: 4px;
   border-radius: 99px;
   background: var(--border);
-  opacity: 0.7;
-  margin-top: -3px;
+  margin-top: -2px;
+}
+
+.hof-pillar.current .hof-plinth {
+  background: var(--pri);
+}
+
+.hof-pillar.apex .hof-plinth {
+  background: var(--amber);
 }
 
 .hof-pillar-name {
-  font: 400 13.5px / 1.08 var(--font-display);
-  letter-spacing: 0.02em;
+  font: 800 12.5px / 1.1 var(--font-sans);
   color: var(--text);
+  text-shadow: none;
   text-transform: capitalize;
 }
 
 .hof-pillar.apex .hof-pillar-name {
-  color: var(--gold);
+  color: var(--amber-text);
 }
 
 .hof-pillar-elo {
@@ -262,16 +270,16 @@ dialog.dialog-hof .sheet {
 
 .hof-pips i {
   width: 15px;
-  height: 4.5px;
+  height: 5px;
   border-radius: 99px;
-  background: var(--border);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
   display: block;
 }
 
 .hof-pips i.on {
-  background: var(--rank-c);
-  border-color: transparent;
+  background: var(--acc);
+  border-color: var(--acc);
 }
 
 .hof-pips i.apex-bar {
@@ -285,10 +293,11 @@ dialog.dialog-hof .sheet {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  padding: 10px 13px;
-  border-radius: 14px;
-  border: 2px solid color-mix(in srgb, var(--rank-c) 60%, var(--ink));
-  background: var(--surface);
+  padding: 11px 14px;
+  border-radius: 15px;
+  border: 2px solid var(--border);
+  background: var(--surface-2);
+  box-shadow: none;
 }
 
 .hof-inspector-left {
@@ -307,44 +316,18 @@ dialog.dialog-hof .sheet {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 400 16.5px / 1.1 var(--font-display);
-  letter-spacing: 0.02em;
-  color: var(--text);
-  text-transform: capitalize;
-}
-
-.hof-inspector-status {
-  padding: 2px 7px;
-  border-radius: 6px;
-  border: 1.5px solid var(--ink);
-  font: 800 10px / 1 var(--font-mono);
-  text-transform: uppercase;
-}
-
-.hof-inspector-status.you {
-  background: var(--acc);
+  font: 800 15px / 1.15 var(--font-sans);
   color: var(--text);
 }
 
-.hof-inspector-status.claimed {
-  background: var(--acc-tint);
-  color: var(--acc-text);
-}
-
-.hof-inspector-status.locked {
-  background: var(--amber-tint);
-  color: var(--gold);
-}
-
-.hof-inspector-copy small {
-  font: 700 11px / 1.2 var(--font-mono);
+.hof-inspector-copy span {
+  font: 700 11.5px / 1.25 var(--font-mono);
   color: var(--muted);
 }
 
-.hof-div-chips {
+.hof-div-list {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 6px;
 }
 
@@ -352,85 +335,75 @@ dialog.dialog-hof .sheet {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 9px;
-  border-radius: 9px;
-  border: 2px solid var(--ink);
-  background: var(--surface-2);
-  font: 700 11px / 1 var(--font-mono);
-  color: var(--muted);
+  padding: 5px 10px;
+  border-radius: 10px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: 800 11.5px / 1 var(--font-mono);
 }
 
 .hof-div-chip.done {
-  border-color: color-mix(in srgb, var(--rank-c) 65%, var(--ink));
   background: var(--acc-tint);
-  color: var(--acc-text);
+  border-color: var(--acc);
+  color: var(--acc-lip);
 }
 
-.hof-div-chip.now {
-  border-color: var(--gold);
-  background: var(--amber);
-  color: #2b1400;
+.hof-div-chip.current {
+  background: var(--pri);
+  border-color: var(--pri);
+  color: #FFFFFF;
 }
 
-.hof-div-chip svg {
-  width: 11px;
-  height: 11px;
-}
-
-/* Grandmaster Ascension Journey Footer */
+/* Journey Progress Footer */
 .hof-journey {
   display: grid;
   gap: 6px;
-  padding: 9px 13px;
-  border-radius: 13px;
-  border: 2px solid var(--ink);
-  background: var(--surface);
+  padding: 10px 13px;
+  border-radius: 14px;
+  border: 2px solid var(--border);
+  background: var(--surface-2);
 }
 
 .hof-journey-labels {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  font: 700 11.5px / 1.1 var(--font-mono);
+  font: 700 11.5px / 1.2 var(--font-mono);
   color: var(--muted);
 }
 
 .hof-journey-labels b {
-  color: var(--gold);
+  color: var(--text);
 }
 
-.hof-journey-track {
-  height: 10px;
-  border-radius: 99px;
-  border: 2px solid var(--ink);
-  background: var(--surface-2);
+.hof-journey-bar {
+  height: 12px;
+  border-radius: 999px;
+  border: 2px solid var(--border);
+  background: var(--surface);
   overflow: hidden;
 }
 
 .hof-journey-fill {
   height: 100%;
-  border-radius: 99px;
+  border-radius: 999px;
   background: var(--acc);
-  transition: width 0.35s ease;
 }
 
-@media (max-width: 860px) {
-  dialog.dialog-hof {
-    max-height: 92dvh;
-    overflow: auto;
-  }
+@media (max-width: 780px) {
   .hof-corridor {
-    grid-template-columns: repeat(7, minmax(112px, 1fr));
-    overflow-x: auto;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .hof-pillar {
+    min-height: 132px !important;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .hof-pillar,
-  .hof-coin-wrap img,
-  .hof-journey-fill {
-    transition: none;
+@media (max-width: 480px) {
+  .hof-corridor {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

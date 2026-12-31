@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronRight, Crown, Lock, Star, X } from 'lucide-react';
 import { nextRatingTier, PVP_TIERS, ratingToTier } from '@arcade-chess/shared';
 import { Dialog } from './NavOverlays';
@@ -100,6 +100,11 @@ export function RankHallOfFame({
   const currentTier = ratingToTier(rating);
   const currentKey = rankName(currentTier);
   const [selectedKey, setSelectedKey] = useState<string>(currentKey);
+  const selectedPillar = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    selectedPillar.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selectedKey]);
 
   const currentGroup = useMemo(
     () => RANK_GROUPS.find((g) => g.key === currentKey) ?? RANK_GROUPS[0],
@@ -126,10 +131,7 @@ export function RankHallOfFame({
         {/* Header */}
         <header className="hof-header">
           <div className="hof-title-group">
-            <span className="hof-kicker">
-              <Crown /> King’s Mint · Hall of Fame · 0 → 2,000+ Elo
-            </span>
-            <h2>Hall of Ranks</h2>
+            <h2><Crown aria-hidden="true" /> Hall of Ranks</h2>
           </div>
           <div className="hof-header-right">
             <span
@@ -172,10 +174,10 @@ export function RankHallOfFame({
                     } as React.CSSProperties
                   }
                   aria-pressed={isSelected}
+                  ref={isSelected ? selectedPillar : null}
                   aria-current={isCurrent ? 'step' : undefined}
                   onClick={() => setSelectedKey(group.key)}
                 >
-
                   {isCurrent ? (
                     <span className="hof-pillar-badge you">
                       <Star /> You

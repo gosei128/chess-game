@@ -3,6 +3,7 @@ import { isOpenRatedSeries } from '@arcade-chess/shared';
 import type {
   AccountProfile,
   BoardThemeId,
+  FriendEntry,
   MatchOptions,
   PennantFrameId,
   TrailFxId,
@@ -69,6 +70,15 @@ const PuzzlePage = lazy(() =>
 const ProfilePage = lazy(() =>
   import('./components/pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
 );
+const PlayerProfilePage = lazy(() =>
+  import('./components/pages/PlayerProfilePage').then((m) => ({ default: m.PlayerProfilePage })),
+);
+
+function readPlayerHash(): string | null {
+  if (!location.hash.startsWith('#player/')) return null;
+  const raw = decodeURIComponent(location.hash.slice('#player/'.length)).trim();
+  return raw || null;
+}
 
 const invite =
   new URLSearchParams(location.search)
@@ -110,8 +120,16 @@ export default function App() {
   const [enteredHub, setEnteredHub] = useState<boolean>(readInitialEnteredHub);
   const [authModal, setAuthModal] = useState<AuthModalMode | null>(null);
   const [muted, setMuted] = useState(false);
-  const [section, setSection] = useState<Section | 'Settings' | 'Leave' | null>(() =>
-    location.hash === '#settings' ? 'Settings' : null,
+  const [viewedPlayerId, setViewedPlayerId] = useState<string | null>(() => readPlayerHash());
+  const [playerBackSection, setPlayerBackSection] = useState<Section | null>(null);
+  const [friendsRefresh, setFriendsRefresh] = useState(0);
+  const [pendingChallengeFriend, setPendingChallengeFriend] = useState<FriendEntry | null>(null);
+  const [section, setSection] = useState<Section | 'Settings' | 'PlayerProfile' | 'Leave' | null>(() =>
+    location.hash === '#settings'
+      ? 'Settings'
+      : readPlayerHash()
+        ? 'PlayerProfile'
+        : null,
   );
   const [options, setOptions] = useState<MatchOptions | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -244,12 +262,64 @@ export default function App() {
   }, []);
 
   const openSection = useCallback((next: Section) => {
-    if (location.hash === '#settings') {
+    if (location.hash === '#settings' || location.hash.startsWith('#player/')) {
       history.replaceState(null, '', location.pathname + location.search);
     }
     if (next === 'Puzzles') setPuzzleInitialMode('practice');
+    setViewedPlayerId(null);
     setSection(next);
   }, []);
+
+  const openPlayerProfile = useCallback((idOrUsername: string) => {
+    const clean = idOrUsername.trim();
+    if (!clean) return;
+    setSection((cur) => {
+      if (cur === 'Leaderboards' || cur === 'Profile' || cur === 'Puzzles' || cur === 'Shop') {
+        setPlayerBackSection(cur);
+      } else if (cur !== 'PlayerProfile') {
+        setPlayerBackSection(null);
+      }
+      return 'PlayerProfile';
+    });
+    setViewedPlayerId(clean);
+    history.replaceState(null, '', `${location.pathname}${location.search}#player/${encodeURIComponent(clean)}`);
+  }, []);
+
+  const closePlayerProfile = useCallback(() => {
+    setViewedPlayerId(null);
+    setSection(playerBackSection);
+    if (location.hash.startsWith('#player/')) {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  }, [playerBackSection]);
+
+  const handleChallengeFromProfile = useCallback((target: FriendEntry) => {
+    setViewedPlayerId(null);
+    setPlayerBackSection(null);
+    setSection(null);
+    if (location.hash.startsWith('#player/')) {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+    setPendingChallengeFriend(target);
+  }, []);
+
+  const handleSpectateFromProfile = useCallback(
+    (roomCode: string) => {
+      setViewedPlayerId(null);
+      setPlayerBackSection(null);
+      setSection(null);
+      if (location.hash.startsWith('#player/')) {
+        history.replaceState(null, '', location.pathname + location.search);
+      }
+      const displayName = preferences.nickname.trim() || account?.nickname || 'Sam';
+      void friend.enter(
+        displayName,
+        { mode: 'friend', series: true, seconds: 300, difficulty: 'Medium', rated: false },
+        roomCode,
+      );
+    },
+    [account?.nickname, friend, preferences.nickname],
+  );
 
   const handleEquipOpening = useCallback((id: string | null) => {
     setEquippedOpeningId(id);
@@ -557,9 +627,11 @@ export default function App() {
   const activeView: 'play' | 'settings' | Section =
     section === 'Settings'
       ? 'settings'
-      : section && section !== 'Leave'
-        ? section
-        : 'play';
+      : section === 'PlayerProfile'
+        ? playerBackSection ?? 'play'
+        : section && section !== 'Leave'
+          ? section
+          : 'play';
 
   const handleSignOutToLanding = useCallback(() => {
     friend.leave();
@@ -612,6 +684,15 @@ export default function App() {
           onHome={() => {
             if (section === 'Settings') {
               closeSettings();
+              return;
+            }
+            if (section === 'PlayerProfile') {
+              setViewedPlayerId(null);
+              setPlayerBackSection(null);
+              setSection(null);
+              if (location.hash.startsWith('#player/')) {
+                history.replaceState(null, '', location.pathname + location.search);
+              }
               return;
             }
             if (section && section !== 'Leave') {
@@ -673,6 +754,11 @@ export default function App() {
                   onOpenSettings={openSettings}
                   onOpenSection={openSection}
                   onOpenAuth={(mode) => setAuthModal(mode)}
+                  onViewPlayer={openPlayerProfile}
+                  friendsRefresh={friendsRefresh}
+                  onFriendsChanged={() => setFriendsRefresh((n) => n + 1)}
+                  pendingChallengeFriend={pendingChallengeFriend}
+                  onConsumeChallengeFriend={() => setPendingChallengeFriend(null)}
                   initialCode={seriesId === 0 ? invite : ''}
                   initialQueue={initialQueue}
                 />
@@ -727,6 +813,26 @@ export default function App() {
                   account={account}
                   progression={progression}
                   name={preferences.nickname}
+                  onOpenAuth={(mode) => setAuthModal(mode)}
+                  onViewPlayer={openPlayerProfile}
+                />
+              )}
+              {section === 'PlayerProfile' && viewedPlayerId && (
+                <PlayerProfilePage
+                  playerIdOrUsername={viewedPlayerId}
+                  viewerAccount={account}
+                  backLabel={
+                    playerBackSection === 'Leaderboards'
+                      ? 'Back to Leaderboards'
+                      : playerBackSection === 'Profile'
+                        ? 'Back to Profile'
+                        : 'Back to Play Hub'
+                  }
+                  onBack={closePlayerProfile}
+                  onSelectPlayer={openPlayerProfile}
+                  onFriendshipChanged={() => setFriendsRefresh((n) => n + 1)}
+                  onChallengeFriend={handleChallengeFromProfile}
+                  onSpectate={handleSpectateFromProfile}
                   onOpenAuth={(mode) => setAuthModal(mode)}
                 />
               )}

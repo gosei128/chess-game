@@ -115,7 +115,7 @@ export function loadPreferences(): UserPreferences {
         DEFAULT_PREFERENCES.pieceSet,
       boardTheme: VALID_THEMES.includes(parsed.boardTheme as BoardThemeId)
         ? (parsed.boardTheme as BoardThemeId)
-        : 'ivory',
+        : DEFAULT_PREFERENCES.boardTheme,
       trailFx: VALID_TRAILS.includes(parsed.trailFx as TrailFxId)
         ? (parsed.trailFx as TrailFxId)
         : 'cloud',

@@ -1,48 +1,51 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, X } from 'lucide-react';
+import { ArrowLeft, Check, Handshake, X } from 'lucide-react';
 import type { DrawPhase } from '../arena/useDrawOffer';
-import { soundEngine } from '../../lib/sfx';
-import { accordArt, type Pose } from './royalAccordArt';
-import type { createAccord } from './royalAccordRuntime';
+import type { accord } from './royalAccordRuntime';
 import './RoyalAccord.css';
 
 interface Props {
-  phase: DrawPhase;
-  offerer: string;
+  phase: DrawPhase | 'confirm';
+  opponent: string;
   reducedFx: boolean;
-  soundEnabled: boolean;
   onAnswer: (accept: boolean) => void;
   onFinish: () => void;
 }
-const openHands: Pose = {
-  offer: 1,
-  meet: 0,
-  rock: 0,
-  bounce: 0,
-  curl: 0,
-  size: 1,
-  spark: 0,
-  result: 0,
-  slapX: 161,
-  slapY: 10,
+
+const titles = {
+  confirm: 'Offer a draw?',
+  incoming: 'Shake on it?',
+  accepted: 'Draw agreed',
+  declined: 'Draw declined',
+  outgoing: 'Draw offered',
 };
 
+// Rive's Agreement timeline is authored at 60 fps. Only the confirmed
+// response can proceed beyond fingertip contact into the clasp.
+const open = 36;
+const contact = 50;
+const settled = 144;
+
 export function RoyalAccord(props: Props) {
-  const { phase, offerer, reducedFx } = props;
+  const { phase, opponent, reducedFx } = props;
   const incoming = phase === 'incoming';
+  const confirm = phase === 'confirm';
   const outgoing = phase === 'outgoing';
-  const slap = phase === 'declined';
+  const declined = phase === 'declined';
   const accepted = phase === 'accepted';
   const latest = useRef(props);
   latest.current = props;
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const gesture = useRef<{ id: number; x: number; progress: number } | null>(null);
+  const reach = useRef(0);
   const [hidden, setHidden] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [reduce, setReduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const still = reducedFx || reduce;
-  const compact = outgoing || slap;
+  const compact = outgoing || declined;
+  const tucked = hidden && outgoing;
 
   useEffect(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)');
@@ -59,118 +62,122 @@ export function RoyalAccord(props: Props) {
 
   useEffect(() => {
     gesture.current = null;
-    if (incoming) return;
-    // The offerer can keep playing or withdraw from the arena while waiting.
-    // Network state, never an animation callback, decides the match.
+    if (incoming || confirm) return;
+    // The game decides the outcome even if the animation fails to load.
     const timer = window.setTimeout(
       () => {
         if (outgoing) setHidden(true);
         else latest.current.onFinish();
       },
-      outgoing ? 1900 : still ? 700 : slap ? 1000 : 2150,
+      outgoing ? 1900 : still ? 700 : declined ? 900 : 2100,
     );
     return () => clearTimeout(timer);
-  }, [incoming, outgoing, slap, still]);
+  }, [incoming, confirm, outgoing, declined, still]);
 
-  const tucked = hidden && outgoing;
   useEffect(() => {
-    if (tucked || !canvas.current) return;
-    const paint = accordArt(canvas.current);
-    const fallback = accepted ? { ...openHands, curl: 1, result: 1 } : openHands;
-    const drawStatic = () => paint(fallback, false, 0, 0, incoming);
-    drawStatic();
-    const observer = new ResizeObserver(drawStatic);
-    observer.observe(canvas.current);
+    const surface = canvas.current;
+    if (tucked || !surface || failed) return;
     let cancelled = false;
     let raf = 0;
-    let instance: Awaited<ReturnType<typeof createAccord>> | undefined;
+    let instance: Awaited<ReturnType<typeof accord.create>> | undefined;
     const start = performance.now();
-    let hit = false;
-    async function play() {
-      const { createAccord } = await import('./royalAccordRuntime');
+    const first = open + reach.current * (contact - open);
+
+    async function play(surface: HTMLCanvasElement) {
+      const { accord } = await import('./royalAccordRuntime');
       if (cancelled) return;
-      const player = await createAccord();
+      const player = await accord.create(surface);
       if (cancelled) return player.dispose();
       instance = player;
-      observer.disconnect();
-      const first = slap ? 180 : accepted ? 42 : 0;
-      const end = slap ? 236 : accepted ? 168 : 42;
-      const origin = incoming || outgoing ? performance.now() : start;
+      const origin = accepted || declined ? start : performance.now();
+      const ctx = surface.getContext('2d')!;
+      let previous = -1;
       function tick(now: number) {
         if (cancelled) return;
-        const frame = Math.min(end, first + Math.max(0, now - origin) * 0.06);
-        const idle = frame === 42 && !accepted ? Math.sin((now - origin) * 0.00265) : 0;
-        const drag = gesture.current?.progress ?? 0;
-        paint(player.sample(frame), slap, idle, drag, incoming);
-        if (slap && !hit && frame >= 196) {
-          hit = true;
-          soundEngine.playFinisherImpact(latest.current.soundEnabled, 'strike');
+        const elapsed = Math.max(0, now - origin) * 0.06;
+        let frame: number;
+        if (still) {
+          frame = accepted ? settled : declined ? 170 : open;
+        } else if (accepted) {
+          frame = Math.min(settled, first + elapsed);
+        } else if (declined) {
+          frame = Math.min(202, 150 + elapsed);
+        } else {
+          reach.current = gesture.current?.progress ?? Math.max(0, reach.current - 0.1);
+          if (reach.current > 0) frame = open + reach.current * (contact - open);
+          else frame = elapsed < open ? elapsed : 210 + ((elapsed - open) % 120);
         }
-        if (frame < end || incoming || outgoing) raf = requestAnimationFrame(tick);
+        if (frame !== previous) {
+          ctx.clearRect(0, 0, surface.width, surface.height);
+          player.draw(frame / 60);
+          previous = frame;
+        }
+        if (!still && !(accepted && frame === settled) && !(declined && frame === 202))
+          raf = requestAnimationFrame(tick);
       }
       tick(performance.now());
     }
-    if (!still) void play().catch(drawStatic);
+    void play(surface).catch(() => {
+      if (!cancelled) setFailed(true);
+    });
     return () => {
       cancelled = true;
-      observer.disconnect();
       cancelAnimationFrame(raf);
       instance?.dispose();
     };
-  }, [incoming, outgoing, accepted, slap, still, tucked]);
+  }, [accepted, declined, failed, still, tucked, phase]);
 
   if (tucked) return null;
-  const title = incoming
-    ? 'Shake on it?'
-    : accepted
-      ? 'Draw agreed'
-      : slap
-        ? 'Draw declined'
-        : 'Draw offered';
+  const title = titles[phase];
   const content = (
     <div className="accord-stage">
-      {incoming && <div className="accord-kicker">{offerer} offers a draw</div>}
+      {incoming && <div className="accord-kicker">{opponent} offers a draw</div>}
+      {confirm && <div className="accord-kicker">Playing against {opponent}</div>}
       <h2>{title}</h2>
-      <canvas
-        aria-hidden="true"
-        ref={canvas}
-        onPointerDown={(event) => {
-          if (!incoming || !event.isPrimary || event.button !== 0) return;
-          const box = event.currentTarget.getBoundingClientRect();
-          if (event.clientX < box.left + box.width / 2) return;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          gesture.current = { id: event.pointerId, x: event.clientX, progress: 0 };
-        }}
-        onPointerMove={(event) => {
-          const drag = gesture.current;
-          if (!drag || drag.id !== event.pointerId) return;
-          drag.progress = Math.max(
-            0,
-            Math.min(1, (drag.x - event.clientX) / (event.currentTarget.clientWidth * 0.23)),
-          );
-        }}
-        onPointerUp={(event) => {
-          const drag = gesture.current;
-          if (!drag || drag.id !== event.pointerId) return;
-          gesture.current = null;
-          if (incoming && drag.x - event.clientX >= event.currentTarget.clientWidth * 0.17)
-            props.onAnswer(true);
-        }}
-        onLostPointerCapture={() => {
-          gesture.current = null;
-        }}
-      />
-      {incoming && (
+      {failed ? <Handshake className="accord-fallback" aria-hidden="true" /> : (
+        <canvas
+          width={1344}
+          height={560}
+          aria-hidden="true"
+          ref={canvas}
+          onPointerDown={(event) => {
+            if (!incoming || !event.isPrimary || event.button !== 0) return;
+            const box = event.currentTarget.getBoundingClientRect();
+            if (event.clientX < box.left + box.width / 2) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            gesture.current = { id: event.pointerId, x: event.clientX, progress: 0 };
+          }}
+          onPointerMove={(event) => {
+            const drag = gesture.current;
+            if (!drag || drag.id !== event.pointerId) return;
+            const distance = (drag.x - event.clientX) / event.currentTarget.clientWidth;
+            drag.progress = Math.max(0, Math.min(1, distance / 0.17));
+          }}
+          onPointerUp={(event) => {
+            const drag = gesture.current;
+            if (!drag || drag.id !== event.pointerId) return;
+            gesture.current = null;
+            if (incoming && drag.x - event.clientX >= event.currentTarget.clientWidth * 0.17)
+              props.onAnswer(true);
+          }}
+          onLostPointerCapture={() => {
+            gesture.current = null;
+          }}
+        />
+      )}
+      {(incoming || confirm) && (
         <>
-          <p>Slide your glove left to accept</p>
+          {incoming && !failed && (
+            <p className="accord-hint"><ArrowLeft aria-hidden="true" /> Drag the orange sleeve left to accept</p>
+          )}
           <div className="accord-actions">
             <button className="soft" onClick={() => props.onAnswer(false)}>
               <X />
-              Decline
+              {confirm ? 'Keep playing' : 'Decline'}
             </button>
             <button className="primary" onClick={() => props.onAnswer(true)}>
               <Check />
-              Shake hands
+              {confirm ? 'Offer draw' : 'Shake hands'}
             </button>
           </div>
         </>
@@ -188,12 +195,12 @@ export function RoyalAccord(props: Props) {
         className={'royal-accord ' + phase}
         ref={dialog}
         aria-label={title}
-        onClick={() => {
+        onPointerDown={() => {
           if (accepted) props.onFinish();
         }}
         onCancel={(event) => {
           event.preventDefault();
-          if (incoming) props.onAnswer(false);
+          if (incoming || confirm) props.onAnswer(false);
           else props.onFinish();
         }}
       >
