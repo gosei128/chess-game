@@ -1,25 +1,7 @@
-import { startServerRush } from '../../lib/accountClient';
-import { buildRushOrder, dailyPuzzle, RUSH_DURATION_SEC, RUSH_MAX_HEARTS } from '@arcade-chess/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import {
-  ArrowRight,
-  BookOpen,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Crown,
-  Eye,
-  Flame,
-  GraduationCap,
-  Heart,
-  Lightbulb,
-  RotateCcw,
-  Swords,
-  Timer,
-  Trophy,
-} from 'lucide-react';
-import {
+  dailyPuzzle,
   findCheckmateAttacker,
   findKingSquare,
   getPieceAssetPath,
@@ -28,24 +10,42 @@ import {
   type Square,
   type UserPreferences,
 } from '@arcade-chess/shared';
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  GraduationCap,
+  Lightbulb,
+  Play,
+  RotateCcw,
+  Star,
+  Swords,
+} from 'lucide-react';
 import type { BoardPieceCell, LastMoveInfo, LegalTargetInfo } from '../../hooks/useChessGame';
 import { PIECE_DISPLAY_NAMES } from '../../lib/boardArrows';
-import type { ProgressionState } from '../../lib/progression';
-import { remainingRushSeconds, solvesPuzzleStep, TACTICAL_PUZZLES, type TacticalPuzzle } from '../../lib/puzzles';
+import { cn } from '../../lib/cn';
 import {
   OPENING_LESSONS,
   loadMasteredOpenings,
   saveMasteredOpenings,
   type OpeningLesson,
 } from '../../lib/openingLessons';
-import { MATE_GROUPS, MATE_LESSONS, type MateLesson } from '../../lib/mateLessons';
+import type { ProgressionState } from '../../lib/progression';
+import { getPuzzleElo, getPuzzleTeaser } from '../../lib/puzzleJudge';
+import { TACTICAL_PUZZLES, type TacticalPuzzle } from '../../lib/puzzles';
 import { soundEngine } from '../../lib/sfx';
+import type { KingClip } from '../../lib/kingReactions';
+import { KingTutorOnBoard, type TutorBubbleTone } from '../arena/KingTutorOnBoard';
 import { ChessBoard, type CheckmateFxState } from '../board/ChessBoard';
 import { DiamondIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
+import { ChunkyButton, IvoryCard, PillBadge } from '../ui';
+import { PuzzleSolverView } from './PuzzleSolverView';
 
 interface PuzzlePageProps {
   accountId: string | null;
-  rushBest: number;
+  rushBest?: number;
   preferences: UserPreferences;
   progression: ProgressionState;
   onPuzzleSolved: (puzzleId: string, moves: string[], rush?: { id: string; step: number }) => void;
@@ -58,32 +58,19 @@ interface PuzzlePageProps {
   initialMode?: PuzzleMode;
 }
 
-type PuzzleMode = 'practice' | 'rush' | 'openings' | 'mates';
-type Lesson = OpeningLesson | MateLesson;
+type PuzzleMode = 'practice' | 'openings';
 type DifficultyFilter = 'All' | TacticalPuzzle['difficulty'];
 const OPENING_FILTERS = ['All', 'Traps', 'Gambits', 'White', 'Black'] as const;
 type OpeningFilter = (typeof OPENING_FILTERS)[number];
 type DrillMode = 'guided' | 'drill';
 
-function lessonBoard(lesson: Lesson) {
-  return new Chess('fen' in lesson ? lesson.fen : undefined);
-}
-
-function lessonLabel(lesson: Lesson) {
-  const side = lesson.side === 'w' ? 'White' : 'Black';
-  if ('style' in lesson) return `${side} · ${lesson.style}`;
-  return `${side} · ${lesson.group === 'Traps' ? 'Opening trap' : lesson.group}`;
-}
-
-const PUZZLES_PER_PAGE = 4;
+const OPENINGS_PER_PAGE = 4;
 
 export function PuzzlePage({
   accountId,
-  rushBest,
   preferences,
   progression,
   onPuzzleSolved,
-  onRushScore,
   trapMastery = {},
   equippedOpeningId = null,
   onEquipOpening,
@@ -106,243 +93,135 @@ export function PuzzlePage({
   const [mode, setMode] = useState<PuzzleMode>(initialMode);
   const [diffFilter, setDiffFilter] = useState<DifficultyFilter>('All');
   const [puzzleIdx, setPuzzleIdx] = useState(firstUnsolvedIdx);
-  const [packPage, setPackPage] = useState(() => Math.floor(firstUnsolvedIdx / PUZZLES_PER_PAGE));
+  const [activeChallengeIdx, setActiveChallengeIdx] = useState<number | null>(null);
 
-  const inHandbook = mode === 'openings' || mode === 'mates';
-  const [opening, setOpening] = useState(initialOpening);
-  const [mate, setMate] = useState(MATE_LESSONS[0]);
+  // Openings & Traps Handbook state
+  const [opening, setOpening] = useState<OpeningLesson>(initialOpening);
   const [openingFilter, setOpeningFilter] = useState<OpeningFilter>('All');
   const [openingPage, setOpeningPage] = useState(() =>
-    Math.floor(OPENING_LESSONS.indexOf(initialOpening) / PUZZLES_PER_PAGE),
+    Math.floor(OPENING_LESSONS.indexOf(initialOpening) / OPENINGS_PER_PAGE),
   );
   const [drillMode, setDrillMode] = useState<DrillMode>('guided');
-  const [masteredOpenings, setMasteredOpenings] = useState<string[]>(() => loadMasteredOpenings(accountId));
+  const [masteredOpenings, setMasteredOpenings] = useState<string[]>(() =>
+    loadMasteredOpenings(accountId),
+  );
   const [lessonStepIdx, setLessonStepIdx] = useState(0);
 
-  const lessons = mode === 'mates' ? MATE_LESSONS : OPENING_LESSONS;
-  const activeLesson: Lesson = mode === 'mates' ? mate : opening;
-  const handbookTitle = mode === 'mates' ? 'Checkmate Handbook' : 'Opening Handbook';
-  const isMastered = (lesson: Lesson) => 'group' in lesson
-    ? progression.solvedPuzzles.includes(`mate-${lesson.id}`)
-    : masteredOpenings.includes(lesson.id) || progression.solvedPuzzles.includes(`opening-${lesson.id}`);
+  const chessRef = useRef<Chess>(new Chess());
+  const [version, setVersion] = useState(0);
+  const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
+  const [lastMove, setLastMove] = useState<LastMoveInfo | null>(null);
+  const [status, setStatus] = useState<'playing' | 'wrong' | 'solved'>('playing');
+  const [showHint, setShowHint] = useState(false);
+  const [shakeKey, setShakeKey] = useState(0);
+  const [checkmateFx, setCheckmateFx] = useState<CheckmateFxState | null>(null);
+  const [openingPose, setOpeningPose] = useState<KingClip | 'portrait'>('thinking');
+  const [openingPoseTick, setOpeningPoseTick] = useState(0);
+
+  const reducedMotion =
+    preferences.reducedFx ||
+    (typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  const triggerOpeningPose = useCallback((pose: KingClip | 'portrait') => {
+    setOpeningPose(pose);
+    setOpeningPoseTick((n) => n + 1);
+  }, []);
+
+  const inOpenings = mode === 'openings';
+  const lessonComplete = status === 'solved';
+  const isMastered = (item: OpeningLesson) =>
+    masteredOpenings.includes(item.id) ||
+    progression.solvedPuzzles.includes(`opening-${item.id}`);
+
   const lessonSteps = useMemo(() => {
-    const sim = lessonBoard(activeLesson);
-    return activeLesson.steps.map((step) => {
+    const sim = new Chess();
+    return opening.steps.map((step) => {
       const moveNumber = sim.moveNumber();
       const { from, to, san, piece, color } = sim.move(step.uci);
       return { ...step, from, to, san, piece, color, moveNumber };
     });
-  }, [activeLesson]);
+  }, [opening]);
 
-  const filteredLessons = lessons.filter((item) => {
-    if ('group' in item) return item.group === mate.group;
-    if (openingFilter === 'White') return item.side === 'w';
-    if (openingFilter === 'Black') return item.side === 'b';
-    if (openingFilter === 'Gambits') return item.style === 'Gambit';
-    if (openingFilter === 'Traps') return item.style === 'Trap';
-    return true;
-  });
-  const lessonTotalPages = Math.max(1, Math.ceil(filteredLessons.length / PUZZLES_PER_PAGE));
-  const lessonPage = mode === 'mates' ? 0 : Math.min(openingPage, lessonTotalPages - 1);
-  const lessonStart = lessonPage * PUZZLES_PER_PAGE;
-  const visibleLessons = mode === 'mates'
-    ? filteredLessons
-    : filteredLessons.slice(lessonStart, lessonStart + PUZZLES_PER_PAGE);
-
-  // Puzzle Rush state (3m timer + 3 hearts + combo + personal best)
-  const [rushActive, setRushActive] = useState(false);
-  const [rushOver, setRushOver] = useState(false);
-  const [rushOrder, setRushOrder] = useState<number[]>(() => buildRushOrder());
-  const [rushStep, setRushStep] = useState(0);
-  const [rushScore, setRushScore] = useState(0);
-  const [rushCombo, setRushCombo] = useState(0);
-  const [rushHearts, setRushHearts] = useState(RUSH_MAX_HEARTS);
-  const [rushSeconds, setRushSeconds] = useState(RUSH_DURATION_SEC);
-  const [rushNewBest, setRushNewBest] = useState(false);
-
-  const puzzle = TACTICAL_PUZZLES[puzzleIdx];
-
-  const filteredIndices = useMemo(() => {
-    return TACTICAL_PUZZLES.map((p, idx) => ({ p, idx }))
-      .filter(({ p }) => diffFilter === 'All' || p.difficulty === diffFilter)
-      .map(({ idx }) => idx);
-  }, [diffFilter]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredIndices.length / PUZZLES_PER_PAGE));
-  const safePage = Math.min(packPage, totalPages - 1);
-  const pageStart = safePage * PUZZLES_PER_PAGE;
-  const visibleIndices = filteredIndices.slice(pageStart, pageStart + PUZZLES_PER_PAGE);
-
-  const chessRef = useRef<Chess>(new Chess(puzzle.fen));
-  const [version, setVersion] = useState(0);
-  const [stepIdx, setStepIdx] = useState(0);
-  const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
-  const [lastMove, setLastMove] = useState<LastMoveInfo | null>(null);
-  const [status, setStatus] = useState<'playing' | 'wrong' | 'solved'>('playing');
-  const [wrongCount, setWrongCount] = useState(0);
-  const [showHint, setShowHint] = useState(false);
-  const [showSolution, setShowSolution] = useState(false);
-  const lessonComplete = status === 'solved';
   const currentStep = lessonSteps[lessonStepIdx];
   const revealStep = drillMode === 'guided' || showHint;
-  const [shakeKey, setShakeKey] = useState(0);
-  const [checkmateFx, setCheckmateFx] = useState<CheckmateFxState | null>(null);
-  const replyTimerRef = useRef<number | null>(null);
-  const rushDeadline = useRef(0);
-  const rushId = useRef<string | null>(null);
-  const rushStart = useRef(0);
-  const rushAdvanceTimerRef = useRef<number | null>(null);
 
-  const loadPuzzle = useCallback(
-    (idx: number, syncPage = true) => {
-      if (replyTimerRef.current) window.clearTimeout(replyTimerRef.current);
-      if (rushAdvanceTimerRef.current) window.clearTimeout(rushAdvanceTimerRef.current);
-      const target = TACTICAL_PUZZLES[idx];
-      chessRef.current = new Chess(target.fen);
-      setPuzzleIdx(idx);
-      if (syncPage) {
-        const posInFiltered = filteredIndices.indexOf(idx);
-        if (posInFiltered >= 0) setPackPage(Math.floor(posInFiltered / PUZZLES_PER_PAGE));
-      }
-      setStepIdx(0);
+  const filteredOpenings = useMemo(
+    () =>
+      OPENING_LESSONS.filter((item) => {
+        if (openingFilter === 'White') return item.side === 'w';
+        if (openingFilter === 'Black') return item.side === 'b';
+        if (openingFilter === 'Gambits') return item.style === 'Gambit';
+        if (openingFilter === 'Traps') return item.style === 'Trap';
+        return true;
+      }),
+    [openingFilter],
+  );
+  const lessonTotalPages = Math.max(1, Math.ceil(filteredOpenings.length / OPENINGS_PER_PAGE));
+  const lessonPage = Math.min(openingPage, lessonTotalPages - 1);
+  const lessonStart = lessonPage * OPENINGS_PER_PAGE;
+  const visibleOpenings = filteredOpenings.slice(lessonStart, lessonStart + OPENINGS_PER_PAGE);
+
+  const filteredIndices = useMemo(
+    () =>
+      TACTICAL_PUZZLES.map((p, idx) => ({ p, idx }))
+        .filter(({ p }) => diffFilter === 'All' || p.difficulty === diffFilter)
+        .map(({ idx }) => idx),
+    [diffFilter],
+  );
+
+  const loadOpening = useCallback(
+    (target: OpeningLesson, drill: DrillMode = drillMode) => {
+      setMode('openings');
+      setOpening(target);
+      chessRef.current = new Chess();
+      setDrillMode(drill);
+      setLessonStepIdx(0);
       setSelectedSquare(null);
       setLastMove(null);
       setStatus('playing');
-      setWrongCount(0);
       setShowHint(false);
-      setShowSolution(false);
       setCheckmateFx(null);
       setVersion((v) => v + 1);
+      triggerOpeningPose(target.style === 'Trap' ? 'laugh' : 'thinking');
     },
-    [filteredIndices],
+    [drillMode, triggerOpeningPose],
   );
 
-  const loadLesson = (target: Lesson, drill: DrillMode = drillMode) => {
-    rushStart.current++;
-    if (replyTimerRef.current) window.clearTimeout(replyTimerRef.current);
-    if (rushAdvanceTimerRef.current) window.clearTimeout(rushAdvanceTimerRef.current);
-    setRushActive(false);
-    setRushOver(false);
-    if ('group' in target) {
-      setMode('mates');
-      setMate(target);
-    } else {
-      setMode('openings');
-      setOpening(target);
-    }
-    chessRef.current = lessonBoard(target);
-    setDrillMode(drill);
-    setLessonStepIdx(0);
-    setSelectedSquare(null);
-    setLastMove(null);
-    setStatus('playing');
-    setWrongCount(0);
-    setShowHint(false);
-    setShowSolution(false);
-    setCheckmateFx(null);
-    setVersion((v) => v + 1);
+  const nextOpening = () => {
+    const next = (filteredOpenings.indexOf(opening) + 1) % filteredOpenings.length;
+    setOpeningPage(Math.floor(next / OPENINGS_PER_PAGE));
+    loadOpening(filteredOpenings[next], 'guided');
   };
-
-  const nextLesson = () => {
-    if (mode === 'mates') {
-      loadLesson(MATE_LESSONS[(MATE_LESSONS.indexOf(mate) + 1) % MATE_LESSONS.length], 'guided');
-      return;
-    }
-    const next = (filteredLessons.indexOf(opening) + 1) % filteredLessons.length;
-    setOpeningPage(Math.floor(next / PUZZLES_PER_PAGE));
-    loadLesson(filteredLessons[next], 'guided');
-  };
-
-  const finishRush = useCallback(
-    (finalScore: number) => {
-      if (!rushDeadline.current) return;
-      rushDeadline.current = 0;
-      if (rushAdvanceTimerRef.current) window.clearTimeout(rushAdvanceTimerRef.current);
-      if (replyTimerRef.current) window.clearTimeout(replyTimerRef.current);
-      setRushActive(false);
-      setRushOver(true);
-      if (finalScore > rushBest) {
-        setRushNewBest(true);
-        onRushScore?.(finalScore);
-        soundEngine.playVictory(preferences.soundEnabled);
-      } else {
-        soundEngine.playDraw(preferences.soundEnabled);
-      }
-    },
-    [preferences.soundEnabled, rushBest, onRushScore],
-  );
-
-  const startRush = useCallback(async () => {
-    const start = ++rushStart.current;
-    const requestedAt = Date.now();
-    const attempt = accountId && await startServerRush();
-    if (start !== rushStart.current) return;
-    rushId.current = attempt ? attempt.id : null;
-    const order = attempt ? attempt.order : buildRushOrder();
-    setMode('rush');
-    setRushOrder(order);
-    setRushStep(0);
-    setRushScore(0);
-    setRushCombo(0);
-    setRushHearts(RUSH_MAX_HEARTS);
-    setRushSeconds(RUSH_DURATION_SEC);
-    setRushNewBest(false);
-    setRushOver(false);
-    rushDeadline.current = attempt
-      ? requestedAt + attempt.deadline - attempt.serverNow
-      : Date.now() + RUSH_DURATION_SEC * 1000;
-    setRushActive(true);
-    loadPuzzle(order[0], false);
-    soundEngine.playMatchFound(preferences.soundEnabled);
-  }, [loadPuzzle, preferences.soundEnabled, accountId]);
-
-  useEffect(() => {
-    if (mode !== 'rush' || !rushActive || rushOver) return;
-    const tick = () => {
-      const next = remainingRushSeconds(rushDeadline.current, Date.now());
-      if (next === rushSeconds) return;
-      setRushSeconds(next);
-      if (next === 0) finishRush(rushScore);
-      else if (next <= 10) soundEngine.playLowTimeTick(preferences.soundEnabled, next <= 5);
-    };
-    tick();
-    const id = window.setInterval(tick, 200);
-    return () => window.clearInterval(id);
-  }, [mode, rushActive, rushOver, rushScore, rushSeconds, finishRush, preferences.soundEnabled]);
 
   useEffect(() => {
     if (initialMode === 'openings') {
-      loadLesson(initialOpening, 'guided');
+      loadOpening(initialOpening, 'guided');
     }
-    return () => {
-      rushStart.current++;
-      if (replyTimerRef.current) window.clearTimeout(replyTimerRef.current);
-      if (rushAdvanceTimerRef.current) window.clearTimeout(rushAdvanceTimerRef.current);
-    };
   }, []);
 
   const chess = chessRef.current;
 
-  // The starting position determines who moves first, including Black-to-move mates.
+  // Auto-play the opponent's replies inside Openings & Traps lessons
   useEffect(() => {
-    if (!inHandbook || !currentStep || currentStep.color === activeLesson.side) return;
+    if (!inOpenings || !currentStep || currentStep.color === opening.side) return;
     const timer = window.setTimeout(() => {
       const reply = chess.move(currentStep.uci);
       if (reply.captured) soundEngine.playCapture(preferences.soundEnabled);
       else soundEngine.playMove(preferences.soundEnabled);
       setLastMove({
-        from: reply.from,
-        to: reply.to,
-        piece: reply.piece,
-        color: reply.color,
-        captured: reply.captured,
+        from: reply.from as Square,
+        to: reply.to as Square,
+        piece: reply.piece as PieceType,
+        color: reply.color as PieceColor,
+        captured: reply.captured as PieceType | undefined,
         ply: lessonStepIdx + 1,
       });
       setLessonStepIdx(lessonStepIdx + 1);
       setVersion((v) => v + 1);
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [inHandbook, currentStep, activeLesson.side, chess, preferences.soundEnabled, lessonStepIdx]);
+  }, [inOpenings, currentStep, opening.side, chess, preferences.soundEnabled, lessonStepIdx]);
 
   const boardPieces = useMemo(() => {
     const map = new Map<Square, BoardPieceCell>();
@@ -361,129 +240,55 @@ export function PuzzlePage({
 
   const legalTargets = useMemo(() => {
     const map = new Map<Square, LegalTargetInfo>();
-    if (!selectedSquare || status === 'solved' || (mode === 'rush' && rushOver)) return map;
+    if (!inOpenings || !selectedSquare || lessonComplete) return map;
     for (const m of chess.moves({ square: selectedSquare, verbose: true })) {
       const to = m.to as Square;
       if (!map.has(to)) {
         map.set(to, {
           to,
-          isCapture: Boolean(m.captured) || m.flags.includes('e'),
+          isCapture: Boolean(m.captured),
           isPromotion: Boolean(m.promotion),
         });
       }
     }
     return map;
-  }, [chess, selectedSquare, status, version, mode, rushOver]);
+  }, [chess, inOpenings, lessonComplete, selectedSquare, version]);
 
-  const checkedKingSquare = useMemo(
-    () => (chess.inCheck() ? findKingSquare(chess, chess.turn() as PieceColor) : null),
-    [chess, version],
-  );
+  const checkedKingSquare = useMemo(() => {
+    if (!inOpenings || !chess.inCheck()) return null;
+    return findKingSquare(chess, chess.turn() as PieceColor);
+  }, [chess, inOpenings, version]);
 
-  const solutionArrow = useMemo(() => {
-    if (inHandbook) {
-      if (!revealStep || currentStep?.color !== activeLesson.side) return null;
-      return { from: currentStep.from, to: currentStep.to };
-    }
-    if (!showSolution || status === 'solved') return null;
-    const uci = puzzle.line[stepIdx];
-    if (!uci || uci.length < 4) return null;
-    return { from: uci.slice(0, 2) as Square, to: uci.slice(2, 4) as Square };
-  }, [inHandbook, revealStep, currentStep, activeLesson.side, showSolution, status, puzzle.line, stepIdx]);
-
-  const advanceRushNext = useCallback(
-    (nextStepNum: number) => {
-      const nextOrderIdx = nextStepNum % rushOrder.length;
-      setRushStep(nextStepNum);
-      loadPuzzle(rushOrder[nextOrderIdx], false);
+  const selectSquare = useCallback(
+    (square: Square) => {
+      if (!inOpenings || lessonComplete || chess.turn() !== opening.side) return;
+      if (selectedSquare && legalTargets.has(square)) {
+        attemptMove(selectedSquare, square);
+        return;
+      }
+      const cell = boardPieces.get(square);
+      if (cell && cell.color === opening.side) {
+        setSelectedSquare((cur) => (cur === square ? null : square));
+      } else {
+        setSelectedSquare(null);
+      }
     },
-    [loadPuzzle, rushOrder],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [boardPieces, chess, inOpenings, legalTargets, lessonComplete, opening.side, selectedSquare],
   );
 
   const attemptMove = useCallback(
     (from: Square, to: Square): boolean => {
-      if (inHandbook) {
-        if (!currentStep || chessRef.current.turn() !== activeLesson.side) return false;
-        if (from !== currentStep.from || to !== currentStep.to) {
-          soundEngine.playCheck(preferences.soundEnabled);
-          setShakeKey((k) => k + 1);
-          setSelectedSquare(null);
-          setWrongCount((c) => c + 1);
-          setStatus('wrong');
-          return false;
-        }
-        const applied = chessRef.current.move(currentStep.uci);
-        setSelectedSquare(null);
-        setShowHint(false);
-        setLastMove({
-          from,
-          to,
-          piece: applied.piece,
-          color: applied.color,
-          captured: applied.captured,
-          ply: lessonStepIdx + 1,
-        });
-        setLessonStepIdx(lessonStepIdx + 1);
-        setVersion((v) => v + 1);
-
-        if (lessonStepIdx + 1 < lessonSteps.length) {
-          setStatus('playing');
-          if (applied.captured) soundEngine.playCapture(preferences.soundEnabled);
-          else soundEngine.playMove(preferences.soundEnabled);
-          return true;
-        }
-
-        setStatus('solved');
-        const { id } = activeLesson;
-        const line = chessRef.current.history({ verbose: true }).map(move => move.lan);
-        onPuzzleSolved(('group' in activeLesson ? 'mate-' : 'opening-') + id, line);
-        if ('group' in activeLesson) {
-          // Keep the final position visible so players can study the escape squares.
-          soundEngine.playCheckmate(preferences.soundEnabled);
-        } else {
-          soundEngine.playMove(preferences.soundEnabled);
-          if (!masteredOpenings.includes(id)) {
-            const nextMastered = [...masteredOpenings, id];
-            setMasteredOpenings(nextMastered);
-            saveMasteredOpenings(nextMastered, accountId);
-          }
-        }
-        return true;
+      if (!inOpenings || lessonComplete || !currentStep || currentStep.color !== opening.side) {
+        return false;
       }
-
-      if (status === 'solved' || (mode === 'rush' && (!rushActive || rushOver))) return false;
-      if (mode === 'rush') {
-        if (status === 'wrong') return false;
-        if (Date.now() >= rushDeadline.current) {
-          setRushSeconds(0);
-          finishRush(rushScore);
-          return false;
-        }
-      }
-      const expectedUci = puzzle.line[stepIdx];
-      if (!expectedUci) return false;
-
-      const uci = from + to + expectedUci.slice(4);
-      if (!solvesPuzzleStep(puzzle, stepIdx, chessRef.current, uci)) {
-        soundEngine.playCheck(preferences.soundEnabled);
+      const expectedUci = currentStep.uci;
+      if (`${from}${to}` !== expectedUci.slice(0, 4)) {
+        soundEngine.playBlunder(preferences.soundEnabled);
         setShakeKey((k) => k + 1);
         setSelectedSquare(null);
-        setWrongCount((c) => c + 1);
         setStatus('wrong');
-
-        if (mode === 'rush' && rushActive) {
-          setRushCombo(0);
-          if (rushId.current) onPuzzleSolved(puzzle.id, [], { id: rushId.current, step: rushStep });
-          const nextHearts = rushHearts - 1;
-          setRushHearts(nextHearts);
-          if (nextHearts <= 0) {
-            finishRush(rushScore);
-          } else {
-            rushAdvanceTimerRef.current = window.setTimeout(() => {
-              advanceRushNext(rushStep + 1);
-            }, 600);
-          }
-        }
+        triggerOpeningPose('pawn');
         return false;
       }
 
@@ -496,7 +301,6 @@ export function PuzzlePage({
 
       setSelectedSquare(null);
       setShowHint(false);
-      setShowSolution(false);
       setStatus('playing');
       setLastMove({
         from: applied.from as Square,
@@ -504,14 +308,16 @@ export function PuzzlePage({
         piece: applied.piece as PieceType,
         color: applied.color as PieceColor,
         captured: applied.captured as PieceType | undefined,
-        ply: stepIdx + 1,
+        ply: lessonStepIdx + 1,
       });
+
+      const nextIdx = lessonStepIdx + 1;
+      setLessonStepIdx(nextIdx);
       setVersion((v) => v + 1);
 
-      const nextStep = stepIdx + 1;
-      if (nextStep >= puzzle.line.length) {
+      if (nextIdx >= lessonSteps.length) {
         setStatus('solved');
-        if (chessRef.current.isCheckmate() && mode !== 'rush') {
+        if (chessRef.current.isCheckmate()) {
           const loserKing = findKingSquare(
             chessRef.current,
             chessRef.current.turn() as PieceColor,
@@ -532,9 +338,7 @@ export function PuzzlePage({
                     : null,
               },
             );
-            if (preferences.reducedFx) {
-              soundEngine.playCheckmate(preferences.soundEnabled);
-            }
+            if (preferences.reducedFx) soundEngine.playCheckmate(preferences.soundEnabled);
             setCheckmateFx({
               loserKingSquare: loserKing,
               winner: applied.color as PieceColor,
@@ -546,129 +350,193 @@ export function PuzzlePage({
             soundEngine.playCheckmate(preferences.soundEnabled);
           }
         } else {
-          soundEngine.playMove(preferences.soundEnabled);
+          soundEngine.playVictory(preferences.soundEnabled);
         }
-        const line = chessRef.current.history({ verbose: true }).map(move => move.lan);
-        if (mode !== 'rush') onPuzzleSolved(puzzle.id, line);
-        else if (rushId.current) onPuzzleSolved(puzzle.id, line, { id: rushId.current, step: rushStep });
 
-        if (mode === 'rush' && rushActive) {
-          const nextScore = rushScore + 1;
-          setRushScore(nextScore);
-          setRushCombo((c) => c + 1);
-          if (nextScore > rushBest) {
-            setRushNewBest(true);
-            onRushScore?.(nextScore);
-          }
-          rushAdvanceTimerRef.current = window.setTimeout(() => {
-            advanceRushNext(rushStep + 1);
-          }, 580);
+        if (!masteredOpenings.includes(opening.id)) {
+          const updated = [...masteredOpenings, opening.id];
+          setMasteredOpenings(updated);
+          saveMasteredOpenings(updated, accountId);
         }
-        return true;
+        const line = chessRef.current.history({ verbose: true }).map((m) => m.lan);
+        onPuzzleSolved(`opening-${opening.id}`, line);
+        triggerOpeningPose(chessRef.current.isCheckmate() ? 'mate' : 'streak');
+      } else if (applied.captured) {
+        soundEngine.playCapture(preferences.soundEnabled);
+        triggerOpeningPose('check');
+      } else {
+        soundEngine.playMove(preferences.soundEnabled);
+        triggerOpeningPose(chessRef.current.inCheck() ? 'check' : 'thinking');
       }
-
-      if (applied.captured) soundEngine.playCapture(preferences.soundEnabled);
-      else soundEngine.playMove(preferences.soundEnabled);
-
-      const replyUci = puzzle.line[nextStep];
-      setStepIdx(nextStep);
-      replyTimerRef.current = window.setTimeout(() => {
-        const rep = chessRef.current.move({
-          from: replyUci.slice(0, 2) as Square,
-          to: replyUci.slice(2, 4) as Square,
-        });
-        if (rep) {
-          if (rep.captured) soundEngine.playCapture(preferences.soundEnabled);
-          else soundEngine.playMove(preferences.soundEnabled);
-          setLastMove({
-            from: rep.from as Square,
-            to: rep.to as Square,
-            piece: rep.piece as PieceType,
-            color: rep.color as PieceColor,
-            captured: rep.captured as PieceType | undefined,
-            ply: nextStep + 1,
-          });
-          setStepIdx(nextStep + 1);
-          setVersion((v) => v + 1);
-        }
-      }, 380);
-
       return true;
     },
     [
       accountId,
-      onRushScore,
-      activeLesson,
       currentStep,
-      inHandbook,
-      advanceRushNext,
-      finishRush,
-      masteredOpenings,
-      mode,
-      onPuzzleSolved,
+      inOpenings,
+      lessonComplete,
       lessonStepIdx,
       lessonSteps.length,
+      masteredOpenings,
+      onPuzzleSolved,
+      opening.id,
+      opening.side,
       preferences.reducedFx,
       preferences.soundEnabled,
-      puzzle,
-      rushActive,
-      rushBest,
-      rushHearts,
-      rushOver,
-      rushScore,
-      rushStep,
-      status,
-      stepIdx,
+      triggerOpeningPose,
     ],
   );
 
-  const selectSquare = useCallback(
-    (square: Square) => {
-      if (status === 'solved' || (mode === 'rush' && (!rushActive || rushOver))) return;
-      if (selectedSquare && legalTargets.has(square)) {
-        attemptMove(selectedSquare, square);
-        return;
-      }
-      if (selectedSquare === square) {
-        setSelectedSquare(null);
-        return;
-      }
-      const p = chessRef.current.get(square);
-      if (p && p.color === chessRef.current.turn()) {
-        setSelectedSquare(square);
-      } else {
-        setSelectedSquare(null);
-      }
-    },
-    [attemptMove, legalTargets, mode, rushActive, rushOver, selectedSquare, status],
-  );
+  const openingTutor = useMemo((): {
+    badge: string;
+    tone: TutorBubbleTone;
+    headline: string;
+    meta: string;
+    message: string;
+  } => {
+    const stepMeta = lessonComplete
+      ? `${lessonSteps.length}/${lessonSteps.length}`
+      : `Step ${Math.min(lessonStepIdx + 1, lessonSteps.length)}/${lessonSteps.length}`;
 
-  const alreadySolved = progression.solvedPuzzles.includes(puzzle.id);
-  const rushMinutes = Math.floor(rushSeconds / 60);
-  const rushRemSec = rushSeconds % 60;
-
-  function coachHeading() {
-    if (lessonComplete) return mode === 'mates' ? 'Checkmate!' : '✓ Opening Mastered!';
-    if (status === 'wrong') {
-      return mode === 'mates' ? 'Try another move in this pattern.' : 'Not the book move — try again!';
+    if (lessonComplete) {
+      return {
+        badge: opening.style === 'Trap' ? 'TRAP SPRUNG!' : 'LINE MASTERED!',
+        tone: 'mint',
+        headline: opening.name,
+        meta: stepMeta,
+        message: opening.keyIdea,
+      };
     }
-    if (currentStep.color !== activeLesson.side) return 'Opponent’s move';
-    const progress = mode === 'mates'
-      ? `Move ${Math.floor(lessonStepIdx / 2) + 1}/${Math.ceil(lessonSteps.length / 2)}`
-      : `Step ${lessonStepIdx + 1}/${lessonSteps.length}`;
-    if (!revealStep) return `${progress} · Play from memory`;
+
+    if (status === 'wrong') {
+      return {
+        badge: 'NOT QUITE',
+        tone: 'crimson',
+        headline: drillMode === 'guided' ? 'Follow the arrow!' : 'Try the book move!',
+        meta: stepMeta,
+        message:
+          revealStep && currentStep
+            ? `Play ${PIECE_DISPLAY_NAMES[currentStep.piece]} ${currentStep.from} → ${currentStep.to} (${currentStep.san}). ${currentStep.note}`
+            : `Remember the key idea for ${opening.name} — or tap Show Move for a hint!`,
+      };
+    }
+
+    if (currentStep && currentStep.color !== opening.side) {
+      return {
+        badge: 'REPLY',
+        tone: 'neutral',
+        headline: 'Watch the opponent…',
+        meta: stepMeta,
+        message: currentStep.note,
+      };
+    }
+
+    if (showHint && currentStep) {
+      return {
+        badge: 'SIMON’S HINT',
+        tone: 'amber',
+        headline: `Play ${PIECE_DISPLAY_NAMES[currentStep.piece]} ${currentStep.from} → ${currentStep.to}`,
+        meta: stepMeta,
+        message: currentStep.note,
+      };
+    }
+
+    const styleBadge =
+      opening.style === 'Trap'
+        ? 'TRAP LESSON'
+        : opening.style === 'Gambit'
+          ? 'GAMBIT LESSON'
+          : 'OPENING LESSON';
+
+    return {
+      badge: styleBadge,
+      tone: drillMode === 'drill' ? 'cobalt' : 'amber',
+      headline:
+        revealStep && currentStep
+          ? `Play ${currentStep.san} · ${PIECE_DISPLAY_NAMES[currentStep.piece]} ${currentStep.from}→${currentStep.to}`
+          : 'Your turn from memory',
+      meta: stepMeta,
+      message: revealStep && currentStep ? currentStep.note : opening.keyIdea,
+    };
+  }, [
+    currentStep,
+    drillMode,
+    lessonComplete,
+    lessonStepIdx,
+    lessonSteps.length,
+    opening.keyIdea,
+    opening.name,
+    opening.side,
+    opening.style,
+    revealStep,
+    showHint,
+    status,
+  ]);
+
+  const solutionArrow = useMemo(() => {
+    if (!inOpenings || lessonComplete || !currentStep || currentStep.color !== opening.side || !revealStep) {
+      return null;
+    }
+    return {
+      from: currentStep.from as Square,
+      to: currentStep.to as Square,
+    };
+  }, [currentStep, inOpenings, lessonComplete, opening.side, revealStep]);
+
+  function coachHeading(): string {
+    if (lessonComplete) return `Mastered · ${opening.name}!`;
+    if (!currentStep) return '';
+    const progress = `Step ${lessonStepIdx + 1}/${lessonSteps.length}`;
+    if (currentStep.color !== opening.side) return `${progress} · Opponent replies…`;
+    if (status === 'wrong') return `${progress} · Try the handbook move!`;
+    if (!revealStep) return `${progress} · Your turn (from memory)`;
     const { piece, from, to, san } = currentStep;
     return `${progress} · ${PIECE_DISPLAY_NAMES[piece]} ${from} → ${to} (${san})`;
   }
 
-  const title = inHandbook ? handbookTitle : 'Daily Tactical Puzzles';
-  const description = mode === 'mates'
-    ? mate.group === 'Traps'
-      ? 'Play from move one. Each trap depends on a mistake by your opponent.'
-      : 'Count only your moves. Your opponent’s replies play automatically.'
-    : mode === 'openings'
-      ? 'Learn classic White & Black openings move by move, then drill them from memory.'
-      : 'Practice tactics, race the clock, or study openings and checkmates.';
+  // Dedicated Focused Theater Solver Page (when a Challenge tile is launched)
+  if (activeChallengeIdx !== null) {
+    const activePuzzle = TACTICAL_PUZZLES[activeChallengeIdx] ?? TACTICAL_PUZZLES[0];
+    return (
+      <PuzzleSolverView
+        puzzle={activePuzzle}
+        challengeNumber={activeChallengeIdx + 1}
+        totalChallenges={TACTICAL_PUZZLES.length}
+        isDaily={activePuzzle === daily}
+        alreadySolved={progression.solvedPuzzles.includes(activePuzzle.id)}
+        accountId={accountId}
+        preferences={preferences}
+        onSolved={(id, line) => onPuzzleSolved(id, line)}
+        onNext={() => {
+          const nextIdx = (activeChallengeIdx + 1) % TACTICAL_PUZZLES.length;
+          setActiveChallengeIdx(nextIdx);
+          setPuzzleIdx(nextIdx);
+        }}
+        onPrev={() => {
+          const prevIdx =
+            (activeChallengeIdx - 1 + TACTICAL_PUZZLES.length) % TACTICAL_PUZZLES.length;
+          setActiveChallengeIdx(prevIdx);
+          setPuzzleIdx(prevIdx);
+        }}
+        onBack={() => {
+          setPuzzleIdx(activeChallengeIdx);
+          setActiveChallengeIdx(null);
+        }}
+      />
+    );
+  }
+
+  const solvedVaultCount = TACTICAL_PUZZLES.filter((p) =>
+    progression.solvedPuzzles.includes(p.id),
+  ).length;
+  const selectedVaultPuzzle = TACTICAL_PUZZLES[puzzleIdx] ?? TACTICAL_PUZZLES[0];
+  const selectedVaultElo = getPuzzleElo(selectedVaultPuzzle);
+  const selectedVaultSolved = progression.solvedPuzzles.includes(selectedVaultPuzzle.id);
+
+  const title = inOpenings ? 'Openings & Traps' : 'King Simon’s Challenges';
+  const description = inOpenings
+    ? 'Study openings, gambits, and traps move by move — then drill them from memory or equip them in Normal Play.'
+    : 'Pick any challenge tile to enter the dedicated 3D Tutor Board with King Simon.';
 
   return (
     <main className="subpage" aria-label={title}>
@@ -686,28 +554,9 @@ export function PuzzlePage({
                 aria-selected={mode === 'practice'}
                 aria-pressed={mode === 'practice'}
                 className="dash-chip mode-tab"
-                onClick={() => {
-                  rushStart.current++;
-                  setMode('practice');
-                  setRushActive(false);
-                  setRushOver(false);
-                  loadPuzzle(puzzleIdx, false);
-                }}
+                onClick={() => setMode('practice')}
               >
-                Practice
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'rush'}
-                aria-pressed={mode === 'rush'}
-                className="dash-chip mode-tab"
-                onClick={() => {
-                  if (mode !== 'rush') startRush();
-                }}
-              >
-                <Flame />
-                Puzzle Rush
+                Challenges
               </button>
               <button
                 type="button"
@@ -715,733 +564,650 @@ export function PuzzlePage({
                 aria-selected={mode === 'openings'}
                 aria-pressed={mode === 'openings'}
                 className="dash-chip mode-tab"
-                onClick={() => loadLesson(opening)}
+                onClick={() => loadOpening(opening)}
               >
                 <BookOpen />
-                Openings
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'mates'}
-                aria-pressed={mode === 'mates'}
-                className="dash-chip mode-tab"
-                onClick={() => loadLesson(mate)}
-              >
-                <Crown />
-                Checkmates
+                Openings &amp; Traps
               </button>
             </div>
             <span className="hud-pill streak">
               <WinStreakFlameIcon value={progression.puzzleStreak} />
-              {inHandbook
-                ? `${lessons.filter(isMastered).length}/${lessons.length} Mastered`
-                : mode === 'rush'
-                  ? `Best ${rushBest}`
-                  : `${progression.puzzleStreak} streak`}
+              {inOpenings
+                ? `${OPENING_LESSONS.filter(isMastered).length}/${OPENING_LESSONS.length} Mastered`
+                : `${progression.puzzleStreak} streak`}
             </span>
           </div>
         </header>
 
-        <div className="puzzle-layout">
-          <div className="puzzle-board-col">
-            <ChessBoard
-              boardPieces={boardPieces}
-              turn={chess.turn() as PieceColor}
-              orientation={inHandbook ? activeLesson.side : puzzle.orientation}
-              pieceSet={preferences.pieceSet}
-              boardTheme={preferences.boardTheme}
-              trailFx={preferences.trailFx}
-              selectedSquare={
-                !inHandbook && showHint && !selectedSquare
-                  ? puzzle.hintSquare
-                  : selectedSquare
-              }
-              legalTargets={legalTargets}
-              lastMove={lastMove}
-              hintArrow={solutionArrow}
-              checkedKingSquare={checkedKingSquare}
-              checkmateFx={checkmateFx}
-              soundEnabled={preferences.soundEnabled}
-              onCheckmateImpact={() => setShakeKey((k) => k + 1)}
-              onFinishCheckmate={() =>
-                setCheckmateFx((prev) => (prev ? { ...prev, finisherActive: false } : null))
-              }
-              pendingPromotion={null}
-              activePopup={null}
-              shakeKey={shakeKey}
-              pov3d
-              reducedFx={preferences.reducedFx}
-              disabled={
-                inHandbook
-                  ? lessonComplete || chess.turn() !== activeLesson.side
-                  : status === 'solved' || (mode === 'rush' && (!rushActive || rushOver))
-              }
-              allowedColors={[inHandbook ? activeLesson.side : puzzle.orientation]}
-              onSelectSquare={selectSquare}
-              onAttemptMove={attemptMove}
-              onConfirmPromotion={() => {}}
-              onCancelPromotion={() => {}}
-              onClearSelection={() => setSelectedSquare(null)}
-            />
-          </div>
-
-          <div className="puzzle-side-col">
-            {inHandbook ? (
-              <>
-                <section className="dash-card opening-lesson-card" aria-label="Active handbook lesson">
-                  {mode === 'mates' && (
-                    <div className="puzzle-filter-row" role="group" aria-label="Checkmate lessons">
-                      {MATE_GROUPS.map((group) => (
-                        <button
-                          key={group}
-                          type="button"
-                          className="puzzle-filter-chip"
-                          aria-pressed={mate.group === group}
-                          onClick={() => {
-                            const first = MATE_LESSONS.find((item) => item.group === group);
-                            if (first && group !== mate.group) loadLesson(first);
-                          }}
-                        >
-                          {group}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <div className="dash-card-head">
-                    <div className="dash-quests-title inline-flex items-baseline gap-2">
-                      <h2>{activeLesson.name}</h2>
-                      {'eco' in activeLesson && <small>{activeLesson.eco}</small>}
-                    </div>
-                    <span className="dash-ready-pill">
-                      {lessonLabel(activeLesson)}
-                      {mode === 'openings' && (trapMastery[activeLesson.id] ?? 0) > 0
-                        ? ` · Sprung ${trapMastery[activeLesson.id]}×`
-                        : ''}
-                    </span>
-                  </div>
-
-                  {/* Guided vs Memory Drill Mode Switch */}
-                  <div className="opening-mode-toggle" role="group" aria-label="Learning mode">
-                    <button
-                      type="button"
-                      className="puzzle-filter-chip"
-                      aria-pressed={drillMode === 'guided'}
-                      onClick={() => loadLesson(activeLesson, 'guided')}
-                    >
-                      <BookOpen /> Guided (Arrows)
-                    </button>
-                    <button
-                      type="button"
-                      className="puzzle-filter-chip"
-                      aria-pressed={drillMode === 'drill'}
-                      onClick={() => loadLesson(activeLesson, 'drill')}
-                    >
-                      <GraduationCap /> Memory Drill
-                    </button>
-                  </div>
-
-                  <p className="puzzle-prompt">{activeLesson.summary}</p>
-
-                  {/* Visual Lesson Line Strip showing each move's piece + SAN */}
-                  <div className="opening-move-strip" aria-label="Lesson move sequence">
-                    {lessonSteps.map((step, idx) => {
-                      const isDone = lessonComplete || idx < lessonStepIdx;
-                      const isCurrent = !lessonComplete && idx === lessonStepIdx;
-                      const revealPill =
-                        isDone ||
-                        drillMode === 'guided' ||
-                        (isCurrent && showHint);
-                      return (
-                        <span
-                          key={`${activeLesson.id}-${idx}`}
-                          className={
-                            'opening-step-pill' +
-                            (isDone ? ' done' : isCurrent ? ' current' : ' upcoming')
-                          }
-                          title={
-                            revealPill
-                              ? `${step.moveNumber}${step.color === 'w' ? '.' : '...'} ${step.san} · ${step.note}`
-                              : `Step ${idx + 1} (Memory Drill)`
-                          }
-                        >
-                          {(step.color === 'w' || idx === 0) && (
-                            <em className="opening-step-num">{step.moveNumber}{step.color === 'w' ? '.' : '…'}</em>
-                          )}
-                          {revealPill ? (
-                            <>
-                              <img
-                                className="opening-step-piece"
-                                src={getPieceAssetPath(step.color, step.piece, preferences.pieceSet)}
-                                alt={PIECE_DISPLAY_NAMES[step.piece]}
-                                draggable={false}
-                              />
-                              <b>{step.san}</b>
-                            </>
-                          ) : (
-                            <b className="opening-step-hidden">?</b>
-                          )}
-                        </span>
-                      );
-                    })}
-                  </div>
-
-                  {/* Live Move-by-Move Coach Explanation with Active Piece Medallion */}
-                  <div
-                    className={
-                      'opening-coach-note' +
-                      (lessonComplete ? ' solved' : status === 'wrong' ? ' wrong' : '')
-                    }
-                    role="status"
-                  >
-                    <div className="opening-coach-head">
-                      <span className="opening-coach-piece" aria-hidden="true">
-                        {lessonComplete ? (
-                          <img
-                            src={getPieceAssetPath(activeLesson.side, 'k', preferences.pieceSet)}
-                            alt=""
-                            draggable={false}
-                          />
-                        ) : currentStep && revealStep ? (
-                          <img
-                            src={getPieceAssetPath(
-                              currentStep.color,
-                              currentStep.piece,
-                              preferences.pieceSet,
-                            )}
-                            alt=""
-                            draggable={false}
-                          />
-                        ) : (
-                          <span className="opening-coach-q">?</span>
-                        )}
-                      </span>
-                      <div className="opening-coach-text">
-                        <b>{coachHeading()}</b>
-                        <span>
-                          {lessonComplete
-                            ? activeLesson.keyIdea
-                            : revealStep || currentStep.color !== activeLesson.side
-                              ? currentStep.note
-                              : mode === 'mates' ? 'Find the next move without arrows.' : activeLesson.keyIdea}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="puzzle-actions">
-                    {lessonComplete ? (
-                      drillMode === 'guided' ? (
-                        <button
-                          type="button"
-                          className="primary"
-                          onClick={() => loadLesson(activeLesson, 'drill')}
-                        >
-                          <GraduationCap />
-                          Drill from Memory
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="primary"
-                          onClick={nextLesson}
-                        >
-                          {mode === 'mates' ? 'Next Pattern' : 'Next Opening'}
-                          <ArrowRight />
-                        </button>
-                      )
-                    ) : (
-                      <button
-                        type="button"
-                        className="soft"
-                        onClick={() => setShowHint(true)}
-                        disabled={drillMode === 'guided' || currentStep?.color !== activeLesson.side}
-                      >
-                        <Lightbulb />
-                        {drillMode === 'guided' ? 'Arrow Shown' : 'Show Move'}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="soft"
-                      onClick={() => loadLesson(activeLesson, drillMode)}
-                    >
-                      <RotateCcw />
-                      Restart Line
-                    </button>
-                  </div>
-
-                  {/* Equip Trap / Opening for Normal Play (Strictly Disabled in Rated) */}
-                  {mode === 'openings' && 'eco' in activeLesson && (onEquipOpening || onTryOpeningInNormalPlay) && (
-                    <div className="opening-equip-bar">
-                      <div className="opening-equip-meta">
-                        <span>
-                          {equippedOpeningId === activeLesson.id
-                            ? 'Equipped for Normal Play · Disabled in Rated games'
-                            : 'Equip to practice this opening in Normal Play · Off in Rated'}
-                        </span>
-                      </div>
-                      <div className="puzzle-actions">
-                        {onEquipOpening && (
-                          <button
-                            type="button"
-                            className={
-                              equippedOpeningId === activeLesson.id
-                                ? 'soft opening-equipped-btn'
-                                : 'soft'
-                            }
-                            onClick={() =>
-                              onEquipOpening(
-                                equippedOpeningId === activeLesson.id ? null : activeLesson.id,
-                              )
-                            }
-                          >
-                            {equippedOpeningId === activeLesson.id ? (
-                              <>
-                                <Check /> Equipped
-                              </>
-                            ) : (
-                              <>Equip {activeLesson.style === 'Trap' ? 'Trap' : 'Line'}</>
-                            )}
-                          </button>
-                        )}
-                        {onTryOpeningInNormalPlay && (
-                          <button
-                            type="button"
-                            className="primary"
-                            onClick={() => onTryOpeningInNormalPlay(activeLesson.id)}
-                          >
-                            <Swords />
-                            Try in Normal Play
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </section>
-
-                <section className="dash-card">
-                  <div className="dash-card-head">
-                    <h2>{mode === 'mates' ? mate.group === 'Traps' ? 'Opening Traps' : mate.group : handbookTitle}</h2>
-                    <small>
-                      {lessonStart + 1}–
-                      {lessonStart + visibleLessons.length}{' '}
-                      of {filteredLessons.length}
-                    </small>
-                  </div>
-
-                  {mode === 'openings' && (
-                    <div className="puzzle-filter-row five" role="tablist" aria-label="Filter openings">
-                      {OPENING_FILTERS.map((tab) => (
-                        <button
-                          key={tab}
-                          type="button"
-                          role="tab"
-                          aria-selected={openingFilter === tab}
-                          aria-pressed={openingFilter === tab}
-                          className="puzzle-filter-chip"
-                          onClick={() => {
-                            setOpeningFilter(tab);
-                            setOpeningPage(0);
-                          }}
-                        >
-                          {tab}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="puzzle-pack-list">
-                    {visibleLessons.map((item) => {
-                      const mastered = isMastered(item);
-                      const isEquipped = 'eco' in item && equippedOpeningId === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className={
-                            'puzzle-pack-btn' +
-                            (item === activeLesson ? ' active' : '') +
-                            (isEquipped ? ' equipped' : '')
-                          }
-                          aria-pressed={item === activeLesson}
-                          onClick={() => loadLesson(item)}
-                        >
-                          <span className="opening-list-item-main">
-                            <img
-                              className="opening-list-piece"
-                              src={getPieceAssetPath(item.side, 'group' in item ? 'k' : 'n', preferences.pieceSet)}
-                              alt={item.side === 'w' ? 'White' : 'Black'}
-                              draggable={false}
-                            />
-                            <span>
-                              <b>
-                                {item.name}{' '}
-                                {'eco' in item && <em className="opening-eco-mini">{item.eco}</em>}
-                                {'style' in item && item.style === 'Trap' && (
-                                  <em className="opening-trap-mini">TRAP</em>
-                                )}
-                              </b>
-                              <small>{lessonLabel(item)}</small>
-                            </span>
-                          </span>
-                          {isEquipped ? (
-                            <span className="opening-equipped-tag">Equipped</span>
-                          ) : mastered ? (
-                            <Check className="solved-check" aria-label="Mastered" />
-                          ) : 'eco' in item ? (
-                            <small>{item.steps.length} plies</small>
-                          ) : item.group === 'Traps' ? (
-                            <small>{Math.ceil(item.steps.length / 2)} moves</small>
-                          ) : (
-                            <ChevronRight />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {mode === 'openings' && lessonTotalPages > 1 && (
-                    <nav className="arcade-pager" aria-label="Opening handbook pages">
-                      <button
-                        type="button"
-                        className="pager-btn"
-                        disabled={lessonPage <= 0}
-                        onClick={() => setOpeningPage((p) => Math.max(0, p - 1))}
-                        aria-label="Previous opening page"
-                      >
-                        <ChevronLeft />
-                        Prev
-                      </button>
-                      <div className="pager-dots" aria-live="polite">
-                        {Array.from({ length: lessonTotalPages }, (_, i) => (
-                          <button
-                            key={i}
-                            type="button"
-                            className={'pager-dot' + (i === lessonPage ? ' active' : '')}
-                            aria-label={`Page ${i + 1}`}
-                            aria-current={i === lessonPage ? 'page' : undefined}
-                            onClick={() => setOpeningPage(i)}
-                          >
-                            {i + 1}
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        className="pager-btn"
-                        disabled={lessonPage >= lessonTotalPages - 1}
-                        onClick={() =>
-                          setOpeningPage((p) => Math.min(lessonTotalPages - 1, p + 1))
-                        }
-                        aria-label="Next opening page"
-                      >
-                        Next
-                        <ChevronRight />
-                      </button>
-                    </nav>
-                  )}
-                </section>
-              </>
-            ) : mode === 'rush' ? (
-              <section className="dash-card rush-card" aria-label="Puzzle Rush HUD">
-                <div className="dash-card-head">
-                  <h2>
-                    <Flame /> Puzzle Rush · {rushId.current ? '3 Min' : 'Private practice'}
-                  </h2>
-                  <span className={'rush-timer' + (rushSeconds <= 15 ? ' danger' : '')}>
-                    <Timer />
-                    {rushMinutes}:{String(rushRemSec).padStart(2, '0')}
-                  </span>
-                </div>
-
-                <div className="rush-hud">
-                  <div className="rush-score-box">
-                    <span>Score</span>
-                    <strong>{rushScore}</strong>
-                    {rushCombo >= 2 && <small className="rush-combo">🔥 x{rushCombo}</small>}
-                  </div>
-                  <div className="rush-hearts" aria-label={`${rushHearts} of 3 hearts left`}>
-                    {Array.from({ length: RUSH_MAX_HEARTS }, (_, i) => (
-                      <Heart
-                        key={i}
-                        className={i < rushHearts ? 'heart-live' : 'heart-lost'}
-                      />
-                    ))}
-                  </div>
-                  <div className="rush-score-box">
-                    <span>Best</span>
-                    <strong>
-                      <Trophy /> {rushBest}
-                    </strong>
-                  </div>
-                </div>
-
-                {rushOver ? (
-                  <div className="rush-summary" role="status">
-                    <h3>{rushNewBest ? '🏆 New Personal Best!' : 'Rush Complete!'}</h3>
-                    <p>
-                      You solved <b>{rushScore}</b> {rushScore === 1 ? 'tactic' : 'tactics'} before
-                      {rushHearts <= 0 ? ' running out of hearts.' : ' time expired.'}
-                    </p>
-                    <div className="puzzle-actions">
-                      <button type="button" className="primary" onClick={startRush}>
-                        <RotateCcw /> Play Rush Again
-                      </button>
-                      <button
-                        type="button"
-                        className="soft"
-                        onClick={() => {
-                          rushStart.current++;
-                          setMode('practice');
-                          setRushOver(false);
-                        }}
-                      >
-                        Practice Pack
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <p className="puzzle-prompt">
-                      <b>{puzzle.title}</b> — {puzzle.prompt}
-                    </p>
-                    {status === 'wrong' && (
-                      <p className="puzzle-feedback wrong" role="alert">
-                        Strike! -1 Heart · Loading next tactic…
-                      </p>
-                    )}
-                    {status === 'solved' && (
-                      <p className="puzzle-feedback solved" role="status">
-                        <Check /> +1 Point! Next tactic incoming…
-                      </p>
-                    )}
-                    <button type="button" className="soft" onClick={startRush}>
-                      <RotateCcw /> Restart Rush
-                    </button>
-                  </>
-                )}
-              </section>
-            ) : (
-              <>
-                <section className="dash-card">
-                  <div className="dash-card-head">
-                    <h2>{puzzle === daily ? 'Daily · ' : ''}{puzzle.title}</h2>
-                    <span className="dash-ready-pill">{puzzle.theme}</span>
-                  </div>
-
-                  {/* King Simon Mini-Coach Strip */}
-                  <div className="mb-2.5 flex items-center gap-2.5 rounded-2xl border-2 border-sand bg-surface-2 px-3 py-2">
-                    <img
-                      src={
-                        preferences.reducedFx
-                          ? '/king/portrait.webp'
-                          : status === 'solved'
-                            ? '/king/laugh.webp'
-                            : status === 'wrong'
-                              ? '/king/check.webp'
-                              : '/king/portrait.webp'
-                      }
-                      alt="King Simon"
-                      draggable={false}
-                      className="size-10 shrink-0 object-contain"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-mono text-[10px] font-extrabold tracking-wider text-muted uppercase">
-                        King Simon’s Tip
-                      </div>
-                      <p className="m-0 text-xs leading-snug font-bold text-ink">
-                        {status === 'solved'
-                          ? 'Spot-on tactic! Ready for the next puzzle?'
-                          : status === 'wrong'
-                            ? `Look closer around ${puzzle.hintSquare.toUpperCase()} — checks and captures first!`
-                            : puzzle.prompt}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="quest-rewards-row">
-                    {alreadySolved || !accountId || status === 'solved' ? (
-                      <span className="quest-reward-chip">{status === 'solved' ? 'Solved' : 'Practice'}</span>
-                    ) : (
-                      <>
-                        <span className="quest-reward-chip">+{puzzle.xpReward} XP</span>
-                        <span className="quest-reward-chip"><DiamondIcon />+{puzzle.diamondReward}</span>
-                      </>
-                    )}
-                    <span className="quest-reward-chip">{puzzle.difficulty}</span>
-                  </div>
-
-                  {status === 'wrong' && (
-                    <p className="puzzle-feedback wrong" role="alert">
-                      Not quite — try a sharper tactical move!
-                    </p>
-                  )}
-                  {status === 'solved' && (
-                    <p className="puzzle-feedback solved" role="status">
-                      <Check /> Brilliant! Puzzle solved!
-                    </p>
-                  )}
-
-                  <div className="puzzle-actions">
-                    {status === 'solved' ? (
-                      <button
-                        type="button"
-                        className="primary"
-                        onClick={() => loadPuzzle((puzzleIdx + 1) % TACTICAL_PUZZLES.length)}
-                      >
-                        Next Puzzle
-                        <ArrowRight />
-                      </button>
-                    ) : wrongCount >= 1 && !showSolution ? (
-                      <button
-                        type="button"
-                        className="soft"
-                        onClick={() => {
-                          setShowSolution(true);
-                          setShowHint(true);
-                        }}
-                      >
-                        <Eye />
-                        Show Solution
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="soft"
-                        onClick={() => {
-                          setShowHint(true);
-                          setSelectedSquare(puzzle.hintSquare);
-                        }}
-                      >
-                        <Lightbulb />
-                        Hint
-                      </button>
-                    )}
-                    <button type="button" className="soft" onClick={() => loadPuzzle(puzzleIdx)}>
-                      <RotateCcw />
-                      Retry
-                    </button>
-                  </div>
-                </section>
-
-                <section className="dash-card">
-                  <div className="dash-card-head">
-                    <h2>Puzzle Pack</h2>
-                    <small>
-                      {filteredIndices.length === 0
-                        ? '0'
-                        : `${pageStart + 1}–${Math.min(pageStart + PUZZLES_PER_PAGE, filteredIndices.length)} of ${filteredIndices.length}`}
-                    </small>
-                  </div>
-
-                  <div className="puzzle-filter-row" role="tablist" aria-label="Filter difficulty">
-                    {(['All', 'Warmup', 'Tactical', 'Master'] as const).map((tier) => (
+        {mode === 'practice' ? (
+          /* Direction A: Tactical Vault Grid (5x4 Numbered Challenge Matrix + King Simon Briefing Rail — NO Board on Hub) */
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.85fr)]">
+            {/* Left/Center: 5x4 Chunky Challenge Matrix */}
+            <IvoryCard className="grid gap-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div
+                  className="flex flex-wrap items-center gap-1.5"
+                  role="tablist"
+                  aria-label="Filter difficulty"
+                >
+                  {(['All', 'Warmup', 'Tactical', 'Master'] as const).map((tier) => {
+                    const count =
+                      tier === 'All'
+                        ? TACTICAL_PUZZLES.length
+                        : TACTICAL_PUZZLES.filter((p) => p.difficulty === tier).length;
+                    const active = diffFilter === tier;
+                    return (
                       <button
                         key={tier}
                         type="button"
                         role="tab"
-                        aria-selected={diffFilter === tier}
-                        aria-pressed={diffFilter === tier}
-                        className="puzzle-filter-chip"
+                        aria-selected={active}
+                        aria-pressed={active}
                         onClick={() => {
                           setDiffFilter(tier);
-                          setPackPage(0);
+                          const nextList = TACTICAL_PUZZLES.map((p, i) => ({ p, i }))
+                            .filter(({ p }) => tier === 'All' || p.difficulty === tier)
+                            .map(({ i }) => i);
+                          if (nextList.length > 0 && !nextList.includes(puzzleIdx)) {
+                            setPuzzleIdx(nextList[0]);
+                          }
                         }}
+                        className={cn(
+                          'cursor-pointer rounded-[10px] border-2 px-3 py-1.5 font-mono text-[11px] font-extrabold uppercase transition-colors',
+                          active
+                            ? 'border-cobalt bg-cobalt-tint text-cobalt-lip shadow-lip-cobalt-sm'
+                            : 'border-sand bg-surface-2 text-muted hover:bg-surface hover:text-ink',
+                        )}
                       >
-                        {tier}
+                        {tier} ({count})
                       </button>
-                    ))}
-                  </div>
+                    );
+                  })}
+                </div>
 
-                  <div className="puzzle-pack-list">
-                    {visibleIndices.map((idx) => {
-                      const item = TACTICAL_PUZZLES[idx];
-                      const done = progression.solvedPuzzles.includes(item.id);
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className={'puzzle-pack-btn' + (idx === puzzleIdx ? ' active' : '')}
-                          onClick={() => loadPuzzle(idx)}
-                        >
-                          <span>
-                            <b>{item === daily ? 'Daily · ' : ''}{item.title}</b>
-                            <small>{item.theme}</small>
-                          </span>
-                          {done ? (
-                            <Check className="solved-check" />
-                          ) : (
-                            <small>{item.difficulty}</small>
-                          )}
-                        </button>
-                      );
-                    })}
+                <PillBadge tone="mint" className="gap-1">
+                  <Star className="size-3 fill-current" />
+                  {solvedVaultCount} / {TACTICAL_PUZZLES.length} Cleared
+                </PillBadge>
+              </div>
+
+              {/* Tactile 5x4 Challenge Tile Grid */}
+              <div
+                className="grid grid-cols-4 gap-2.5 sm:grid-cols-5"
+                role="grid"
+                aria-label="Tactical challenge grid"
+              >
+                {filteredIndices.map((idx) => {
+                  const item = TACTICAL_PUZZLES[idx];
+                  const done = progression.solvedPuzzles.includes(item.id);
+                  const isSelected = idx === puzzleIdx;
+                  const isDailyTile = item === daily;
+                  const numLabel = String(idx + 1).padStart(2, '0');
+                  const tierDotClass =
+                    item.difficulty === 'Warmup'
+                      ? 'bg-mint'
+                      : item.difficulty === 'Tactical'
+                        ? 'bg-cobalt'
+                        : 'bg-tangerine';
+
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      title={`#${numLabel} ${item.title} · ${item.theme} (${getPuzzleElo(item)} Elo) — Double-click to start`}
+                      onClick={() => setPuzzleIdx(idx)}
+                      onDoubleClick={() => {
+                        setPuzzleIdx(idx);
+                        setActiveChallengeIdx(idx);
+                      }}
+                      className={cn(
+                        'relative flex aspect-[1/0.92] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[15px] border-2 px-1 py-2 transition-transform duration-100 active:translate-y-1 active:shadow-none',
+                        done
+                          ? 'border-mint-lip bg-mint text-white shadow-lip-mint'
+                          : isDailyTile && !isSelected
+                            ? 'border-amber bg-amber-tint text-ink shadow-lip-amber'
+                            : 'border-sand bg-surface-2 text-ink shadow-lip hover:border-cobalt hover:bg-surface',
+                        isSelected &&
+                          (done
+                            ? 'ring-4 ring-cobalt/35'
+                            : 'border-cobalt bg-cobalt-tint text-cobalt-lip shadow-lip-cobalt ring-4 ring-cobalt/20'),
+                      )}
+                    >
+                      {isDailyTile && (
+                        <span className="absolute -top-2.5 rounded-md border-[1.5px] border-amber-lip bg-amber px-1.5 py-0.5 font-mono text-[8.5px] leading-none font-extrabold text-ink uppercase">
+                          Daily
+                        </span>
+                      )}
+                      <span
+                        className={cn(
+                          'absolute top-1.5 right-1.5 size-[7px] rounded-full',
+                          done ? 'bg-white/80' : tierDotClass,
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span className="font-display text-xl leading-none font-normal">
+                        {done ? '★' : numLabel}
+                      </span>
+                      <span
+                        className={cn(
+                          'max-w-full truncate font-mono text-[9.5px] leading-none font-extrabold uppercase',
+                          done ? 'text-white/90' : isSelected ? 'text-cobalt-lip' : 'text-muted',
+                        )}
+                      >
+                        {done ? `#${numLabel}` : item.theme.split(' ')[0]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Primary Bottom Launch CTA */}
+              <ChunkyButton
+                variant={selectedVaultSolved ? 'mint' : 'primary'}
+                size="lg"
+                className="w-full justify-center"
+                onClick={() => setActiveChallengeIdx(puzzleIdx)}
+              >
+                <Play className="size-4 fill-current" />
+                <span>
+                  {selectedVaultSolved ? 'Replay' : 'Solve'} Challenge #
+                  {String(puzzleIdx + 1).padStart(2, '0')}
+                </span>
+                <span className="rounded-lg bg-black/15 px-2 py-1 font-mono text-[11px] leading-none font-extrabold">
+                  {selectedVaultElo} ELO
+                </span>
+              </ChunkyButton>
+            </IvoryCard>
+
+            {/* Right Rail: King Simon Challenge Briefing + Openings & Learn Bridges */}
+            <aside className="grid gap-4">
+              {/* King Simon Challenge Briefing Card */}
+              <IvoryCard className="grid gap-3.5 p-4">
+                <div className="flex items-center gap-3">
+                  <img
+                    src="/king/portrait.webp"
+                    alt="King Simon"
+                    draggable={false}
+                    className="size-[60px] shrink-0 rounded-2xl border-2 border-sand bg-cobalt-tint object-contain p-1"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                      <PillBadge tone={selectedVaultSolved ? 'mint' : 'cobalt'}>
+                        {selectedVaultPuzzle.theme}
+                      </PillBadge>
+                      {selectedVaultPuzzle === daily && <PillBadge tone="amber">Daily</PillBadge>}
+                    </div>
+                    <h2 className="m-0 truncate font-display text-lg leading-tight text-ink">
+                      #{String(puzzleIdx + 1).padStart(2, '0')} · {selectedVaultPuzzle.title}
+                    </h2>
                   </div>
-                  {totalPages > 1 && (
-                    <nav className="arcade-pager" aria-label="Puzzle pack pages">
-                      <button
-                        type="button"
-                        className="pager-btn"
-                        disabled={safePage <= 0}
-                        onClick={() => setPackPage((p) => Math.max(0, p - 1))}
-                        aria-label="Previous puzzle page"
-                      >
-                        <ChevronLeft />
-                        Prev
-                      </button>
-                      <div className="pager-dots" aria-live="polite">
-                        {Array.from({ length: totalPages }, (_, i) => (
-                          <button
-                            key={i}
-                            type="button"
-                            className={'pager-dot' + (i === safePage ? ' active' : '')}
-                            aria-label={`Page ${i + 1}`}
-                            aria-current={i === safePage ? 'page' : undefined}
-                            onClick={() => setPackPage(i)}
-                          >
-                            {i + 1}
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        className="pager-btn"
-                        disabled={safePage >= totalPages - 1}
-                        onClick={() => setPackPage((p) => Math.min(totalPages - 1, p + 1))}
-                        aria-label="Next puzzle page"
-                      >
-                        Next
-                        <ChevronRight />
-                      </button>
-                    </nav>
+                </div>
+
+                <div className="rounded-2xl border-2 border-sand bg-surface-2 px-3.5 py-2.5 text-xs leading-relaxed font-semibold text-ink">
+                  <div className="mb-0.5 font-mono text-[10px] font-extrabold tracking-wider text-muted uppercase">
+                    King Simon · Tutor Briefing
+                  </div>
+                  “{getPuzzleTeaser(selectedVaultPuzzle)}”
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedVaultSolved || !accountId ? (
+                    <PillBadge tone="mint">
+                      {selectedVaultSolved ? '✓ Completed' : 'Practice Mode'}
+                    </PillBadge>
+                  ) : (
+                    <>
+                      <PillBadge tone="amber">+{selectedVaultPuzzle.xpReward} XP</PillBadge>
+                      <PillBadge tone="cobalt" className="gap-1">
+                        <DiamondIcon value={selectedVaultPuzzle.diamondReward} />+
+                        {selectedVaultPuzzle.diamondReward}
+                      </PillBadge>
+                    </>
                   )}
-                </section>
+                  <PillBadge tone="neutral">{selectedVaultPuzzle.difficulty}</PillBadge>
+                  <PillBadge tone="neutral">{selectedVaultElo} Elo</PillBadge>
+                </div>
 
-                {onOpenLearn && (
+                <div className="flex items-center justify-between rounded-xl border border-sand bg-surface-2 px-3 py-2 font-mono text-[11px] font-extrabold text-muted">
+                  <span>Your Puzzle Record</span>
+                  <span className="text-ink">
+                    🔥 {progression.puzzleStreak} Streak · ★ {solvedVaultCount} Cleared
+                  </span>
+                </div>
+
+                <ChunkyButton
+                  variant="primary"
+                  size="md"
+                  className="w-full"
+                  onClick={() => setActiveChallengeIdx(puzzleIdx)}
+                >
+                  Solve with King Simon
+                  <ArrowRight className="size-4" />
+                </ChunkyButton>
+              </IvoryCard>
+
+              {/* Quick Bridge to Openings, Gambits & Traps */}
+              <button
+                type="button"
+                onClick={() => loadOpening(opening)}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-[20px] border-2 border-amber bg-amber-tint px-4 py-3.5 text-left text-ink shadow-lip-amber transition-transform hover:brightness-[0.98] active:translate-y-1 active:shadow-none"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 font-display text-base leading-tight text-ink">
+                    <BookOpen className="size-4 text-amber-ink" />
+                    Openings, Gambits &amp; Traps
+                  </div>
+                  <p className="mt-0.5 mb-0 text-xs font-semibold text-muted">
+                    {OPENING_LESSONS.length} lines · Study or equip a trap for Normal Play
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-xl border-2 border-amber bg-surface px-2.5 py-1.5 font-mono text-[11px] font-extrabold text-amber-ink uppercase">
+                  Open →
+                </span>
+              </button>
+
+              {/* Bridge to Learn with King Simon */}
+              {onOpenLearn && (
+                <button
+                  type="button"
+                  onClick={onOpenLearn}
+                  className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-[20px] border-2 border-cobalt bg-cobalt-tint px-4 py-3.5 text-left text-ink shadow-lip-cobalt-sm transition-transform hover:brightness-[0.98] active:translate-y-0.5 active:shadow-none"
+                >
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <GraduationCap className="size-5 shrink-0 text-cobalt" />
+                    <span className="min-w-0">
+                      <strong className="block font-display text-sm leading-tight text-cobalt-lip">
+                        Need a refresher on fundamentals?
+                      </strong>
+                      <small className="block text-xs font-semibold text-muted">
+                        Train step-by-step with King Simon in Learn
+                      </small>
+                    </span>
+                  </span>
+                  <ArrowRight className="size-4 shrink-0 text-cobalt-lip" />
+                </button>
+              )}
+            </aside>
+          </div>
+        ) : (
+          /* Combined Openings, Gambits & Traps Handbook */
+          <div className="puzzle-layout">
+            <div className="puzzle-board-col" data-king-tutor="">
+              <ChessBoard
+                boardPieces={boardPieces}
+                turn={chess.turn() as PieceColor}
+                orientation={opening.side}
+                pieceSet={preferences.pieceSet}
+                boardTheme={preferences.boardTheme}
+                trailFx={preferences.trailFx}
+                selectedSquare={selectedSquare}
+                legalTargets={legalTargets}
+                lastMove={lastMove}
+                hintArrow={solutionArrow}
+                checkedKingSquare={checkedKingSquare}
+                checkmateFx={checkmateFx}
+                soundEnabled={preferences.soundEnabled}
+                onCheckmateImpact={() => setShakeKey((k) => k + 1)}
+                onFinishCheckmate={() =>
+                  setCheckmateFx((prev) => (prev ? { ...prev, finisherActive: false } : null))
+                }
+                pendingPromotion={null}
+                activePopup={null}
+                shakeKey={shakeKey}
+                pov3d
+                topEdgeSlot={
+                  <KingTutorOnBoard
+                    pose={openingPose}
+                    poseKey={openingPoseTick}
+                    reduced={reducedMotion}
+                    badge={openingTutor.badge}
+                    tone={openingTutor.tone}
+                    headline={openingTutor.headline}
+                    meta={openingTutor.meta}
+                    message={openingTutor.message}
+                  />
+                }
+                reducedFx={preferences.reducedFx}
+                disabled={lessonComplete || chess.turn() !== opening.side}
+                allowedColors={[opening.side]}
+                onSelectSquare={selectSquare}
+                onAttemptMove={attemptMove}
+                onConfirmPromotion={() => {}}
+                onCancelPromotion={() => {}}
+                onClearSelection={() => setSelectedSquare(null)}
+              />
+            </div>
+
+            <div className="puzzle-side-col">
+              <section className="dash-card opening-lesson-card" aria-label="Active opening or trap lesson">
+                <div className="dash-card-head">
+                  <div className="dash-quests-title inline-flex items-baseline gap-2">
+                    <h2>{opening.name}</h2>
+                    <small>{opening.eco}</small>
+                  </div>
+                  <span className="dash-ready-pill">
+                    {opening.side === 'w' ? 'White' : 'Black'} · {opening.style}
+                    {(trapMastery[opening.id] ?? 0) > 0
+                      ? ` · Sprung ${trapMastery[opening.id]}×`
+                      : ''}
+                  </span>
+                </div>
+
+                {/* Guided vs Memory Drill Mode Switch */}
+                <div className="opening-mode-toggle" role="group" aria-label="Learning mode">
                   <button
                     type="button"
-                    onClick={onOpenLearn}
-                    className="flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-cobalt bg-cobalt-tint px-4 py-3 text-left text-ink shadow-lip-cobalt-sm transition-transform hover:brightness-[0.98] active:translate-y-0.5 active:shadow-none"
+                    className="puzzle-filter-chip"
+                    aria-pressed={drillMode === 'guided'}
+                    onClick={() => loadOpening(opening, 'guided')}
                   >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <GraduationCap className="size-5 shrink-0 text-cobalt" />
-                      <span className="min-w-0">
-                        <strong className="block font-display text-sm leading-tight text-cobalt-lip">
-                          Need a refresher on fundamentals?
-                        </strong>
-                        <small className="block text-xs font-semibold text-muted">
-                          Train step-by-step with King Simon in Learn
-                        </small>
-                      </span>
-                    </span>
-                    <ArrowRight className="size-4 shrink-0 text-cobalt-lip" />
+                    <BookOpen /> Guided (Arrows)
                   </button>
+                  <button
+                    type="button"
+                    className="puzzle-filter-chip"
+                    aria-pressed={drillMode === 'drill'}
+                    onClick={() => loadOpening(opening, 'drill')}
+                  >
+                    <GraduationCap /> Memory Drill
+                  </button>
+                </div>
+
+                <p className="puzzle-prompt">{opening.summary}</p>
+
+                {/* Visual Lesson Line Strip */}
+                <div className="opening-move-strip" aria-label="Opening move sequence">
+                  {lessonSteps.map((step, idx) => {
+                    const isDone = lessonComplete || idx < lessonStepIdx;
+                    const isCurrent = !lessonComplete && idx === lessonStepIdx;
+                    const revealPill =
+                      isDone || drillMode === 'guided' || (isCurrent && showHint);
+                    return (
+                      <span
+                        key={`${opening.id}-${idx}`}
+                        className={
+                          'opening-step-pill' +
+                          (isDone ? ' done' : isCurrent ? ' current' : ' upcoming')
+                        }
+                        title={
+                          revealPill
+                            ? `${step.moveNumber}${step.color === 'w' ? '.' : '...'} ${step.san} · ${step.note}`
+                            : `Step ${idx + 1} (Memory Drill)`
+                        }
+                      >
+                        {(step.color === 'w' || idx === 0) && (
+                          <em className="opening-step-num">
+                            {step.moveNumber}
+                            {step.color === 'w' ? '.' : '…'}
+                          </em>
+                        )}
+                        {revealPill ? (
+                          <>
+                            <img
+                              className="opening-step-piece"
+                              src={getPieceAssetPath(step.color, step.piece, preferences.pieceSet)}
+                              alt={PIECE_DISPLAY_NAMES[step.piece]}
+                              draggable={false}
+                            />
+                            <b>{step.san}</b>
+                          </>
+                        ) : (
+                          <b className="opening-step-hidden">?</b>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+
+                {/* Live Move-by-Move Coach Explanation */}
+                <div
+                  className={
+                    'opening-coach-note' +
+                    (lessonComplete ? ' solved' : status === 'wrong' ? ' wrong' : '')
+                  }
+                  role="status"
+                >
+                  <div className="opening-coach-head">
+                    <span className="opening-coach-piece" aria-hidden="true">
+                      {lessonComplete ? (
+                        <img
+                          src={getPieceAssetPath(opening.side, 'k', preferences.pieceSet)}
+                          alt=""
+                          draggable={false}
+                        />
+                      ) : currentStep && revealStep ? (
+                        <img
+                          src={getPieceAssetPath(
+                            currentStep.color,
+                            currentStep.piece,
+                            preferences.pieceSet,
+                          )}
+                          alt=""
+                          draggable={false}
+                        />
+                      ) : (
+                        <span className="opening-coach-q">?</span>
+                      )}
+                    </span>
+                    <div className="opening-coach-text">
+                      <b>{coachHeading()}</b>
+                      <span>
+                        {lessonComplete
+                          ? opening.keyIdea
+                          : revealStep || currentStep?.color !== opening.side
+                            ? currentStep?.note
+                            : opening.keyIdea}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="puzzle-actions">
+                  {lessonComplete ? (
+                    drillMode === 'guided' ? (
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() => loadOpening(opening, 'drill')}
+                      >
+                        <GraduationCap />
+                        Drill from Memory
+                      </button>
+                    ) : (
+                      <button type="button" className="primary" onClick={nextOpening}>
+                        Next Line
+                        <ArrowRight />
+                      </button>
+                    )
+                  ) : (
+                    <button
+                      type="button"
+                      className="soft"
+                      onClick={() => {
+                        setShowHint(true);
+                        triggerOpeningPose('thinking');
+                      }}
+                      disabled={drillMode === 'guided' || currentStep?.color !== opening.side}
+                    >
+                      <Lightbulb />
+                      Show Move
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="soft"
+                    onClick={() => loadOpening(opening, drillMode)}
+                  >
+                    <RotateCcw />
+                    Restart Line
+                  </button>
+                </div>
+
+                {/* Equip Trap / Opening for Normal Play (Strictly Disabled in Rated) */}
+                {(onEquipOpening || onTryOpeningInNormalPlay) && (
+                  <div className="opening-equip-bar">
+                    <div className="opening-equip-meta">
+                      <span>
+                        {equippedOpeningId === opening.id
+                          ? 'Equipped for Normal Play · Disabled in Rated games'
+                          : 'Equip to practice this opening or trap in Normal Play · Off in Rated'}
+                      </span>
+                    </div>
+                    <div className="puzzle-actions">
+                      {onEquipOpening && (
+                        <button
+                          type="button"
+                          className={
+                            equippedOpeningId === opening.id ? 'soft opening-equipped-btn' : 'soft'
+                          }
+                          onClick={() =>
+                            onEquipOpening(equippedOpeningId === opening.id ? null : opening.id)
+                          }
+                        >
+                          {equippedOpeningId === opening.id ? (
+                            <>
+                              <Check /> Equipped
+                            </>
+                          ) : (
+                            <>Equip {opening.style === 'Trap' ? 'Trap' : 'Line'}</>
+                          )}
+                        </button>
+                      )}
+                      {onTryOpeningInNormalPlay && (
+                        <button
+                          type="button"
+                          className="primary"
+                          onClick={() => onTryOpeningInNormalPlay(opening.id)}
+                        >
+                          <Swords />
+                          Try in Normal Play
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 )}
-              </>
-            )}
+              </section>
+
+              <section className="dash-card">
+                <div className="dash-card-head">
+                  <h2>Openings, Gambits &amp; Traps</h2>
+                  <small>
+                    {lessonStart + 1}–{lessonStart + visibleOpenings.length} of{' '}
+                    {filteredOpenings.length}
+                  </small>
+                </div>
+
+                <div className="puzzle-filter-row five" role="tablist" aria-label="Filter openings and traps">
+                  {OPENING_FILTERS.map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      role="tab"
+                      aria-selected={openingFilter === tab}
+                      aria-pressed={openingFilter === tab}
+                      className="puzzle-filter-chip"
+                      onClick={() => {
+                        setOpeningFilter(tab);
+                        setOpeningPage(0);
+                      }}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="puzzle-pack-list">
+                  {visibleOpenings.map((item) => {
+                    const mastered = isMastered(item);
+                    const isEquipped = equippedOpeningId === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={
+                          'puzzle-pack-btn' +
+                          (item === opening ? ' active' : '') +
+                          (isEquipped ? ' equipped' : '')
+                        }
+                        aria-pressed={item === opening}
+                        onClick={() => loadOpening(item)}
+                      >
+                        <span className="opening-list-item-main">
+                          <img
+                            className="opening-list-piece"
+                            src={getPieceAssetPath(item.side, 'n', preferences.pieceSet)}
+                            alt={item.side === 'w' ? 'White' : 'Black'}
+                            draggable={false}
+                          />
+                          <span>
+                            <b>
+                              {item.name} <em className="opening-eco-mini">{item.eco}</em>
+                              {item.style === 'Trap' && (
+                                <em className="opening-trap-mini">TRAP</em>
+                              )}
+                            </b>
+                            <small>
+                              {item.side === 'w' ? 'White' : 'Black'} · {item.style}
+                            </small>
+                          </span>
+                        </span>
+                        {isEquipped ? (
+                          <span className="opening-equipped-tag">Equipped</span>
+                        ) : mastered ? (
+                          <Check className="solved-check" aria-label="Mastered" />
+                        ) : (
+                          <small>{item.steps.length} plies</small>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {lessonTotalPages > 1 && (
+                  <nav className="arcade-pager" aria-label="Opening handbook pages">
+                    <button
+                      type="button"
+                      className="pager-btn"
+                      disabled={lessonPage <= 0}
+                      onClick={() => setOpeningPage((p) => Math.max(0, p - 1))}
+                      aria-label="Previous opening page"
+                    >
+                      <ChevronLeft />
+                      Prev
+                    </button>
+                    <div className="pager-dots" aria-live="polite">
+                      {Array.from({ length: lessonTotalPages }, (_, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          className={'pager-dot' + (i === lessonPage ? ' active' : '')}
+                          aria-label={`Page ${i + 1}`}
+                          aria-current={i === lessonPage ? 'page' : undefined}
+                          onClick={() => setOpeningPage(i)}
+                        >
+                          {i + 1}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="pager-btn"
+                      disabled={lessonPage >= lessonTotalPages - 1}
+                      onClick={() =>
+                        setOpeningPage((p) => Math.min(lessonTotalPages - 1, p + 1))
+                      }
+                      aria-label="Next opening page"
+                    >
+                      Next
+                      <ChevronRight />
+                    </button>
+                  </nav>
+                )}
+              </section>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </main>
   );

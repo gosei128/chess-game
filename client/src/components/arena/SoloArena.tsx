@@ -1111,7 +1111,7 @@ export function SoloArena({
       {state.moves.length > 0 && (
         <button
           className="soft"
-          onClick={() => (reviewMode ? setReviewMode(false) : startReview())}
+          onClick={() => (reviewMode ? setReviewMode(false) : setPanel('Moves'))}
         >
           <BarChart3 />
           {reviewMode ? 'Exit review' : 'Review'}
@@ -1622,7 +1622,7 @@ export function SoloArena({
             secondShot={challenge.shot ? { move: challenge.shot.moveNumber, show: challenge.show } : undefined}
             onHome={onHome}
             onView={() => setPanel(null)}
-            onReview={startReview}
+            onReview={() => setPanel('Moves')}
             onCopyPgn={handleCopyPgn}
             onSaveAccount={onOpenAuth ? () => onOpenAuth('register') : undefined}
             onViewOpponent={onViewPlayer}
@@ -1655,6 +1655,8 @@ export function SoloArena({
             }}
             preferences={preferences}
             initialPly={reviewPly ?? state.moves.length}
+            onBoardReview={result ? startReview : undefined}
+            startWithHighlights={!reviewMode && reviewPly === null}
             grades={volt.grades}
             fairPlayLock={Boolean(room) && !result}
             onClose={() => setPanel(null)}

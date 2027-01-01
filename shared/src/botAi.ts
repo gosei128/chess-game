@@ -10,7 +10,7 @@ export interface BotMoveDecision {
 export interface AnalyzedPosition {
   scoreCp: number;
   mateIn: number | null;
-  bestMove?: { from: Square; to: Square } | null;
+  bestMove?: BotMoveDecision | null;
 }
 
 const PIECE_CP: Record<PieceType, number> = {
@@ -632,7 +632,7 @@ export function evaluatePosition(fen: string, depth = 2): AnalyzedPosition {
     if (alpha >= beta || nowMs() > deadline) break;
   }
 
-  const bestMove = { from: best.from as Square, to: best.to as Square };
+  const bestMove = toDecision(best);
   if (Math.abs(bestVal) > 50000) {
     return { scoreCp: bestVal > 0 ? 99999 : -99999, mateIn: bestVal > 0 ? 1 : -1, bestMove };
   }

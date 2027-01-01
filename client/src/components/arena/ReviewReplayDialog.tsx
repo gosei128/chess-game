@@ -53,6 +53,10 @@ import { MoveHistory } from '../hud/MoveHistory';
 import { Dialog } from '../hud/NavOverlays';
 import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
+import { buildSimonHighlights, solvesHighlight, type Highlight } from '../../lib/simonReview';
+import { SimonReview } from './SimonReview';
+
+const noGrades: Record<number, MoveQuality> = {};
 
 interface VariationMove {
   from: Square;
@@ -75,6 +79,8 @@ interface ReviewReplayDialogProps {
   onClose: () => void;
   title?: string;
   initialPly?: number;
+  startWithHighlights?: boolean;
+  onBoardReview?: () => void;
   grades?: Record<number, MoveQuality>;
   /** True during an active unfinished online match: hides engine evals & disables What-If sandbox. */
   fairPlayLock?: boolean;
@@ -91,7 +97,9 @@ export function ReviewReplayDialog({
   onClose,
   title = 'Match Review',
   initialPly,
-  grades: externalGrades = {},
+  grades: externalGrades = noGrades,
+  startWithHighlights = true,
+  onBoardReview,
   fairPlayLock = false,
   secondShot,
 }: ReviewReplayDialogProps) {
@@ -101,10 +109,19 @@ export function ReviewReplayDialog({
       : match.moves.length > 0
         ? 1
         : 0;
-  const [ply, setPly] = useState<number>(defaultPly);
+  const [replayPly, setPly] = useState<number>(defaultPly);
+  const canCoach = Boolean(match.result && match.moves.length && !fairPlayLock && !secondShot);
+  const [guided, setGuided] = useState(canCoach && startWithHighlights);
+  const [moments, setMoments] = useState<Highlight[] | null>(null);
+  const [index, setIndex] = useState(0);
+  const [retry, setRetry] = useState(false);
+  const coaching = guided && canCoach;
+  const moment = coaching ? moments?.[index] : undefined;
+  const ply = moment ? moment.ply - (retry ? 1 : 0) : replayPly;
   const [orientation, setOrientation] = useState<PieceColor>(match.playerColor);
   const [autoPlay, setAutoPlay] = useState(false);
   const [evals, setEvals] = useState<PositionEval[]>([]);
+  const [coachEvals, setCoachEvals] = useState<PositionEval[]>([]);
   const [analyzing, setAnalyzing] = useState(!fairPlayLock);
   const [engineLabel, setEngineLabel] = useState<'Fast' | 'SF19'>('Fast');
   const [copied, setCopied] = useState<'pgn' | 'fen' | ''>('');
@@ -128,6 +145,7 @@ export function ReviewReplayDialog({
       return;
     }
     let cancelled = false;
+    let fallback: number | undefined;
     setAnalyzing(true);
     setEngineLabel('Fast');
     const startFen = match.startFen ?? new Chess().fen();
@@ -136,27 +154,43 @@ export function ReviewReplayDialog({
       if (cancelled) return;
       setEvals(baseline);
       setAnalyzing(false);
+      // Use a complete Stockfish pass for short games. Long games and devices
+      // without WASM can start with the worker's complete pass instead.
+      fallback = window.setTimeout(() => setCoachEvals(baseline), 1800);
+      let complete = baseline;
       // Progressively upgrade review evals & accuracy to Stockfish 19 WASM
       void refineGameWithStockfish(
         fens,
         baseline,
-        (upgraded) => {
+        (upgraded, count) => {
           if (cancelled) return;
+          if (count === fens.length) complete = upgraded;
           setEvals(upgraded);
           setEngineLabel('SF19');
         },
         () => cancelled,
-      );
+      ).finally(() => {
+        window.clearTimeout(fallback);
+        if (!cancelled) setCoachEvals(complete);
+      });
     });
     return () => {
       cancelled = true;
+      window.clearTimeout(fallback);
     };
-  }, [match, fairPlayLock, secondShot]);
+  }, [match.moves, match.startFen, fairPlayLock, secondShot]);
+
+  // Freeze one pass for the tour. A background engine update must never
+  // change the answer while a player is solving a position.
+  useEffect(() => {
+    if (!coaching || moments || coachEvals.length !== match.moves.length + 1) return;
+    setMoments(buildSimonHighlights(match.moves, match.playerColor, coachEvals, externalGrades, match.startFen));
+  }, [coaching, moments, match.moves, match.playerColor, match.startFen, coachEvals, externalGrades]);
 
   // Evaluate the live What-If variation position with Stockfish 19 (fast worker fallback)
   const lastVarFen = variationMoves.length > 0 ? variationMoves[variationMoves.length - 1].fenAfter : null;
   useEffect(() => {
-    if (secondShot || !canExplore || !lastVarFen) {
+    if (coaching || secondShot || !canExplore || !lastVarFen) {
       setVarEval(null);
       setVarAnalyzing(false);
       return;
@@ -180,7 +214,7 @@ export function ReviewReplayDialog({
     return () => {
       cancelled = true;
     };
-  }, [canExplore, lastVarFen, secondShot]);
+  }, [canExplore, lastVarFen, secondShot, coaching]);
 
   // Auto-Play replay timer
   useEffect(() => {
@@ -221,7 +255,7 @@ export function ReviewReplayDialog({
   );
 
   useEffect(() => {
-    if (secondShot) return;
+    if (secondShot || coaching) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -256,7 +290,7 @@ export function ReviewReplayDialog({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [jumpTo, match.moves.length, ply, variationMoves.length, secondShot]);
+  }, [jumpTo, match.moves.length, ply, variationMoves.length, secondShot, coaching]);
 
   const baseFen = useMemo(() => {
     const target = ply > 0 ? match.moves[ply - 1] : null;
@@ -344,7 +378,7 @@ export function ReviewReplayDialog({
 
   const applyExploreMove = useCallback(
     (from: Square, to: Square, promotion?: PromotionPiece, reveal = false): boolean => {
-      if (!canExplore || (secondShot && isExploring && !reveal)) return false;
+      if (!canExplore || (coaching && !retry) || ((coaching || secondShot) && isExploring && !reveal)) return false;
       const sim = new Chess(reveal ? baseFen : activeFen);
       const verboseMoves = sim.moves({ square: from, verbose: true }).filter((m) => m.to === to);
       if (verboseMoves.length === 0) return false;
@@ -367,7 +401,9 @@ export function ReviewReplayDialog({
       else soundEngine.playMove(preferences.soundEnabled);
 
       const moveNumber = Math.floor((ply + variationMoves.length) / 2) + 1;
-      if (secondShot) {
+      if (coaching) {
+        setRevealed(reveal);
+      } else if (secondShot) {
         if (reveal) {
           secondShot.count('revealed');
           setRevealed(true);
@@ -377,7 +413,7 @@ export function ReviewReplayDialog({
         }
       }
       setVariationMoves((prev) => [
-        ...(secondShot ? [] : prev),
+        ...(secondShot || coaching ? [] : prev),
         {
           from: applied.from as Square,
           to: applied.to as Square,
@@ -399,7 +435,7 @@ export function ReviewReplayDialog({
       ]);
       return true;
     },
-    [activeFen, baseFen, canExplore, isExploring, secondShot, ply, preferences.soundEnabled, variationMoves.length],
+    [activeFen, baseFen, canExplore, coaching, retry, isExploring, secondShot, ply, preferences.soundEnabled, variationMoves.length],
   );
 
   const handleSelectSquare = useCallback(
@@ -466,14 +502,14 @@ export function ReviewReplayDialog({
 
   // Play Brilliant / Blunder ("Huh?") callout when stepping onto a graded move in Review Studio
   useEffect(() => {
-    if (isExploring || ply <= 0 || ply === lastSoundPlyRef.current) return;
+    if (coaching || isExploring || ply <= 0 || ply === lastSoundPlyRef.current) return;
     lastSoundPlyRef.current = ply;
     if (activeQuality === 'brilliant') {
       soundEngine.playBrilliant(preferences.soundEnabled);
     } else if (activeQuality === 'blunder') {
       soundEngine.playBlunder(preferences.soundEnabled);
     }
-  }, [activeQuality, isExploring, ply, preferences.soundEnabled]);
+  }, [activeQuality, isExploring, ply, preferences.soundEnabled, coaching]);
 
   // Best-move / Counter-move arrow:
   // - While exploring a What-If variation: always show the engine's best counter-move / follow-up!
@@ -519,7 +555,7 @@ export function ReviewReplayDialog({
 
   const handlePlayBestCounter = useCallback(() => {
     if (!playableCounter) return;
-    applyExploreMove(playableCounter.from, playableCounter.to);
+    applyExploreMove(playableCounter.from, playableCounter.to, playableCounter.promotion);
   }, [applyExploreMove, playableCounter]);
 
   // Track captured pieces up to the current ply (+ variation moves!)
@@ -732,6 +768,15 @@ export function ReviewReplayDialog({
     !fairPlayLock &&
     (qualityCounts.brilliant + qualityCounts.best + qualityCounts.great + qualityCounts.blunder > 0);
 
+  function visit(next: number, practice = false) {
+    clearVariation();
+    setAutoPlay(false);
+    setRevealed(false);
+    setRetry(practice);
+    setIndex(next);
+  }
+
+  const solved = Boolean(moment && activeVarMove && solvesHighlight(moment, activeVarMove));
   const board = (
     <ChessBoard
       boardPieces={snapshot.pieces}
@@ -743,14 +788,14 @@ export function ReviewReplayDialog({
       selectedSquare={selectedSquare}
       legalTargets={legalTargets}
       lastMove={snapshot.last}
-      hintArrow={secondShot ? null : bestMoveHint}
+      hintArrow={coaching ? (!retry ? moment?.threat : null) : secondShot ? null : bestMoveHint}
       checkedKingSquare={snapshot.checkedKing}
       pendingPromotion={pendingPromotion}
       activePopup={null}
       shakeKey={0}
-      pov3d
+      pov3d={!coaching}
       leftEdgeSlot={
-        !fairPlayLock && !secondShot ? (
+        !fairPlayLock && !secondShot && !coaching ? (
           <EvalBar
             evaluation={activeEval}
             orientation={orientation}
@@ -759,7 +804,7 @@ export function ReviewReplayDialog({
         ) : null
       }
       reducedFx={preferences.reducedFx || !isExploring}
-      disabled={Boolean(secondShot && isExploring) || !canExplore || snapshot.isCheckmate || snapshot.isDraw}
+      disabled={(coaching && (!retry || isExploring)) || Boolean(secondShot && isExploring) || !canExplore || snapshot.isCheckmate || snapshot.isDraw}
       allowedColors={canExplore ? ['w', 'b'] : []}
       onSelectSquare={handleSelectSquare}
       onAttemptMove={(from, to) => applyExploreMove(from, to)}
@@ -771,6 +816,26 @@ export function ReviewReplayDialog({
       onClearSelection={() => setSelectedSquare(null)}
     />
   );
+
+  if (coaching) {
+    return (
+      <SimonReview
+        board={board} moments={moments} index={index} retry={retry} solved={solved}
+        attempted={activeVarMove?.san} revealed={revealed} reduced={preferences.reducedFx}
+        visit={visit} onClose={onClose} onBoardReview={onBoardReview}
+        onReveal={() => {
+          const answer = moment?.solution;
+          if (answer) applyExploreMove(answer.from, answer.to, answer.promotion, true);
+        }}
+        onReplay={() => {
+          jumpTo(moment?.ply ?? replayPly);
+          setGuided(false);
+          setMoments(null);
+          setRetry(false);
+        }}
+      />
+    );
+  }
 
   if (secondShot) {
     const { shot, rematch } = secondShot;
@@ -834,6 +899,11 @@ export function ReviewReplayDialog({
             <div className="studio-head-title">
               <div className="studio-title-row">
                 <h2>{title}</h2>
+                {canCoach && (
+                  <button type="button" className="soft" onClick={() => { visit(0); setGuided(true); }}>
+                    <Crown /> Simon’s highlights
+                  </button>
+                )}
                 {!fairPlayLock && engineLabel === 'SF19' && (
                   <span className="studio-sf-badge" title="Analyzed with Stockfish 19 WASM">
                     SF 19

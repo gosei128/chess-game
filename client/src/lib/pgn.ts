@@ -9,7 +9,7 @@ export interface PositionEval {
   /** Mate in N moves if forced mate detected (+N = White mates, -N = Black mates) */
   mateIn: number | null;
   /** Engine-recommended best move from this position (for Best-Move review arrows) */
-  bestMove?: { from: Square; to: Square } | null;
+  bestMove?: { from: Square; to: Square; promotion?: PromotionPiece } | null;
 }
 
 export interface ReviewSummary {

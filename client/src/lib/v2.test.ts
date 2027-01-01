@@ -228,14 +228,19 @@ describe('Post-Game Review, Evaluation Bar & PGN Export', () => {
   });
 
   it('every Opening Handbook lesson has 100% legal moves in chess.js', () => {
-    expect(OPENING_LESSONS.length).toBeGreaterThanOrEqual(24);
+    expect(OPENING_LESSONS.length).toBeGreaterThanOrEqual(26);
     const trapIds = OPENING_LESSONS.filter((o) => o.style === 'Trap').map((o) => o.id);
-    expect(trapIds.length).toBeGreaterThanOrEqual(7);
-    const mateTrapIds = new Set(['englund-trap', 'legals-mate', 'blackburne-shilling']);
+    expect(trapIds.length).toBeGreaterThanOrEqual(9);
+    const mateTrapIds = new Set([
+      'englund-trap',
+      'legals-mate',
+      'blackburne-shilling',
+      'scholars-mate-trap',
+      'fools-mate-trap',
+    ]);
 
     for (const lesson of OPENING_LESSONS) {
       const game = new Chess();
-      expect(lesson.steps.length).toBeGreaterThanOrEqual(6);
       for (const step of lesson.steps) {
         const res = game.move({
           from: step.uci.slice(0, 2),
@@ -245,6 +250,7 @@ describe('Post-Game Review, Evaluation Bar & PGN Export', () => {
         expect(res, `Illegal move ${step.uci} in opening ${lesson.id}`).not.toBeNull();
         expect(step.note.length).toBeGreaterThan(5);
       }
+      expect(lesson.steps.length).toBeGreaterThanOrEqual(game.isCheckmate() ? 4 : 6);
       // The handbook completes each lesson on the player's final move.
       expect(game.turn()).not.toBe(lesson.side);
       if (mateTrapIds.has(lesson.id)) {

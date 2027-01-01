@@ -1,4 +1,4 @@
-import type { MoveRecord, Square } from '@arcade-chess/shared';
+import type { MoveRecord, PromotionPiece, Square } from '@arcade-chess/shared';
 import {
   classifyMoveFromEvals,
   evaluateTerminalPosition,
@@ -386,7 +386,8 @@ export function toWhitePerspectiveEval(fen: string, sf: PositionEval): ReviewPos
   const bestUci = top.bestMove;
   const bestMove =
     bestUci && bestUci.length >= 4 && bestUci !== '(none)'
-      ? { from: bestUci.slice(0, 2) as Square, to: bestUci.slice(2, 4) as Square }
+      ? { from: bestUci.slice(0, 2) as Square, to: bestUci.slice(2, 4) as Square,
+          ...(/^[qrbn]$/.test(bestUci[4]) ? { promotion: bestUci[4] as PromotionPiece } : {}) }
       : null;
 
   if (top.score.type === 'mate') {
