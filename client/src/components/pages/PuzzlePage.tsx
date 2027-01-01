@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import {
-  dailyPuzzle,
   findCheckmateAttacker,
   findKingSquare,
+  getDailyPuzzleInfo,
   getPieceAssetPath,
   type PieceColor,
   type PieceType,
@@ -13,11 +13,13 @@ import {
 import {
   ArrowRight,
   BookOpen,
+  Calendar,
   Check,
   ChevronLeft,
   ChevronRight,
   GraduationCap,
   Lightbulb,
+  Lock,
   Play,
   RotateCcw,
   Star,
@@ -59,12 +61,17 @@ interface PuzzlePageProps {
 }
 
 type PuzzleMode = 'practice' | 'openings';
-type DifficultyFilter = 'All' | TacticalPuzzle['difficulty'];
 const OPENING_FILTERS = ['All', 'Traps', 'Gambits', 'White', 'Black'] as const;
 type OpeningFilter = (typeof OPENING_FILTERS)[number];
 type DrillMode = 'guided' | 'drill';
 
 const OPENINGS_PER_PAGE = 4;
+const VAULT_PAGE_SIZE = 20;
+const VAULT_STAGE_META = [
+  { label: 'Stage 1 · Warmup', eloRange: '450–950 ELO' },
+  { label: 'Stage 2 · Tactical', eloRange: '1000–1500 ELO' },
+  { label: 'Stage 3 · Master', eloRange: '1550–2050 ELO' },
+] as const;
 
 export function PuzzlePage({
   accountId,
@@ -78,12 +85,25 @@ export function PuzzlePage({
   onOpenLearn,
   initialMode = 'practice',
 }: PuzzlePageProps) {
-  const daily = dailyPuzzle(progression.questDate);
-  const firstUnsolvedIdx = useMemo(() => {
-    if (!progression.questProgress['daily-puzzle']) return TACTICAL_PUZZLES.indexOf(daily);
+  const dailyInfo = getDailyPuzzleInfo(progression.questDate);
+  const daily = dailyInfo.puzzle;
+  const dailyCleared =
+    Boolean(progression.questProgress['daily-puzzle']) ||
+    progression.solvedPuzzles.includes(daily.id);
+
+  // Sequential path frontier: first unsolved challenge along #01 → #60
+  const frontierIdx = useMemo(() => {
     const idx = TACTICAL_PUZZLES.findIndex((p) => !progression.solvedPuzzles.includes(p.id));
-    return idx >= 0 ? idx : 0;
-  }, []);
+    return idx >= 0 ? idx : TACTICAL_PUZZLES.length - 1;
+  }, [progression.solvedPuzzles]);
+
+  const isChallengeUnlocked = useCallback(
+    (idx: number) =>
+      idx <= frontierIdx ||
+      progression.solvedPuzzles.includes(TACTICAL_PUZZLES[idx]?.id ?? '') ||
+      idx === dailyInfo.index,
+    [dailyInfo.index, frontierIdx, progression.solvedPuzzles],
+  );
 
   const initialOpening = useMemo(() => {
     if (!equippedOpeningId) return OPENING_LESSONS[0];
@@ -91,8 +111,8 @@ export function PuzzlePage({
   }, [equippedOpeningId]);
 
   const [mode, setMode] = useState<PuzzleMode>(initialMode);
-  const [diffFilter, setDiffFilter] = useState<DifficultyFilter>('All');
-  const [puzzleIdx, setPuzzleIdx] = useState(firstUnsolvedIdx);
+  const [puzzleIdx, setPuzzleIdx] = useState(frontierIdx);
+  const [vaultPage, setVaultPage] = useState(() => Math.floor(frontierIdx / VAULT_PAGE_SIZE));
   const [activeChallengeIdx, setActiveChallengeIdx] = useState<number | null>(null);
 
   // Openings & Traps Handbook state
@@ -161,14 +181,6 @@ export function PuzzlePage({
   const lessonPage = Math.min(openingPage, lessonTotalPages - 1);
   const lessonStart = lessonPage * OPENINGS_PER_PAGE;
   const visibleOpenings = filteredOpenings.slice(lessonStart, lessonStart + OPENINGS_PER_PAGE);
-
-  const filteredIndices = useMemo(
-    () =>
-      TACTICAL_PUZZLES.map((p, idx) => ({ p, idx }))
-        .filter(({ p }) => diffFilter === 'All' || p.difficulty === diffFilter)
-        .map(({ idx }) => idx),
-    [diffFilter],
-  );
 
   const loadOpening = useCallback(
     (target: OpeningLesson, drill: DrillMode = drillMode) => {
@@ -497,6 +509,15 @@ export function PuzzlePage({
   // Dedicated Focused Theater Solver Page (when a Challenge tile is launched)
   if (activeChallengeIdx !== null) {
     const activePuzzle = TACTICAL_PUZZLES[activeChallengeIdx] ?? TACTICAL_PUZZLES[0];
+    const prevUnlocked = activeChallengeIdx > 0 && isChallengeUnlocked(activeChallengeIdx - 1);
+    const nextSequentialIdx = activeChallengeIdx + 1;
+    const nextDirectlyUnlocked =
+      nextSequentialIdx < TACTICAL_PUZZLES.length && isChallengeUnlocked(nextSequentialIdx);
+    const nextTargetIdx = nextDirectlyUnlocked ? nextSequentialIdx : frontierIdx;
+    const nextLabel = nextDirectlyUnlocked
+      ? 'Next Challenge'
+      : `Continue Path (#${String(frontierIdx + 1).padStart(2, '0')})`;
+
     return (
       <PuzzleSolverView
         puzzle={activePuzzle}
@@ -506,25 +527,63 @@ export function PuzzlePage({
         alreadySolved={progression.solvedPuzzles.includes(activePuzzle.id)}
         accountId={accountId}
         preferences={preferences}
+        canPrev={prevUnlocked}
+        canNext={nextDirectlyUnlocked}
+        nextLabel={nextLabel}
         onSolved={(id, line) => onPuzzleSolved(id, line)}
         onNext={() => {
-          const nextIdx = (activeChallengeIdx + 1) % TACTICAL_PUZZLES.length;
-          setActiveChallengeIdx(nextIdx);
-          setPuzzleIdx(nextIdx);
+          setActiveChallengeIdx(nextTargetIdx);
+          setPuzzleIdx(nextTargetIdx);
+          setVaultPage(Math.floor(nextTargetIdx / VAULT_PAGE_SIZE));
         }}
         onPrev={() => {
-          const prevIdx =
-            (activeChallengeIdx - 1 + TACTICAL_PUZZLES.length) % TACTICAL_PUZZLES.length;
+          if (!prevUnlocked) return;
+          const prevIdx = activeChallengeIdx - 1;
           setActiveChallengeIdx(prevIdx);
           setPuzzleIdx(prevIdx);
+          setVaultPage(Math.floor(prevIdx / VAULT_PAGE_SIZE));
         }}
         onBack={() => {
           setPuzzleIdx(activeChallengeIdx);
+          setVaultPage(Math.floor(activeChallengeIdx / VAULT_PAGE_SIZE));
           setActiveChallengeIdx(null);
         }}
       />
     );
   }
+
+  const vaultTotalPages = Math.max(1, Math.ceil(TACTICAL_PUZZLES.length / VAULT_PAGE_SIZE));
+  const safeVaultPage = Math.min(vaultPage, vaultTotalPages - 1);
+  const vaultStart = safeVaultPage * VAULT_PAGE_SIZE;
+  const visibleVaultIndices = Array.from(
+    { length: Math.min(VAULT_PAGE_SIZE, TACTICAL_PUZZLES.length - vaultStart) },
+    (_, offset) => vaultStart + offset,
+  );
+  const stageMeta = VAULT_STAGE_META[safeVaultPage] ?? {
+    label: `Stage ${safeVaultPage + 1}`,
+    eloRange: '',
+  };
+
+  const jumpToVaultPage = (nextPage: number) => {
+    const clamped = Math.max(0, Math.min(vaultTotalPages - 1, nextPage));
+    setVaultPage(clamped);
+    const start = clamped * VAULT_PAGE_SIZE;
+    const end = Math.min(TACTICAL_PUZZLES.length, start + VAULT_PAGE_SIZE);
+    if (puzzleIdx < start || puzzleIdx >= end) {
+      setPuzzleIdx(start);
+    }
+  };
+
+  const launchDailyChallenge = () => {
+    setVaultPage(Math.floor(dailyInfo.index / VAULT_PAGE_SIZE));
+    setPuzzleIdx(dailyInfo.index);
+    setActiveChallengeIdx(dailyInfo.index);
+  };
+
+  const jumpToFrontier = () => {
+    setVaultPage(Math.floor(frontierIdx / VAULT_PAGE_SIZE));
+    setPuzzleIdx(frontierIdx);
+  };
 
   const solvedVaultCount = TACTICAL_PUZZLES.filter((p) =>
     progression.solvedPuzzles.includes(p.id),
@@ -532,6 +591,7 @@ export function PuzzlePage({
   const selectedVaultPuzzle = TACTICAL_PUZZLES[puzzleIdx] ?? TACTICAL_PUZZLES[0];
   const selectedVaultElo = getPuzzleElo(selectedVaultPuzzle);
   const selectedVaultSolved = progression.solvedPuzzles.includes(selectedVaultPuzzle.id);
+  const selectedVaultUnlocked = isChallengeUnlocked(puzzleIdx);
 
   const title = inOpenings ? 'Openings & Traps' : 'King Simon’s Challenges';
   const description = inOpenings
@@ -582,64 +642,60 @@ export function PuzzlePage({
         {mode === 'practice' ? (
           /* Direction A: Tactical Vault Grid (5x4 Numbered Challenge Matrix + King Simon Briefing Rail — NO Board on Hub) */
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.85fr)]">
-            {/* Left/Center: 5x4 Chunky Challenge Matrix */}
+            {/* Left/Center: 5x4 Chunky Sequential Path Matrix */}
             <IvoryCard className="grid gap-4 p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div
-                  className="flex flex-wrap items-center gap-1.5"
-                  role="tablist"
-                  aria-label="Filter difficulty"
-                >
-                  {(['All', 'Warmup', 'Tactical', 'Master'] as const).map((tier) => {
-                    const count =
-                      tier === 'All'
-                        ? TACTICAL_PUZZLES.length
-                        : TACTICAL_PUZZLES.filter((p) => p.difficulty === tier).length;
-                    const active = diffFilter === tier;
-                    return (
-                      <button
-                        key={tier}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        aria-pressed={active}
-                        onClick={() => {
-                          setDiffFilter(tier);
-                          const nextList = TACTICAL_PUZZLES.map((p, i) => ({ p, i }))
-                            .filter(({ p }) => tier === 'All' || p.difficulty === tier)
-                            .map(({ i }) => i);
-                          if (nextList.length > 0 && !nextList.includes(puzzleIdx)) {
-                            setPuzzleIdx(nextList[0]);
-                          }
-                        }}
-                        className={cn(
-                          'cursor-pointer rounded-[10px] border-2 px-3 py-1.5 font-mono text-[11px] font-extrabold uppercase transition-colors',
-                          active
-                            ? 'border-cobalt bg-cobalt-tint text-cobalt-lip shadow-lip-cobalt-sm'
-                            : 'border-sand bg-surface-2 text-muted hover:bg-surface hover:text-ink',
-                        )}
-                      >
-                        {tier} ({count})
-                      </button>
-                    );
-                  })}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="font-display text-base leading-none text-ink sm:text-lg">
+                    {stageMeta.label}
+                  </span>
+                  {stageMeta.eloRange && (
+                    <PillBadge tone="cobalt">{stageMeta.eloRange}</PillBadge>
+                  )}
+                  <PillBadge tone="mint" className="gap-1">
+                    <Star className="size-3 fill-current" />
+                    {solvedVaultCount}/{TACTICAL_PUZZLES.length}
+                    <span className="opacity-75">
+                      · {safeVaultPage + 1}/{vaultTotalPages}
+                    </span>
+                  </PillBadge>
                 </div>
 
-                <PillBadge tone="mint" className="gap-1">
-                  <Star className="size-3 fill-current" />
-                  {solvedVaultCount} / {TACTICAL_PUZZLES.length} Cleared
-                </PillBadge>
+                <div className="flex shrink-0 items-center gap-1.5" aria-label="Challenge page controls">
+                  <button
+                    type="button"
+                    aria-label="Previous page"
+                    title="Previous page"
+                    disabled={safeVaultPage <= 0}
+                    onClick={() => jumpToVaultPage(safeVaultPage - 1)}
+                    className="grid size-9 cursor-pointer place-items-center rounded-xl border-2 border-sand bg-surface-2 text-ink shadow-lip-sm transition-transform hover:border-cobalt hover:bg-surface active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronLeft className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next page"
+                    title="Next page"
+                    disabled={safeVaultPage >= vaultTotalPages - 1}
+                    onClick={() => jumpToVaultPage(safeVaultPage + 1)}
+                    className="grid size-9 cursor-pointer place-items-center rounded-xl border-2 border-sand bg-surface-2 text-ink shadow-lip-sm transition-transform hover:border-cobalt hover:bg-surface active:translate-y-0.5 active:shadow-none disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronRight className="size-4" />
+                  </button>
+                </div>
               </div>
 
-              {/* Tactile 5x4 Challenge Tile Grid */}
+              {/* Tactile 5x4 Sequential Path Grid */}
               <div
                 className="grid grid-cols-4 gap-2.5 sm:grid-cols-5"
                 role="grid"
                 aria-label="Tactical challenge grid"
               >
-                {filteredIndices.map((idx) => {
+                {visibleVaultIndices.map((idx) => {
                   const item = TACTICAL_PUZZLES[idx];
                   const done = progression.solvedPuzzles.includes(item.id);
+                  const unlocked = isChallengeUnlocked(idx);
+                  const isFrontier = idx === frontierIdx && !done;
                   const isSelected = idx === puzzleIdx;
                   const isDailyTile = item === daily;
                   const numLabel = String(idx + 1).padStart(2, '0');
@@ -655,47 +711,69 @@ export function PuzzlePage({
                       key={item.id}
                       type="button"
                       aria-pressed={isSelected}
-                      title={`#${numLabel} ${item.title} · ${item.theme} (${getPuzzleElo(item)} Elo) — Double-click to start`}
+                      aria-disabled={!unlocked}
+                      title={
+                        unlocked
+                          ? `#${numLabel} ${item.title} · ${item.theme} (${getPuzzleElo(item)} Elo) — Double-click to start`
+                          : `#${numLabel} Locked · Clear Challenge #${String(frontierIdx + 1).padStart(2, '0')} to progress along the path`
+                      }
                       onClick={() => setPuzzleIdx(idx)}
                       onDoubleClick={() => {
                         setPuzzleIdx(idx);
-                        setActiveChallengeIdx(idx);
+                        if (unlocked) setActiveChallengeIdx(idx);
                       }}
                       className={cn(
-                        'relative flex aspect-[1/0.92] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[15px] border-2 px-1 py-2 transition-transform duration-100 active:translate-y-1 active:shadow-none',
+                        'relative flex aspect-[1/0.92] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-[15px] border-2 px-1 py-2 transition-transform duration-100',
+                        unlocked && 'active:translate-y-1 active:shadow-none',
                         done
                           ? 'border-mint-lip bg-mint text-white shadow-lip-mint'
-                          : isDailyTile && !isSelected
-                            ? 'border-amber bg-amber-tint text-ink shadow-lip-amber'
-                            : 'border-sand bg-surface-2 text-ink shadow-lip hover:border-cobalt hover:bg-surface',
+                          : !unlocked
+                            ? 'border-sand/80 bg-surface-2/70 text-muted opacity-65 hover:opacity-85'
+                            : isDailyTile && !isSelected
+                              ? 'border-amber bg-amber-tint text-ink shadow-lip-amber'
+                              : isFrontier && !isSelected
+                                ? 'border-cobalt bg-cobalt-tint/60 text-cobalt-lip shadow-lip-cobalt'
+                                : 'border-sand bg-surface-2 text-ink shadow-lip hover:border-cobalt hover:bg-surface',
                         isSelected &&
                           (done
                             ? 'ring-4 ring-cobalt/35'
-                            : 'border-cobalt bg-cobalt-tint text-cobalt-lip shadow-lip-cobalt ring-4 ring-cobalt/20'),
+                            : !unlocked
+                              ? 'border-sand bg-surface opacity-90 ring-4 ring-sand/60'
+                              : 'border-cobalt bg-cobalt-tint text-cobalt-lip shadow-lip-cobalt ring-4 ring-cobalt/20'),
                       )}
                     >
-                      {isDailyTile && (
+                      {isDailyTile ? (
                         <span className="absolute -top-2.5 rounded-md border-[1.5px] border-amber-lip bg-amber px-1.5 py-0.5 font-mono text-[8.5px] leading-none font-extrabold text-ink uppercase">
                           Daily
                         </span>
-                      )}
+                      ) : isFrontier ? (
+                        <span className="absolute -top-2.5 rounded-md border-[1.5px] border-cobalt-lip bg-cobalt px-1.5 py-0.5 font-mono text-[8.5px] leading-none font-extrabold text-white uppercase">
+                          Next
+                        </span>
+                      ) : null}
                       <span
                         className={cn(
                           'absolute top-1.5 right-1.5 size-[7px] rounded-full',
-                          done ? 'bg-white/80' : tierDotClass,
+                          done ? 'bg-white/80' : unlocked ? tierDotClass : 'bg-sand',
                         )}
                         aria-hidden="true"
                       />
                       <span className="font-display text-xl leading-none font-normal">
-                        {done ? '★' : numLabel}
+                        {done ? '★' : unlocked ? numLabel : <Lock className="size-4 text-muted" />}
                       </span>
                       <span
                         className={cn(
                           'max-w-full truncate font-mono text-[9.5px] leading-none font-extrabold uppercase',
-                          done ? 'text-white/90' : isSelected ? 'text-cobalt-lip' : 'text-muted',
+                          done
+                            ? 'text-white/90'
+                            : !unlocked
+                              ? 'text-muted'
+                              : isSelected
+                                ? 'text-cobalt-lip'
+                                : 'text-muted',
                         )}
                       >
-                        {done ? `#${numLabel}` : item.theme.split(' ')[0]}
+                        {done || !unlocked ? `#${numLabel}` : item.theme.split(' ')[0]}
                       </span>
                     </button>
                   );
@@ -703,25 +781,80 @@ export function PuzzlePage({
               </div>
 
               {/* Primary Bottom Launch CTA */}
-              <ChunkyButton
-                variant={selectedVaultSolved ? 'mint' : 'primary'}
-                size="lg"
-                className="w-full justify-center"
-                onClick={() => setActiveChallengeIdx(puzzleIdx)}
-              >
-                <Play className="size-4 fill-current" />
-                <span>
-                  {selectedVaultSolved ? 'Replay' : 'Solve'} Challenge #
-                  {String(puzzleIdx + 1).padStart(2, '0')}
-                </span>
-                <span className="rounded-lg bg-black/15 px-2 py-1 font-mono text-[11px] leading-none font-extrabold">
-                  {selectedVaultElo} ELO
-                </span>
-              </ChunkyButton>
+              {selectedVaultUnlocked ? (
+                <ChunkyButton
+                  variant={selectedVaultSolved ? 'mint' : 'primary'}
+                  size="lg"
+                  className="w-full justify-center"
+                  onClick={() => setActiveChallengeIdx(puzzleIdx)}
+                >
+                  <Play className="size-4 fill-current" />
+                  <span>
+                    {selectedVaultSolved ? 'Replay' : 'Solve'} Challenge #
+                    {String(puzzleIdx + 1).padStart(2, '0')}
+                  </span>
+                  <span className="rounded-lg bg-black/15 px-2 py-1 font-mono text-[11px] leading-none font-extrabold">
+                    {selectedVaultElo} ELO
+                  </span>
+                </ChunkyButton>
+              ) : (
+                <ChunkyButton
+                  variant="secondary"
+                  size="lg"
+                  className="w-full justify-center"
+                  onClick={jumpToFrontier}
+                >
+                  <Lock className="size-4" />
+                  <span>
+                    Locked · Continue at Challenge #{String(frontierIdx + 1).padStart(2, '0')}
+                  </span>
+                </ChunkyButton>
+              )}
             </IvoryCard>
 
-            {/* Right Rail: King Simon Challenge Briefing + Openings & Learn Bridges */}
-            <aside className="grid gap-4">
+            {/* Right Rail: Today's Daily Spotlight + King Simon Briefing + Bridges */}
+            <aside className="grid gap-3.5">
+              {/* Today's Daily Challenge Spotlight (Weekly Difficulty Ramp) */}
+              <div className="grid gap-2.5 rounded-[20px] border-2 border-amber bg-amber-tint p-4 shadow-lip-amber">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-amber bg-surface px-2.5 py-0.5 font-mono text-[10px] font-extrabold tracking-wider text-amber-ink uppercase">
+                    <Calendar className="size-3" />
+                    {dailyInfo.dayLabel} · {dailyInfo.tier} Daily
+                  </span>
+                  <span className="font-mono text-[10.5px] font-extrabold text-amber-ink">
+                    {progression.questDate}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="m-0 truncate font-display text-base leading-tight text-ink">
+                      #{String(dailyInfo.index + 1).padStart(2, '0')} · {daily.title}
+                    </h2>
+                    <p className="mt-0.5 mb-0 font-mono text-[11px] font-extrabold text-muted">
+                      {daily.theme} · {getPuzzleElo(daily)} ELO
+                    </p>
+                  </div>
+                  {dailyCleared ? (
+                    <PillBadge tone="mint">✓ Cleared</PillBadge>
+                  ) : (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border-2 border-amber bg-surface px-2 py-1 font-mono text-[10.5px] font-extrabold text-cobalt-lip">
+                      <DiamondIcon value={daily.diamondReward} />+{daily.diamondReward}
+                    </span>
+                  )}
+                </div>
+
+                <ChunkyButton
+                  variant={dailyCleared ? 'mint' : 'tangerine'}
+                  size="sm"
+                  className="w-full justify-center"
+                  onClick={launchDailyChallenge}
+                >
+                  <Star className="size-3.5 fill-current" />
+                  {dailyCleared ? 'Replay Today’s Daily' : 'Play Today’s Daily'}
+                </ChunkyButton>
+              </div>
+
               {/* King Simon Challenge Briefing Card */}
               <IvoryCard className="grid gap-3.5 p-4">
                 <div className="flex items-center gap-3">
@@ -748,11 +881,18 @@ export function PuzzlePage({
                   <div className="mb-0.5 font-mono text-[10px] font-extrabold tracking-wider text-muted uppercase">
                     King Simon · Tutor Briefing
                   </div>
-                  “{getPuzzleTeaser(selectedVaultPuzzle)}”
+                  {selectedVaultUnlocked
+                    ? `“${getPuzzleTeaser(selectedVaultPuzzle)}”`
+                    : `“Not so fast! Clear Challenge #${String(frontierIdx + 1).padStart(2, '0')} (${TACTICAL_PUZZLES[frontierIdx].title}) first to unlock the next steps on the path.”`}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {selectedVaultSolved || !accountId ? (
+                  {!selectedVaultUnlocked ? (
+                    <PillBadge tone="neutral" className="gap-1">
+                      <Lock className="size-3" />
+                      Locked
+                    </PillBadge>
+                  ) : selectedVaultSolved || !accountId ? (
                     <PillBadge tone="mint">
                       {selectedVaultSolved ? '✓ Completed' : 'Practice Mode'}
                     </PillBadge>
@@ -776,15 +916,27 @@ export function PuzzlePage({
                   </span>
                 </div>
 
-                <ChunkyButton
-                  variant="primary"
-                  size="md"
-                  className="w-full"
-                  onClick={() => setActiveChallengeIdx(puzzleIdx)}
-                >
-                  Solve with King Simon
-                  <ArrowRight className="size-4" />
-                </ChunkyButton>
+                {selectedVaultUnlocked ? (
+                  <ChunkyButton
+                    variant="primary"
+                    size="md"
+                    className="w-full"
+                    onClick={() => setActiveChallengeIdx(puzzleIdx)}
+                  >
+                    Solve with King Simon
+                    <ArrowRight className="size-4" />
+                  </ChunkyButton>
+                ) : (
+                  <ChunkyButton
+                    variant="secondary"
+                    size="md"
+                    className="w-full"
+                    onClick={jumpToFrontier}
+                  >
+                    <Lock className="size-4" />
+                    Go to Challenge #{String(frontierIdx + 1).padStart(2, '0')}
+                  </ChunkyButton>
+                )}
               </IvoryCard>
 
               {/* Quick Bridge to Openings, Gambits & Traps */}

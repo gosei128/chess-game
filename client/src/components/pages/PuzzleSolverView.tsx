@@ -50,6 +50,9 @@ interface PuzzleSolverViewProps {
   onNext: () => void;
   onPrev: () => void;
   onBack: () => void;
+  canPrev?: boolean;
+  canNext?: boolean;
+  nextLabel?: string;
 }
 
 const MAX_PERFECT_HEARTS = 3;
@@ -66,6 +69,9 @@ export function PuzzleSolverView({
   onNext,
   onPrev,
   onBack,
+  canPrev = true,
+  canNext = true,
+  nextLabel = 'Next Challenge',
 }: PuzzleSolverViewProps) {
   const chessRef = useRef<Chess>(new Chess(puzzle.fen));
   const replyTimerRef = useRef<number | null>(null);
@@ -529,7 +535,7 @@ export function PuzzleSolverView({
                   Replay
                 </ChunkyButton>
                 <ChunkyButton variant="mint" size="md" onClick={onNext}>
-                  Next Challenge
+                  {nextLabel}
                   <ArrowRight className="size-4" />
                 </ChunkyButton>
               </div>
@@ -570,8 +576,9 @@ export function PuzzleSolverView({
                 <div className="hidden items-center gap-1 font-mono text-xs font-extrabold text-muted sm:inline-flex">
                   <button
                     type="button"
+                    disabled={!canPrev}
                     onClick={onPrev}
-                    className="rounded-lg border-2 border-sand bg-surface-2 px-2 py-1 text-ink hover:bg-surface"
+                    className="cursor-pointer rounded-lg border-2 border-sand bg-surface-2 px-2 py-1 text-ink hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40"
                     aria-label="Previous challenge"
                   >
                     ‹ Prev
@@ -581,8 +588,10 @@ export function PuzzleSolverView({
                   </span>
                   <button
                     type="button"
+                    disabled={!canNext}
                     onClick={onNext}
-                    className="rounded-lg border-2 border-sand bg-surface-2 px-2 py-1 text-ink hover:bg-surface"
+                    title={canNext ? 'Next challenge' : 'Solve this challenge to unlock the next one'}
+                    className="cursor-pointer rounded-lg border-2 border-sand bg-surface-2 px-2 py-1 text-ink hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40"
                     aria-label="Next challenge"
                   >
                     Next ›

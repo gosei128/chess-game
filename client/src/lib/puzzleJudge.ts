@@ -31,38 +31,33 @@ const PIECE_VAL: Record<PieceType, number> = {
   k: 99,
 };
 
-const PUZZLE_ELOS: Record<string, number> = {
-  'back-rank-thunder': 650,
-  'arabian-mate': 700,
-  'black-back-rank': 720,
-  'kiss-of-death': 780,
-  'scholars-strike': 800,
-  'ladder-finish': 680,
-  'queen-kiss-corner': 750,
-  'promotion-thunder': 820,
-  'smothered-crown': 1150,
-  'anastasia-edge': 1180,
-  'rook-pin-queen': 1220,
-  'royal-knight-fork': 1250,
-  'black-smothered': 1280,
-  'royal-skewer': 1300,
-  'queen-fork-rook': 1320,
-  'diagonal-bishop-skewer': 1350,
-  'queen-sac-corridor': 1650,
-  'knight-family-fork': 1680,
-  'dark-queen-sac': 1720,
-  'opera-deflection': 1800,
-};
-
 export function getPuzzleElo(puzzle: TacticalPuzzle): number {
-  if (PUZZLE_ELOS[puzzle.id]) return PUZZLE_ELOS[puzzle.id];
-  return puzzle.difficulty === 'Warmup' ? 750 : puzzle.difficulty === 'Tactical' ? 1250 : 1700;
+  if (typeof puzzle.rating === 'number' && puzzle.rating > 0) return puzzle.rating;
+  return puzzle.difficulty === 'Warmup' ? 700 : puzzle.difficulty === 'Tactical' ? 1250 : 1750;
 }
 
 export function getPuzzleTeaser(puzzle: TacticalPuzzle): string {
   const theme = puzzle.theme.toLowerCase();
+  if (theme.includes('mate in 3')) {
+    return 'Three forcing moves lock the King in — calculate every check to the final blow!';
+  }
   if (theme.includes('mate in 2')) {
     return 'Two surgical moves end the game — look for a forcing sacrifice or deflection!';
+  }
+  if (theme.includes('double check')) {
+    return 'Hit the King with two pieces at once — no block or capture can save them!';
+  }
+  if (theme.includes('discovered')) {
+    return 'Uncover a hidden check while your moving piece snipes an unprotected target!';
+  }
+  if (theme.includes('underpromotion')) {
+    return 'Don’t auto-queen! A sneaky Knight promotion flips the entire board.';
+  }
+  if (theme.includes('remove defender') || theme.includes('deflection')) {
+    return 'Overload or eliminate the key defender, then cash in on the collapsing square!';
+  }
+  if (theme.includes('hanging')) {
+    return 'Spot the unprotected piece sitting out in the open and claim it cleanly!';
   }
   if (theme.includes('smothered')) {
     return 'Their own pieces are trapping the King. Find the unstoppable Knight leap!';

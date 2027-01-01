@@ -151,9 +151,9 @@
 }
 .king-speech strong span { color: var(--muted); }
 
-/* Perched King Simon Tutor (Puzzles & Openings/Traps — exact same 3D back-rim anchor as SoloArena) */
+/* Perched King Simon Tutor (Learn, Puzzles & Openings/Traps — exact same 3D back-rim anchor as SoloArena) */
 [data-king-tutor] {
-  --king-height: clamp(134px, 19.5dvh, 182px);
+  --king-height: clamp(138px, 20dvh, 186px);
   --king-headroom: calc(var(--king-height) * 0.8);
 }
 [data-king-tutor] .board-pov-stage {
@@ -161,24 +161,93 @@
 }
 .king-opponent.is-tutor {
   align-items: flex-end;
-  gap: 2px;
+  gap: 8px;
 }
 .king-opponent.is-tutor > img {
   margin-left: -10px;
-  margin-right: -12px;
+  margin-right: -8px;
 }
+
+@keyframes king-bubble-pop {
+  0% {
+    opacity: 0.72;
+    transform: translate3d(-4px, 4px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 .king-speech.is-tutor {
+  --bubble-bg: var(--surface);
+  --bubble-border: var(--border);
+  --bubble-lip: var(--card-lip);
   flex: 1;
   min-width: 0;
-  gap: 4px;
+  gap: 5px;
   margin-bottom: 18px;
-  padding: 9px 13px;
-  background: var(--surface);
-  font: 600 13px/1.35 var(--font-sans);
+  padding: 10px 14px;
+  border-radius: 18px;
+  border: 2.5px solid var(--bubble-border);
+  background: var(--bubble-bg);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.88),
+    0 4px 0 var(--bubble-lip),
+    0 8px 18px rgba(29, 36, 50, 0.09);
+  font: 600 13px/1.38 var(--font-sans);
+  animation: king-bubble-pop 210ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
 .king-speech.is-tutor:before {
-  top: 58%;
+  display: none;
 }
+.king-speech.is-tutor[data-tone='cobalt'] {
+  --bubble-bg: #ffffff;
+  --bubble-border: #9cb5ff;
+  --bubble-lip: #5f83f7;
+}
+.king-speech.is-tutor[data-tone='mint'] {
+  --bubble-bg: #f1fcf6;
+  --bubble-border: #14ba7a;
+  --bubble-lip: #0d8c5b;
+}
+.king-speech.is-tutor[data-tone='amber'] {
+  --bubble-bg: #fffdf2;
+  --bubble-border: #ffb800;
+  --bubble-lip: #c98a00;
+}
+.king-speech.is-tutor[data-tone='crimson'] {
+  --bubble-bg: #fff5f6;
+  --bubble-border: #f04452;
+  --bubble-lip: #bd2633;
+}
+.king-bubble-tail {
+  position: absolute;
+  left: -13.5px;
+  bottom: 16px;
+  width: 17px;
+  height: 19px;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 2;
+  filter: drop-shadow(0 3px 0 var(--bubble-lip));
+}
+.king-bubble-tail-fill {
+  fill: var(--bubble-bg);
+}
+.king-bubble-tail-stroke {
+  stroke: var(--bubble-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .king-speech.is-tutor {
+    animation: none;
+  }
+}
+html[data-reduced-fx='true'] .king-speech.is-tutor {
+  animation: none;
+}
+
 .king-tutor-head {
   display: flex;
   align-items: center;
@@ -200,7 +269,7 @@
 .king-tutor-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2px 7px;
+  padding: 2px 7.5px;
   border-radius: 999px;
   border: 1.5px solid var(--border);
   background: var(--surface-2);
@@ -237,8 +306,15 @@
 }
 .king-tutor-msg {
   margin: 0;
-  font: 600 clamp(11.5px, 1.05vw, 13.5px)/1.35 var(--font-sans);
+  font: 600 clamp(12px, 1.08vw, 13.5px)/1.38 var(--font-sans);
   color: var(--text);
+}
+.king-tutor-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1.5px dashed rgba(29, 36, 50, 0.1);
 }
 
 .king-champion {
@@ -278,8 +354,8 @@
     --king-headroom: calc(var(--king-height) * 0.82);
   }
   .king-speech.is-tutor {
-    margin-bottom: 10px;
-    padding: 7px 10px;
+    margin-bottom: 14px;
+    padding: 8px 11px;
   }
 }
 @media (max-width: 880px) and (max-height: 780px) {

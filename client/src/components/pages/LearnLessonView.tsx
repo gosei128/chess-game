@@ -21,12 +21,14 @@ import {
   Lightbulb,
   RotateCcw,
   Sparkles,
+  Star,
   Trophy,
   X,
 } from 'lucide-react';
 import type { BoardPieceCell, LastMoveInfo, LegalTargetInfo } from '../../hooks/useChessGame';
 import { cn } from '../../lib/cn';
 import { soundEngine } from '../../lib/sfx';
+import { KingTutorOnBoard, type TutorBubbleTone } from '../arena/KingTutorOnBoard';
 import { ChessBoard, type CheckmateFxState } from '../board/ChessBoard';
 import { DiamondIcon } from '../hud/ArcadeIcons';
 import { ChunkyButton, PillBadge } from '../ui';
@@ -470,11 +472,66 @@ export function LearnLessonView({
     ? 100
     : Math.round(((exIdx + (status === 'solved' ? 1 : 0)) / lesson.exercises.length) * 100);
 
-  const simonSrc = reducedMotion
-    ? '/king/portrait.webp'
-    : simonPose === 'portrait'
-      ? '/king/portrait.webp'
-      : `/king/${simonPose}.webp`;
+  const collectedStars =
+    exercise.kind === 'stars' ? exercise.stars.length - remainingStars.size : 0;
+
+  const tutorBubble = useMemo(() => {
+    if (status === 'solved') {
+      return {
+        tone: 'mint' as TutorBubbleTone,
+        badge: 'Cleared!',
+        message: exercise.successLine,
+        key: `solved-${exIdx}`,
+      };
+    }
+    if (status === 'wrong') {
+      return {
+        tone: 'crimson' as TutorBubbleTone,
+        badge: 'Try Again',
+        message: feedbackText || exercise.wrongHint,
+        key: `wrong-${exIdx}-${poseTick}`,
+      };
+    }
+    if (showHint) {
+      return {
+        tone: 'amber' as TutorBubbleTone,
+        badge: 'Hint',
+        message:
+          exercise.kind === 'stars'
+            ? 'Follow the highlighted arrow to sweep up the next star!'
+            : 'Follow the highlighted arrow — that square unlocks the tactic!',
+        key: `hint-${exIdx}-${starMovesMade}-${tacticStep}`,
+      };
+    }
+    if (exercise.kind === 'stars' && collectedStars > 0) {
+      return {
+        tone: 'amber' as TutorBubbleTone,
+        badge: 'Nice Grab!',
+        message:
+          remainingStars.size === 1
+            ? 'Almost there — sweep up the final star to clear this drill!'
+            : `Clean slide! ${remainingStars.size} stars left to collect.`,
+        key: `star-${exIdx}-${collectedStars}`,
+      };
+    }
+    return {
+      tone: 'cobalt' as TutorBubbleTone,
+      badge: exercise.badge,
+      message: renderCoachText(exercise.coachLine),
+      key: `intro-${exIdx}`,
+    };
+  }, [
+    status,
+    exercise,
+    exIdx,
+    feedbackText,
+    poseTick,
+    showHint,
+    starMovesMade,
+    tacticStep,
+    collectedStars,
+    remainingStars.size,
+  ]);
 
   // Celebration Screen on Lesson Completion
   if (lessonFinished && earnedSummary) {
@@ -585,50 +642,26 @@ export function LearnLessonView({
         </div>
       </header>
 
-      {/* Main Centered Lesson Stage */}
-      <main className="mx-auto flex min-h-0 w-full max-w-[600px] flex-1 flex-col items-center justify-center px-4 pb-3">
-        {/* Badge + Concise Drill Heading */}
-        <div className="mb-2 flex w-full items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <PillBadge tone="cobalt" className="gap-1">
+      {/* Main Centered Lesson Stage — King Simon anchored directly to back rim of 3D Board */}
+      <main className="mx-auto flex min-h-0 w-full max-w-[660px] flex-1 flex-col items-center justify-center px-4 pb-2.5">
+        {/* Compact Drill Title Strip */}
+        <div className="mb-1 flex w-full max-w-[520px] items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <PillBadge tone="cobalt" className="shrink-0 gap-1">
               <Sparkles className="size-3" />
-              {exercise.badge}
+              {lesson.shortTitle}
             </PillBadge>
-            <h1 className="m-0 font-display text-lg leading-tight text-ink sm:text-xl">
+            <h1 className="m-0 truncate font-display text-lg leading-tight text-ink sm:text-xl">
               {exercise.title}
             </h1>
           </div>
-          <span className="font-mono text-xs font-extrabold text-muted">
+          <span className="shrink-0 font-mono text-xs font-extrabold text-muted">
             {exIdx + 1}/{lesson.exercises.length}
           </span>
         </div>
 
-        {/* King Simon Anchored Directly Above Top-Left of 3D Board */}
-        <div className="mb-1.5 flex w-full items-end gap-2.5">
-          <div className="relative -mb-2 h-[74px] w-[78px] shrink-0 sm:h-[84px] sm:w-[88px]">
-            <img
-              key={`${simonPose}-${poseTick}`}
-              src={simonSrc}
-              alt="King Simon"
-              draggable={false}
-              className="h-full w-full object-contain object-bottom drop-shadow-[0_3px_0_rgba(29,36,50,0.14)]"
-            />
-          </div>
-          <div className="relative flex-1 rounded-2xl border-2 border-sand bg-surface px-3.5 py-2.5 text-[13.5px] leading-snug font-semibold text-ink shadow-lip-sm sm:text-sm">
-            <div className="mb-0.5 font-mono text-[10px] font-extrabold tracking-wider text-muted uppercase">
-              King Simon · {lesson.shortTitle}
-            </div>
-            <p className="m-0">{renderCoachText(exercise.coachLine)}</p>
-            {exercise.kind === 'stars' && (
-              <div className="mt-1 font-mono text-[11px] font-extrabold text-amber-ink">
-                ★ {exercise.stars.length - remainingStars.size} / {exercise.stars.length} Stars Collected
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* 3D POV Interactive Chessboard */}
-        <div className="w-full max-w-[min(455px,52dvh)]">
+        {/* 3D POV Interactive Chessboard with King Simon Perched on Opposite Rim */}
+        <div className="w-full max-w-[min(510px,54dvh)]" data-king-tutor="">
           <ChessBoard
             boardPieces={boardPieces}
             turn={exercise.kind === 'stars' ? exercise.orientation : (chess.turn() as PieceColor)}
@@ -652,6 +685,46 @@ export function LearnLessonView({
             activePopup={null}
             shakeKey={shakeKey}
             pov3d
+            topEdgeSlot={
+              <KingTutorOnBoard
+                pose={simonPose}
+                poseKey={poseTick}
+                reduced={reducedMotion}
+                badge={tutorBubble.badge}
+                tone={tutorBubble.tone}
+                headline="King Simon"
+                message={tutorBubble.message}
+                messageKey={tutorBubble.key}
+                footer={
+                  exercise.kind === 'stars' ? (
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <div
+                        className="inline-flex items-center gap-1"
+                        aria-label={`${collectedStars} of ${exercise.stars.length} stars collected`}
+                      >
+                        {exercise.stars.map((sq, idx) => {
+                          const got = idx < collectedStars;
+                          return (
+                            <Star
+                              key={sq}
+                              className={cn(
+                                'size-3.5 transition-transform duration-200',
+                                got
+                                  ? 'scale-110 fill-amber text-amber-lip'
+                                  : 'fill-surface-2 text-sand-lip',
+                              )}
+                            />
+                          );
+                        })}
+                      </div>
+                      <span className="font-mono text-[10.5px] font-extrabold text-amber-ink tabular-nums">
+                        {collectedStars} / {exercise.stars.length} Stars
+                      </span>
+                    </div>
+                  ) : undefined
+                }
+              />
+            }
             reducedFx={preferences.reducedFx}
             disabled={status === 'solved'}
             allowedColors={[exercise.orientation]}
