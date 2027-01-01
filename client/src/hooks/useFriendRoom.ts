@@ -126,6 +126,9 @@ export function useFriendRoom(
     const ack: ActionAck | null = await socket.timeout(3000)
       .emitWithAck('action', action, payload, matchId).catch(() => null);
     if (current.current !== socket || !socket.connected || ack?.ok) return;
+    if (ack?.reason === 'save-failed') {
+      setProblem('Waiting for the server to save the position…');
+    }
     if (ack?.reason === 'rate-limited') {
       setProblem('Slow down — too many actions sent at once.');
       return;
@@ -161,7 +164,8 @@ export function useFriendRoom(
         timeout: 6000,
         forceNew: true,
         reconnection: true,
-        reconnectionAttempts: 12,
+        // A rolling restart can outlast a fixed number of connection attempts.
+        reconnectionAttempts: Infinity,
         reconnectionDelay: 500,
         reconnectionDelayMax: 4000,
         randomizationFactor: 0.4,
@@ -197,7 +201,7 @@ export function useFriendRoom(
 
       const flushPendingMove = (snapshot: RoomState) => {
         const pending = pendingMoveRef.current;
-        if (!pending || !socket.connected) return;
+        if (!pending || !socket.connected || snapshot.recoveryUntil) return;
         pendingMoveRef.current = null;
         if (snapshot.matchId !== pending.matchId || snapshot.moves.length !== pending.move.expectedPly ||
             snapshot.away !== null || snapshot.result) {
@@ -209,21 +213,25 @@ export function useFriendRoom(
 
       socket.on('connect', () => {
         startPing();
-        if (joined && socket.recovered && !resumeRef.current) setOffline(false);
-        if (!joined) {
+        const saved = resumeRef.current;
+        if (socket.recovered) {
+          setOffline(false);
+        } else if (saved) {
+          socket.emit('resume', saved.code, saved.token, (ack?: ActionAck) => {
+            if (current.current !== socket || !socket.connected || ack?.ok) return;
+            fail(ack?.reason === 'invalid-token'
+              ? 'Could not restore this seat. Check that you’re using the original account.'
+              : 'Your previous room has ended. Start a new match from the hub.');
+          });
+        } else if (!joined) {
           onReady(socket);
-        } else if (!socket.recovered) {
-          const saved = resumeRef.current;
-          if (saved) {
-            socket.emit('resume', saved.code, saved.token);
-          } else {
-            fail('Your connection expired. Create a new room to play again.');
-          }
+        } else {
+          fail('Your connection expired. Create a new room to play again.');
         }
       });
 
       socket.on('connect_error', () => {
-        if (!joined) fail('Can’t connect to the room server. Please try again.');
+        if (!joined && !resumeRef.current) fail('Can’t connect to the room server. Please try again.');
         else setOffline(true);
       });
 
@@ -270,15 +278,7 @@ export function useFriendRoom(
     if (!saved) return;
     resumeRef.current = saved;
     setConnecting(true);
-    void attachSocket((socket) => {
-      socket.emit('resume', saved.code, saved.token, (ack?: ActionAck) => {
-        if (!ack?.ok) {
-          saveSession(null);
-          resumeRef.current = null;
-          setConnecting(false);
-        }
-      });
-    });
+    void attachSocket(() => {});
   }, [attachSocket]);
 
   async function connectPlayer(name: string, ready: (socket: Socket) => void) {
@@ -330,7 +330,7 @@ export function useFriendRoom(
       | 'callout',
     payload?: RoomMove | number,
   ) {
-    if (spectator || !room) return;
+    if (spectator || !room || room.recoveryUntil) return;
     const enrichedPayload =
       action === 'move' && payload && typeof payload === 'object'
         ? {

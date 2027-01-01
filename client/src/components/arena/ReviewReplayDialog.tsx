@@ -1,3 +1,4 @@
+import type { SecondShot } from '../../lib/secondShot';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import {
@@ -77,6 +78,11 @@ interface ReviewReplayDialogProps {
   grades?: Record<number, MoveQuality>;
   /** True during an active unfinished online match: hides engine evals & disables What-If sandbox. */
   fairPlayLock?: boolean;
+  secondShot?: {
+    shot: SecondShot;
+    count: (event: 'attempted' | 'solved' | 'revealed') => void;
+    rematch: () => void;
+  };
 }
 
 export function ReviewReplayDialog({
@@ -87,6 +93,7 @@ export function ReviewReplayDialog({
   initialPly,
   grades: externalGrades = {},
   fairPlayLock = false,
+  secondShot,
 }: ReviewReplayDialogProps) {
   const defaultPly =
     initialPly !== undefined
@@ -110,11 +117,12 @@ export function ReviewReplayDialog({
   const [varEval, setVarEval] = useState<PositionEval | null>(null);
   const [varAnalyzing, setVarAnalyzing] = useState(false);
 
+  const [revealed, setRevealed] = useState(false);
   const canExplore = !fairPlayLock;
   const isExploring = canExplore && variationMoves.length > 0;
 
   useEffect(() => {
-    if (fairPlayLock) {
+    if (fairPlayLock || secondShot) {
       setEvals([]);
       setAnalyzing(false);
       return;
@@ -143,12 +151,12 @@ export function ReviewReplayDialog({
     return () => {
       cancelled = true;
     };
-  }, [match, fairPlayLock]);
+  }, [match, fairPlayLock, secondShot]);
 
   // Evaluate the live What-If variation position with Stockfish 19 (fast worker fallback)
   const lastVarFen = variationMoves.length > 0 ? variationMoves[variationMoves.length - 1].fenAfter : null;
   useEffect(() => {
-    if (!canExplore || !lastVarFen) {
+    if (secondShot || !canExplore || !lastVarFen) {
       setVarEval(null);
       setVarAnalyzing(false);
       return;
@@ -172,7 +180,7 @@ export function ReviewReplayDialog({
     return () => {
       cancelled = true;
     };
-  }, [canExplore, lastVarFen]);
+  }, [canExplore, lastVarFen, secondShot]);
 
   // Auto-Play replay timer
   useEffect(() => {
@@ -213,6 +221,7 @@ export function ReviewReplayDialog({
   );
 
   useEffect(() => {
+    if (secondShot) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -247,7 +256,7 @@ export function ReviewReplayDialog({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [jumpTo, match.moves.length, ply, variationMoves.length]);
+  }, [jumpTo, match.moves.length, ply, variationMoves.length, secondShot]);
 
   const baseFen = useMemo(() => {
     const target = ply > 0 ? match.moves[ply - 1] : null;
@@ -334,9 +343,9 @@ export function ReviewReplayDialog({
   }, [canExplore, selectedSquare, snapshot]);
 
   const applyExploreMove = useCallback(
-    (from: Square, to: Square, promotion?: PromotionPiece): boolean => {
-      if (!canExplore) return false;
-      const sim = new Chess(activeFen);
+    (from: Square, to: Square, promotion?: PromotionPiece, reveal = false): boolean => {
+      if (!canExplore || (secondShot && isExploring && !reveal)) return false;
+      const sim = new Chess(reveal ? baseFen : activeFen);
       const verboseMoves = sim.moves({ square: from, verbose: true }).filter((m) => m.to === to);
       if (verboseMoves.length === 0) return false;
 
@@ -358,8 +367,17 @@ export function ReviewReplayDialog({
       else soundEngine.playMove(preferences.soundEnabled);
 
       const moveNumber = Math.floor((ply + variationMoves.length) / 2) + 1;
+      if (secondShot) {
+        if (reveal) {
+          secondShot.count('revealed');
+          setRevealed(true);
+        } else {
+          secondShot.count('attempted');
+          if (sim.isCheckmate()) secondShot.count('solved');
+        }
+      }
       setVariationMoves((prev) => [
-        ...prev,
+        ...(secondShot ? [] : prev),
         {
           from: applied.from as Square,
           to: applied.to as Square,
@@ -381,7 +399,7 @@ export function ReviewReplayDialog({
       ]);
       return true;
     },
-    [activeFen, canExplore, ply, preferences.soundEnabled, variationMoves.length],
+    [activeFen, baseFen, canExplore, isExploring, secondShot, ply, preferences.soundEnabled, variationMoves.length],
   );
 
   const handleSelectSquare = useCallback(
@@ -575,7 +593,7 @@ export function ReviewReplayDialog({
           : `${activeMove.color === 'w' ? match.whiteName : match.blackName} closes out the match.`,
       };
     }
-    if (fairPlayLock) {
+    if (fairPlayLock || secondShot) {
       return {
         badge: `PLY ${ply}`,
         tone: 'neutral' as const,
@@ -714,6 +732,83 @@ export function ReviewReplayDialog({
     !fairPlayLock &&
     (qualityCounts.brilliant + qualityCounts.best + qualityCounts.great + qualityCounts.blunder > 0);
 
+  const board = (
+    <ChessBoard
+      boardPieces={snapshot.pieces}
+      turn={snapshot.turn}
+      orientation={orientation}
+      pieceSet={preferences.pieceSet}
+      boardTheme={preferences.boardTheme}
+      trailFx={preferences.trailFx}
+      selectedSquare={selectedSquare}
+      legalTargets={legalTargets}
+      lastMove={snapshot.last}
+      hintArrow={secondShot ? null : bestMoveHint}
+      checkedKingSquare={snapshot.checkedKing}
+      pendingPromotion={pendingPromotion}
+      activePopup={null}
+      shakeKey={0}
+      pov3d
+      leftEdgeSlot={
+        !fairPlayLock && !secondShot ? (
+          <EvalBar
+            evaluation={activeEval}
+            orientation={orientation}
+            analyzing={isExploring ? varAnalyzing : analyzing}
+          />
+        ) : null
+      }
+      reducedFx={preferences.reducedFx || !isExploring}
+      disabled={Boolean(secondShot && isExploring) || !canExplore || snapshot.isCheckmate || snapshot.isDraw}
+      allowedColors={canExplore ? ['w', 'b'] : []}
+      onSelectSquare={handleSelectSquare}
+      onAttemptMove={(from, to) => applyExploreMove(from, to)}
+      onConfirmPromotion={(piece) => {
+        if (!pendingPromotion) return;
+        applyExploreMove(pendingPromotion.from, pendingPromotion.to, piece);
+      }}
+      onCancelPromotion={() => setPendingPromotion(null)}
+      onClearSelection={() => setSelectedSquare(null)}
+    />
+  );
+
+  if (secondShot) {
+    const { shot, rematch } = secondShot;
+    const solved = snapshot.isCheckmate;
+    const finish = shot.finish;
+    return (
+      <Dialog title="Second Shot" className="dialog-wide" onClose={onClose}>
+        <div className="review-studio-grid shot-grid">
+          <div className="studio-board-row"><div className="studio-board-frame">{board}</div></div>
+          <section className="shot-coach">
+            <strong>Move {shot.moveNumber} · {orientation === 'w' ? 'White' : 'Black'} to play</strong>
+            <div role="status">
+              <h2>{revealed ? 'The finish' : solved ? 'Checkmate!' : isExploring ? 'Simon can escape' : 'Find mate in one'}</h2>
+              {solved ? (
+                <p>You played <b>{shot.original}</b> in the game. {revealed ? 'One winning move is ' : 'You found '}
+                  <b>{activeVarMove?.san}</b>.</p>
+              ) : isExploring ? (
+                <p>{activeVarMove?.san} doesn’t give mate. Try a different move.</p>
+              ) : <p>One move ends the game. Can you find it?</p>}
+            </div>
+            {solved ? (
+              <button className="primary" onClick={rematch}><RotateCw /> Rematch</button>
+            ) : (
+              <>
+                {isExploring && <button className="primary" onClick={clearVariation}><RotateCcw /> Try again</button>}
+                <button className="soft" onClick={() => applyExploreMove(finish.from, finish.to, finish.promotion, true)}>
+                  <Lightbulb /> Show finish
+                </button>
+              </>
+            )}
+            <button className="soft" onClick={onClose}>Back to result</button>
+            <small>Practice only · Your result and rewards stay the same.</small>
+          </section>
+        </div>
+      </Dialog>
+    );
+  }
+
   return (
     <Dialog
       title={`${title} · ${match.whiteName} vs ${match.blackName}`}
@@ -727,43 +822,7 @@ export function ReviewReplayDialog({
           {renderPlayerStrip(topColor)}
           <div className={'studio-board-row' + (!fairPlayLock ? ' has-eval' : '')}>
             <div className="studio-board-frame">
-              <ChessBoard
-                boardPieces={snapshot.pieces}
-                turn={snapshot.turn}
-                orientation={orientation}
-                pieceSet={preferences.pieceSet}
-                boardTheme={preferences.boardTheme}
-                trailFx={preferences.trailFx}
-                selectedSquare={selectedSquare}
-                legalTargets={legalTargets}
-                lastMove={snapshot.last}
-                hintArrow={bestMoveHint}
-                checkedKingSquare={snapshot.checkedKing}
-                pendingPromotion={pendingPromotion}
-                activePopup={null}
-                shakeKey={0}
-                pov3d
-                leftEdgeSlot={
-                  !fairPlayLock ? (
-                    <EvalBar
-                      evaluation={activeEval}
-                      orientation={orientation}
-                      analyzing={isExploring ? varAnalyzing : analyzing}
-                    />
-                  ) : null
-                }
-                reducedFx={!isExploring}
-                disabled={!canExplore || snapshot.isCheckmate || snapshot.isDraw}
-                allowedColors={canExplore ? ['w', 'b'] : []}
-                onSelectSquare={handleSelectSquare}
-                onAttemptMove={(from, to) => applyExploreMove(from, to)}
-                onConfirmPromotion={(piece) => {
-                  if (!pendingPromotion) return;
-                  applyExploreMove(pendingPromotion.from, pendingPromotion.to, piece);
-                }}
-                onCancelPromotion={() => setPendingPromotion(null)}
-                onClearSelection={() => setSelectedSquare(null)}
-              />
+              {board}
             </div>
           </div>
           {renderPlayerStrip(bottomColor)}

@@ -51,7 +51,7 @@ import type { ArcadeProfile } from "../../lib/arcadeState";
 import { PIECE_SETS } from "../../lib/preferences";
 import { loadDefeatedBots } from "../../lib/botEngine";
 import { KingPerformance, useKingSpeech } from "../arena/KingPerformance";
-import { kingVoices, performances } from "../../lib/kingReactions";
+import { frames, kingVoices, performances } from "../../lib/kingReactions";
 import { loadKingSheet } from "../../lib/kingSpeech";
 import { soundEngine } from "../../lib/sfx";
 import "../../styles/king.css";
@@ -649,6 +649,34 @@ export function HomeHub({
     activeRival === "bot" &&
     preferences.soundEnabled &&
     preferences.volume !== 0;
+  const reducedMotion =
+    preferences.reducedFx ||
+    (typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const kingSpeakingOnCard = Boolean(speech && previewEnabled && !reducedMotion);
+  const [kingIdleBeat, setKingIdleBeat] = useState<number | null>(null);
+  const kingIdleCountRef = useRef(0);
+
+  useEffect(() => {
+    if (reducedMotion || kingSpeakingOnCard) {
+      setKingIdleBeat(null);
+      return;
+    }
+    if (kingIdleBeat !== null) {
+      const done = window.setTimeout(
+        () => setKingIdleBeat(null),
+        Math.ceil((frames.idle * 1000) / 60),
+      );
+      return () => window.clearTimeout(done);
+    }
+    const delay = kingIdleCountRef.current === 0 ? 450 : 2600;
+    const next = window.setTimeout(() => {
+      kingIdleCountRef.current += 1;
+      setKingIdleBeat(kingIdleCountRef.current);
+    }, delay);
+    return () => window.clearTimeout(next);
+  }, [kingIdleBeat, kingSpeakingOnCard, reducedMotion]);
+
   useEffect(() => {
     if (!previewEnabled) return;
     void loadKingSheet(kingVoices[previewIndex.current % kingVoices.length]);
@@ -922,14 +950,19 @@ export function HomeHub({
                   {defeatedBots.size}/{DIFFICULTIES.length}
                 </span>
                 <div className="pennant-art-well">
-                  {speech &&
-                  previewEnabled &&
-                  !preferences.reducedFx &&
-                  !window.matchMedia("(prefers-reduced-motion: reduce)")
-                    .matches ? (
+                  {kingSpeakingOnCard && speech ? (
                     <KingPerformance className="pennant-art" speech={speech} />
+                  ) : kingIdleBeat !== null ? (
+                    <img
+                      key={`king-idle-${kingIdleBeat}`}
+                      src="/king/idle.webp"
+                      alt=""
+                      draggable={false}
+                      className="pennant-art"
+                    />
                   ) : (
                     <img
+                      key="king-portrait"
                       src="/king/portrait.webp"
                       alt=""
                       draggable={false}
@@ -1526,7 +1559,7 @@ export function HomeHub({
             <div className="dash-card dash-quests-join-card">
               <div className="dash-card-head">
                 <div className="dash-quests-title inline-flex items-baseline gap-2">
-                  <h2>Daily Quests</h2>
+                  <h2 title="Resets at midnight UTC">Daily Quests</h2>
                   <small>
                     {(() => {
                       const claimable = QUEST_DEFS.filter(

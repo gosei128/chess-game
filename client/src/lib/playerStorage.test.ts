@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadArchivedMatches, saveArchivedMatch } from './matchArchive';
 import { DEFAULT_PREFERENCES, loadPreferences, savePreferences } from './preferences';
-import { DEFAULT_PROGRESSION, loadProgression, saveProgression } from './progression';
+import { DEFAULT_PROGRESSION, loadProgression, saveProgression, scheduleQuestReset, applyDailyReset } from './progression';
 import { loadDefeatedBots, recordDefeatedBot } from './botEngine';
 import { loadMasteredOpenings, saveMasteredOpenings } from './openingLessons';
 import { retrySync } from './retrySync';
@@ -42,6 +42,25 @@ it('isolates account progress and offline games while retaining accessibility se
   expect(loadProgression(a).solvedPuzzles).toEqual(['royal']);
   expect(loadDefeatedBots(a)).toEqual(['Easy']);
   expect(loadMasteredOpenings(a)).toEqual(['opening']);
+});
+
+it('resets an open tab at server midnight with a skewed local clock and cancels an old account timer', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2027-01-01T05:30:00Z'));
+  vi.stubGlobal('window', { setTimeout, clearTimeout });
+  const nextResetAt = Date.parse('2027-01-01T00:00:00Z');
+  const clock = { nextResetAt, serverNow: nextResetAt - 500 };
+  const old = vi.fn();
+  scheduleQuestReset(clock, old)();
+  const state = { ...DEFAULT_PROGRESSION, questDate: '2026-12-31', claimedQuests: ['daily-puzzle' as const] };
+  const reset = vi.fn(date => applyDailyReset(state, date));
+  scheduleQuestReset(clock, reset);
+  vi.advanceTimersByTime(499);
+  expect(reset).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(old).not.toHaveBeenCalled();
+  expect(reset).toHaveBeenCalledExactlyOnceWith('2027-01-01');
+  expect(reset.mock.results[0].value.claimedQuests).toEqual([]);
 });
 
 it('retries failed sync with backoff, wakes on reconnect and ignores cancelled work', async () => {

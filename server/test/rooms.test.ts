@@ -1,3 +1,7 @@
+import { Chess } from 'chess.js';
+import { TACTICAL_PUZZLES, OPENING_LESSONS, MATE_LESSONS, dailyPuzzle, getTodayKey, type RushAttempt } from '@arcade-chess/shared';
+import { Attempts } from '../src/attempts.js';
+import { verifySolution } from '../src/rewards.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -62,8 +66,10 @@ test('legacy balances combine once across repeat purchases and rewards', () => {
     assert.equal(store.purchaseShopItem(account.id, 'board-midnight').ok, true);
     assert.equal(store.getAccountProfile(account.id)!.diamonds, 25);
     assert.equal(store.purchaseShopItem(account.id, 'board-midnight').ok, true);
-    assert.equal(store.claimQuest(account.id, 'daily-puzzle', '2026-12-31').ok, true);
-    assert.equal(store.getAccountProfile(account.id)!.diamonds, 115);
+    const daily = dailyPuzzle(getTodayKey());
+    store.solvePuzzle(account.id, daily.id, daily.line);
+    assert.equal(store.claimQuest(account.id, 'daily-puzzle', getTodayKey()).ok, true);
+    assert.equal(store.getAccountProfile(account.id)!.diamonds, 115 + daily.diamondReward);
   } finally {
     store.close();
   }
@@ -76,18 +82,220 @@ test('a single diamond wallet covers both shop tiers and keeps the bot streak se
     const id = account.id;
     assert.equal(store.purchaseShopItem(id, 'board-obsidian').ok, true);
     assert.equal(store.getAccountProfile(id)!.diamonds, 160);
-    assert.equal(store.claimQuest(id, 'arena-victor', '2026-12-31').ok, true);
-    assert.equal(store.getAccountProfile(id)!.diamonds, 305);
-    const win = store.recordBotMatch(id, 'win', 'Easy')!;
-    assert.equal(win.diamondsAwarded, 50);
-    assert.equal(win.account.botWinStreak, 1);
-    assert.equal(win.account.winStreak, 0);
+    const game = new Chess();
+    for (const move of ['e4', 'e5', 'Nf3', 'Nc6']) game.move(move);
+    function finish(attempt: string, outcome: 'win' | 'draw' | 'loss') {
+      return store.recordBotMatch(id, outcome, 'Easy', attempt, game.history({ verbose: true }), 'w', null)!;
+    }
+    const win = finish('a', 'win');
+    assert.equal(win.receipt.diamonds, 50);
+    assert.equal(finish('a', 'win').duplicate, true);
+    assert.equal(store.getAccountProfile(id)!.botWinStreak, 1);
+    assert.equal(store.getAccountProfile(id)!.winStreak, 0);
+    assert.equal(store.claimQuest(id, 'arena-victor', getTodayKey()).ok, false);
+    finish('b', 'win');
+    assert.equal(store.claimQuest(id, 'arena-victor', getTodayKey()).ok, true);
+    assert.equal(store.getAccountProfile(id)!.diamonds, 405);
     assert.equal(store.purchaseShopItem(id, 'board-midnight').ok, true);
-    assert.equal(store.getAccountProfile(id)!.diamonds, 5);
-    assert.equal(store.recordBotMatch(id, 'draw', 'Easy')!.account.botWinStreak, 1);
-    assert.equal(store.recordBotMatch(id, 'loss', 'Easy')!.account.botWinStreak, 0);
+    assert.equal(store.getAccountProfile(id)!.diamonds, 55);
+    finish('c', 'draw');
+    assert.equal(store.getAccountProfile(id)!.botWinStreak, 2);
+    finish('d', 'loss');
+    assert.equal(store.getAccountProfile(id)!.botWinStreak, 0);
+    for (let i = 4; i < 15; i++) assert.equal(finish(String(i), 'draw').receipt.diamonds, 30);
+    assert.equal(finish('capped', 'win').receipt.diamonds, 0);
   } finally {
     store.close();
+  }
+});
+
+test('all authored puzzle and lesson lines verify, and altered replies or incomplete lines fail', () => {
+  for (const puzzle of TACTICAL_PUZZLES) {
+    assert.equal(verifySolution(puzzle.id, puzzle.line), puzzle);
+    assert.equal(verifySolution(puzzle.id, puzzle.line.slice(1)), null);
+  }
+  for (const lesson of [...OPENING_LESSONS, ...MATE_LESSONS]) {
+    const id = ('group' in lesson ? 'mate-' : 'opening-') + lesson.id;
+    assert.equal(verifySolution(id, lesson.steps.map(s => s.uci)), lesson, id);
+  }
+  assert.equal(verifySolution('royal-knight-fork', ['b5c7', 'e8d8', 'c7a8']), null);
+  assert.equal(verifySolution('unknown', []), null);
+});
+
+test('midnight UTC rotates eligibility, with durable first clears, claims and receipts', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'chess-rewards-'));
+  const path = join(dir, 'progress.db');
+  let store = new AccountStore(path);
+  let now = Date.parse('2026-12-31T23:59:59.999Z');
+  t.mock.method(Date, 'now', () => now);
+  try {
+    const { account: { id } } = store.createGuest();
+    const date = getTodayKey(new Date(now));
+    const daily = dailyPuzzle(date);
+    const next = dailyPuzzle('2027-01-01');
+    assert.notEqual(next.id, daily.id);
+    const forged = store.saveUserProgress(id, {
+      questDateKey: date, questProgress: { 'daily-puzzle': 1, 'arena-victor': 2 }, claimedQuests: [],
+    });
+    assert.deepEqual(forged.progress.questProgress, {});
+    assert.equal(forged.progress.nextResetAt, now + 1);
+    assert.equal(store.claimQuest(id, 'arena-victor', date).ok, false);
+    assert.equal(store.solvePuzzle(id, daily.id, ['a1a2']), null);
+    store.solvePuzzle(id, next.id, next.line);
+    assert.equal(store.claimQuest(id, 'daily-puzzle', date).ok, false);
+    const solved = store.solvePuzzle(id, daily.id, daily.line)!;
+    assert.equal(solved.receipt.diamonds, daily.diamondReward);
+    assert.equal(store.claimQuest(id, 'daily-puzzle', '2027-01-01').ok, false);
+    const claim = store.claimQuest(id, 'daily-puzzle', date);
+    assert.ok(claim.ok);
+    assert.equal(claim.receipt.xp, 90);
+    assert.equal(claim.receipt.diamonds, 90);
+    const balance = claim.account.diamonds;
+    store.close();
+    store = new AccountStore(path);
+    assert.deepEqual(store.getReceipt(id, claim.receipt.id), claim.receipt);
+    assert.deepEqual(store.getUserProgress(id).claimedQuests, ['daily-puzzle']);
+    assert.equal(store.claimQuest(id, 'daily-puzzle', date).ok, false);
+    now++;
+    assert.equal(store.claimQuest(id, 'daily-puzzle', date).ok, false);
+    const reset = store.getUserProgress(id);
+    assert.equal(reset.questDateKey, '2027-01-01');
+    assert.deepEqual(reset.claimedQuests, []);
+    assert.deepEqual(reset.questProgress, {});
+    assert.equal(store.solvePuzzle(id, next.id, next.line)!.duplicate, true);
+    assert.equal(store.getAccountProfile(id)!.diamonds, balance);
+    assert.equal(store.claimQuest(id, 'daily-puzzle', reset.questDateKey).ok, true);
+    assert.equal(store.getAccountProfile(id)!.diamonds, balance + 90);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a failed ledger write rolls back the claim, receipt, XP and balance before a successful retry', async () => {
+  const env = await startTestServer();
+  try {
+    const { account, sessionToken } = env.store.createGuest();
+    const dateKey = getTodayKey();
+    const daily = dailyPuzzle(dateKey);
+    env.store.solvePuzzle(account.id, daily.id, daily.line);
+    const before = env.store.getAccountProfile(account.id)!;
+    const claim = () => fetch(env.url + '/api/quests/claim', {
+      method: 'POST', headers: { cookie: SESSION_COOKIE_NAME + '=' + sessionToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ questId: 'daily-puzzle', dateKey }),
+    });
+    env.store['db'].exec(`
+      CREATE TEMP TRIGGER fail_reward BEFORE INSERT ON ledger_entries
+      BEGIN SELECT RAISE(ABORT, 'test failure'); END;
+    `);
+    assert.equal((await claim()).status, 503);
+    assert.deepEqual(env.store.getAccountProfile(account.id), before);
+    assert.equal(env.store.getReceipt(account.id, 'quest:' + dateKey + ':daily-puzzle'), null);
+    assert.deepEqual(env.store.getUserProgress(account.id).claimedQuests, []);
+    env.store['db'].exec('DROP TRIGGER fail_reward');
+    const responses = await Promise.all([claim(), claim()]);
+    assert.deepEqual(responses.map(r => r.status).sort(), [200, 409]);
+    for (const res of responses) {
+      const result = await res.json() as { account: AccountProfile; progress: { claimedQuests: string[] } };
+      assert.equal(result.account.diamonds, before.diamonds + 90);
+      assert.deepEqual(result.progress.claimedQuests, ['daily-puzzle']);
+    }
+    assert.equal(env.store.resolveSession(sessionToken)!.diamonds, before.diamonds + 90);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('a verified game counts only the player’s own moves once, including castle, fork and captures', () => {
+  const store = new AccountStore(null);
+  try {
+    const whiteId = store.createGuest().account.id;
+    const blackId = store.createGuest().account.id;
+    const game = new Chess();
+    for (const move of ['e4','e5','Nf3','Nc6','Bc4','Bc5','O-O','Nf6','Ng5','d6','Nxf7']) game.move(move);
+    const input = {
+      idempotencyKey: 'fork', whiteName: 'W', blackName: 'B', whiteId, blackId, rated: false,
+      winner: 'w', reason: 'resignation', pool: 'friend', plyCount: 11, history: game.history({ verbose: true }),
+    } as const;
+    const result = store.recordOnlineMatch(input)!;
+    assert.equal(result.whiteReward?.diamonds, 85);
+    assert.equal(result.blackReward?.xp, 25);
+    assert.deepEqual(store.recordOnlineMatch(input)!.whiteReward, result.whiteReward);
+    const progress = store.getUserProgress(whiteId).questProgress;
+    for (const id of ['knight-fork', 'piece-hunter', 'castle-early', 'arena-victor']) {
+      assert.equal(progress[id], 1, id);
+      assert.equal(store.getUserProgress(blackId).questProgress[id], 0);
+    }
+    assert.equal(store.getAccountProfile(whiteId)!.diamonds, 385);
+    assert.equal(store.claimQuest(whiteId, 'castle-early', getTodayKey()).ok, true);
+    assert.equal(store.claimQuest(whiteId, 'arena-victor', getTodayKey()).ok, false);
+    assert.equal(store.recordOnlineMatch({ ...input, idempotencyKey: 'self', blackId: whiteId })!.whiteReward, null);
+    assert.equal(store.getUserProgress(whiteId).questProgress['arena-victor'], 1);
+  } finally {
+    store.close();
+  }
+});
+
+test('Rush attempts reject other players, skipped steps, expired answers and play after three misses', t => {
+  const store = new AccountStore(null);
+  try {
+    const id = store.createGuest().account.id;
+    const attempts = new Attempts();
+    const run = attempts.startRush(id);
+    const answer = (step: number) => ({ id: run.id, step, puzzleId: TACTICAL_PUZZLES[run.order[step]].id, moves: [] });
+    assert.equal(attempts.answerRush(store, 'other', answer(0)), null);
+    assert.equal(attempts.answerRush(store, id, answer(1)), null);
+    for (let step = 0; step < 3; step++) assert.equal(attempts.answerRush(store, id, answer(step))?.hearts, 2-step);
+    assert.equal(attempts.answerRush(store, id, answer(3)), null);
+    const again = attempts.startRush(id);
+    t.mock.method(Date, 'now', () => again.deadline);
+    const puzzle = TACTICAL_PUZZLES[again.order[0]];
+    assert.equal(attempts.answerRush(store, id, { id: again.id, step: 0, puzzleId: puzzle.id, moves: puzzle.line }), null);
+    assert.equal(store.getUserProgress(id).puzzleRushBest, 0);
+  } finally {
+    store.close();
+  }
+});
+
+test('server bot verifies each reply, derives checkmate and returns the same receipt on retry', async () => {
+  const env = await startTestServer();
+  try {
+    const { account, sessionToken } = env.store.createGuest();
+    const post = (body: unknown, finish = false) => fetch(env.url + '/api/matches/bot' + (finish ? '' : '/move'), {
+      method: 'POST', headers: { cookie: SESSION_COOKIE_NAME + '=' + sessionToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const lesson = OPENING_LESSONS.find(o => o.id === 'legals-mate')!;
+    let id: string | undefined;
+    for (let i = 0; i < lesson.steps.length - 1; i += 2) {
+      const response = await post({ id, openingId: lesson.id, difficulty: 'Easy', player: 'w', ply: i + 1, move: lesson.steps[i].uci });
+      assert.equal(response.status, 200);
+      const reply = await response.json() as { id: string; move: string };
+      id = reply.id;
+      assert.equal(reply.move, lesson.steps[i+1].uci);
+      if (!i) assert.equal((await post({ id, ply: 2, outcome: 'win' }, true)).status, 422);
+    }
+    const finish = { id, ply: lesson.steps.length, move: lesson.steps.at(-1)!.uci, outcome: 'loss', difficulty: 'Grandmaster' };
+    const result = await (await post(finish, true)).json() as {
+      receipt: { xp: number; diamonds: number }; account: AccountProfile; newlyUnlocked: { id: string }[];
+    };
+    assert.equal(result.account.rating, account.rating);
+    assert.equal(result.account.botWinStreak, 1);
+    assert.deepEqual(result.newlyUnlocked.map(a => a.id).sort(), ['quick-mate', 'trap-master']);
+    assert.equal(result.receipt.diamonds, 50 + 25 + 35);
+    assert.equal(result.account.diamonds, account.diamonds + result.receipt.diamonds);
+    assert.equal(result.receipt.xp, 65 + 60 + 90);
+    const replay = await (await post(finish, true)).json() as { duplicate: boolean; receipt: unknown; account: AccountProfile };
+    assert.equal(replay.duplicate, true);
+    assert.deepEqual(replay.receipt, result.receipt);
+    assert.equal(replay.account.diamonds, result.account.diamonds);
+    assert.equal(replay.account.botWinStreak, 1);
+    const engine = await post({ player: 'b', difficulty: 'Medium', ply: 0 });
+    assert.equal(engine.status, 200);
+    const opening = await engine.json() as { move: string };
+    assert.equal(new Chess().move(opening.move).color, 'w');
+  } finally {
+    await env.cleanup();
   }
 });
 
@@ -228,8 +436,8 @@ test('escalating Bo3 steps round clocks from 5m to 3m to 1m tiebreaker', () => {
 // Live Socket.io Integration Tests (Ephemeral Server + Real WebSocket Clients)
 // =========================================================================
 
-async function startTestServer(graceMs?: number) {
-  const store = new AccountStore(null);
+async function startTestServer(graceMs?: number, file: string | null = null, recoveryMs?: number) {
+  const store = new AccountStore(file);
   let roomsRef: ReturnType<typeof attachRooms> | null = null;
   const httpServer = http.createServer((req, res) => {
     void handleApiRequest(req, res, store, () => roomsRef).then((handled) => {
@@ -239,7 +447,7 @@ async function startTestServer(graceMs?: number) {
       }
     });
   });
-  const rooms = attachRooms(httpServer, store, graceMs);
+  const rooms = attachRooms(httpServer, store, graceMs, recoveryMs);
   roomsRef = rooms;
   await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
   const { port } = httpServer.address() as AddressInfo;
@@ -261,11 +469,8 @@ async function startTestServer(graceMs?: number) {
   }
 
   async function cleanup() {
-    for (const s of sockets) {
-      if (s.connected) s.disconnect();
-      s.close();
-    }
     await rooms.close();
+    for (const s of sockets) s.close();
     store.close();
     await new Promise<void>((resolve) => httpServer.close(() => resolve()));
   }
@@ -600,11 +805,14 @@ test('Normal best-of-three records both rounds and rewards without changing eith
       assert.equal(state.rated, false);
       assert.equal(state.ratingDeltas, null);
       assert.deepEqual(state.ratings, [400, 400]);
+      assert.equal(state.rewards?.[0]?.diamonds, 85);
+      assert.equal(state.rewards?.[1]?.diamonds, 30);
       if (state.round === 1) {
         const advanced = waitForEvent<RoomState>(a, 'state', (s) => s.round === 2);
         await emitAction(a, 'next', undefined, id);
         await emitAction(b, 'next', undefined, id);
         state = await advanced;
+        assert.equal(state.rewards, undefined);
       }
     }
     assert.deepEqual(state.wins, [2, 0]);
@@ -726,13 +934,329 @@ async function startRatedMatch(env: Awaited<ReturnType<typeof startTestServer>>,
   const opts = { ...RATED_OPTS, series };
   const queued = waitForEvent<QueueStatus>(alice, 'queue:status');
   const token = waitForEvent<{ code: string; token: string }>(alice, 'resumeToken');
+  const bobToken = waitForEvent<{ code: string; token: string }>(bob, 'resumeToken');
   alice.emit('queue:join', 'Alice', opts, 1);
   await queued;
   const paired = waitForEvent<RoomState>(bob, 'state');
   bob.emit('queue:join', 'Bob', opts, 2);
   const state = await paired;
-  return { alice, bob, state, resume: await token, a: a.account.id, b: b.account.id };
+  return { alice, bob, state, resume: await token, a: a.account.id, b: b.account.id,
+    aliceCookie: `${SESSION_COOKIE_NAME}=${a.sessionToken}`,
+    bobCookie: `${SESSION_COOKIE_NAME}=${b.sessionToken}`, bobResume: await bobToken };
 }
+
+type Env = Awaited<ReturnType<typeof startTestServer>>;
+type Resume = { code: string; token: string };
+
+async function restartFixture(recoveryMs?: number) {
+  const dir = mkdtempSync(join(tmpdir(), 'chess-restart-'));
+  const file = join(dir, 'rooms.db');
+  let env = await startTestServer(undefined, file, recoveryMs);
+  return {
+    first: env,
+    async restart() {
+      await env.cleanup();
+      env = await startTestServer(undefined, file, recoveryMs);
+      return env;
+    },
+    async close() {
+      await env.cleanup();
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+async function returnSeat(env: Env, cookie: string, saved: Resume) {
+  const socket = await env.connect(cookie);
+  const state = waitForEvent<RoomState>(socket, 'state');
+  const ack: ActionAck = await socket.timeout(2000).emitWithAck('resume', saved.code, saved.token);
+  assert.equal(ack.ok, true);
+  return { socket, state: await state };
+}
+
+async function playLine(white: Socket, black: Socket, moves: string[], matchId = 1) {
+  for (const [ply, lan] of moves.entries()) {
+    const ack = await emitAction(ply % 2 ? black : white, 'move', {
+      from: lan.slice(0, 2), to: lan.slice(2), expectedPly: ply,
+    }, matchId);
+    assert.ok(ack.ok, lan + ' ' + ack.reason);
+  }
+}
+
+test('restart pauses a rated board until both original accounts resume and preserves en passant', async () => {
+  const fixture = await restartFixture();
+  try {
+    const game = await startRatedMatch(fixture.first, false);
+    const { alice, bob, resume, bobResume, aliceCookie, bobCookie } = game;
+    await playLine(alice, bob, ['e2e4', 'a7a6', 'e4e5', 'd7d5']);
+    const offered = waitForEvent<RoomState>(alice, 'state', s => s.drawOffer === 1);
+    await emitAction(bob, 'offer-draw');
+    const before = await offered;
+    const stored = fixture.first.store.rooms.load(Date.now())[0];
+    assert.ok(!stored.snapshot.includes(resume.token) && !stored.snapshot.includes(bobResume.token));
+    const env = await fixture.restart();
+    assert.equal(env.rooms.getMetrics().recoveringRooms, 1);
+    assert.equal(env.rooms.getMetrics().seatedPlayers, 0);
+    const impostor = await env.connect(bobCookie);
+    const denied = await impostor.timeout(2000).emitWithAck('resume', resume.code, resume.token);
+    assert.equal(denied.ok, false);
+    const a = await returnSeat(env, aliceCookie, resume);
+    assert.deepEqual(a.state.moves, before.moves);
+    assert.equal(a.state.drawOfferId, before.drawOfferId);
+    assert.equal(a.state.away, 1);
+    assert.equal(a.state.forfeitAt, undefined);
+    assert.ok(a.state.recoveryUntil! > Date.now());
+    assert.equal((await emitAction(a.socket, 'forfeit')).ok, false);
+    assert.equal((await emitAction(a.socket, 'move', { from: 'e5', to: 'd6' })).ok, false);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const b = await returnSeat(env, bobCookie, bobResume);
+    assert.deepEqual(b.state.clocks, a.state.clocks);
+    assert.equal(b.state.away, null);
+    assert.equal(b.state.recoveryUntil, undefined);
+    assert.ok(b.state.seq! > before.seq!);
+    assert.equal(env.rooms.getMetrics().recoveredRooms, 1);
+    const moved = waitForEvent<RoomState>(b.socket, 'state', s => s.moves.length === 5);
+    assert.ok((await emitAction(a.socket, 'move', { from: 'e5', to: 'd6', expectedPly: 4 })).ok);
+    assert.equal((await moved).drawOffer, null);
+    assert.ok((await emitAction(b.socket, 'resign')).ok);
+    assert.equal(env.store.getRecentMatches(game.a).length, 1);
+    assert.equal(env.store.getRating(game.a), 420);
+    assert.equal(env.store.getUserProgress(game.a).questProgress['piece-hunter'], 1);
+  } finally {
+    await fixture.close();
+  }
+});
+
+test('a restored invitation assigns the new seat a reusable token and rebuilds repetition history', async () => {
+  const fixture = await restartFixture();
+  try {
+    const host = await fixture.first.connect();
+    const token = waitForEvent<Resume>(host, 'resumeToken');
+    host.emit('enter', 'Alice', DEFAULT_OPTS, null, 1);
+    const saved = await token;
+    const env = await fixture.restart();
+    const a = await returnSeat(env, '', saved);
+    assert.equal(a.state.away, null);
+    const friend = await env.connect();
+    const joined = waitForEvent<Resume>(friend, 'resumeToken');
+    friend.emit('enter', 'Bob', DEFAULT_OPTS, saved.code, 2);
+    const second = await joined;
+    await playLine(a.socket, friend, ['g1f3', 'g8f6', 'f3g1', 'f6g8', 'g1f3', 'g8f6']);
+    const next = await fixture.restart();
+    const b = await returnSeat(next, '', second);
+    const again = await returnSeat(next, '', saved);
+    const draw = waitForEvent<RoomState>(b.socket, 'state', s => !!s.result);
+    assert.ok((await emitAction(again.socket, 'move', { from: 'f3', to: 'g1', expectedPly: 6 })).ok);
+    assert.ok((await emitAction(b.socket, 'move', { from: 'f6', to: 'g8', expectedPly: 7 })).ok);
+    assert.deepEqual((await draw).result, { winner: 'draw', reason: 'threefold' });
+  } finally {
+    await fixture.close();
+  }
+});
+
+test('an unpaid previous game settles after restart without replacing the rematch board', async () => {
+  const fixture = await restartFixture();
+  try {
+    const game = await startRatedMatch(fixture.first, false);
+    await playLine(game.alice, game.bob, ['e2e4', 'e7e5', 'g1f3', 'b8c6']);
+    fixture.first.store['db'].exec(`
+      CREATE TEMP TRIGGER fail_previous BEFORE INSERT ON matches
+      BEGIN SELECT RAISE(ABORT, 'test failure'); END;
+    `);
+    await emitAction(game.bob, 'resign');
+    await emitAction(game.alice, 'next');
+    await emitAction(game.bob, 'next');
+    await playLine(game.alice, game.bob, ['d2d4'], 2);
+    const next = await fixture.restart();
+    const a = await returnSeat(next, game.aliceCookie, game.resume);
+    assert.equal(a.state.matchId, 2);
+    assert.equal(a.state.moves[0].to, 'd4');
+    assert.deepEqual(a.state.ratings, [420, 380]);
+    assert.equal(a.state.result, null);
+    assert.equal(a.state.rewards, undefined);
+    assert.equal(next.store.rooms.pending().length, 0);
+    assert.equal(next.store.getRecentMatches(game.a).length, 1);
+    assert.equal(next.store.getRating(game.a), 420);
+  } finally {
+    await fixture.close();
+  }
+});
+
+test('a failed checkpoint withholds success, then syncs exactly one move after SQLite recovers', async () => {
+  const env = await startTestServer();
+  try {
+    const game = await startRatedMatch(env, false);
+    env.store['db'].exec(`
+      CREATE TEMP TRIGGER fail_checkpoint BEFORE UPDATE ON live_rooms
+      BEGIN SELECT RAISE(ABORT, 'test failure'); END;
+    `);
+    const move = { from: 'e2', to: 'e4', expectedPly: 0 };
+    const ack = await emitAction(game.alice, 'move', move);
+    assert.deepEqual(ack, { ok: false, reason: 'save-failed' });
+    const snapshot = env.store.rooms.load(Date.now())[0];
+    assert.equal(Duel.restore(snapshot.snapshot, snapshot).state.moves.length, 0);
+    assert.equal(env.rooms.getMetrics().failedRoomSaves, 1);
+    const synced = waitForEvent<RoomState>(game.bob, 'state', s => s.moves.length === 1);
+    env.store['db'].exec('DROP TRIGGER fail_checkpoint');
+    const after = await synced;
+    assert.equal((await emitAction(game.alice, 'move', move)).ok, false);
+    assert.deepEqual(JSON.parse(env.store.rooms.load(Date.now())[0].snapshot).state.moves, after.moves);
+  } finally {
+    await env.cleanup();
+  }
+});
+
+test('a restored rated series keeps its first winner, ready seat, colors, aggregate plies and score', async () => {
+  const fixture = await restartFixture();
+  try {
+    const game = await startRatedMatch(fixture.first);
+    await playLine(game.alice, game.bob, ['e2e4', 'e7e5', 'g1f3', 'b8c6']);
+    await emitAction(game.alice, 'resign');
+    await emitAction(game.bob, 'next');
+    const env = await fixture.restart();
+    const b = await returnSeat(env, game.bobCookie, game.bobResume);
+    assert.deepEqual(b.state.wins, [0, 1]);
+    assert.equal(b.state.firstWinner, 1);
+    assert.deepEqual(b.state.ready, [false, true]);
+    const a = await returnSeat(env, game.aliceCookie, game.resume);
+    const next = waitForEvent<RoomState>(a.socket, 'state', s => s.round === 2);
+    await emitAction(a.socket, 'next');
+    assert.equal((await next).matchId, 2);
+    await playLine(b.socket, a.socket, ['d2d4'], 2);
+    await emitAction(b.socket, 'resign', undefined, 2);
+    await emitAction(a.socket, 'next', undefined, 2);
+    await emitAction(b.socket, 'next', undefined, 2);
+    const ended = waitForEvent<RoomState>(b.socket, 'state', s => s.wins[0] === 2);
+    await emitAction(b.socket, 'resign', undefined, 3);
+    assert.deepEqual((await ended).ratingDeltas, [20, -20]);
+    assert.equal(env.store.getRecentMatches(game.a).length, 3);
+    assert.equal(env.store.getAccountProfile(game.a)!.wins, 1);
+  } finally {
+    await fixture.close();
+  }
+});
+
+test('restart recovery expires neutrally and cannot be extended by a second restart', async () => {
+  const fixture = await restartFixture(1500);
+  try {
+    const game = await startRatedMatch(fixture.first);
+    const second = await fixture.restart();
+    const a = await returnSeat(second, game.aliceCookie, game.resume);
+    const third = await fixture.restart();
+    const b = await returnSeat(third, game.bobCookie, game.bobResume);
+    assert.equal(b.state.recoveryUntil, a.state.recoveryUntil);
+    const message = await waitForEvent<string>(b.socket, 'problem');
+    assert.match(message, /No forfeit/);
+    assert.equal(third.store.getRating(game.a), 400);
+    assert.equal(third.store.getRating(game.b), 400);
+    assert.deepEqual(third.store.getRecentMatches(game.a), []);
+    assert.equal(third.store.rooms.load(Date.now()).length, 0);
+    const fourth = await fixture.restart();
+    assert.equal(fourth.rooms.getMetrics().recoveringRooms, 0);
+  } finally {
+    await fixture.close();
+  }
+});
+
+test('a verified King Simon game resumes the exact reply after restart and pays once', async () => {
+  const fixture = await restartFixture();
+  try {
+    const { account, sessionToken } = fixture.first.store.createGuest();
+    const lesson = OPENING_LESSONS.find(o => o.id === 'legals-mate')!;
+    const post = async (env: Env, body: object, finish = false) => {
+      const res = await fetch(env.url + '/api/matches/bot' + (finish ? '' : '/move'), {
+        method: 'POST', headers: { cookie: SESSION_COOKIE_NAME + '=' + sessionToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      assert.equal(res.status, 200);
+      return res.json() as Promise<{ id: string; move: string; account: AccountProfile; duplicate: boolean }>;
+    };
+    let env = fixture.first;
+    let id: string | undefined;
+    for (let i = 0; i < lesson.steps.length - 1; i += 2) {
+      const request = { id, openingId: lesson.id, player: 'w', difficulty: 'Easy', ply: i + 1, move: lesson.steps[i].uci };
+      const reply = await post(env, request);
+      id = reply.id;
+      assert.equal(reply.move, lesson.steps[i + 1].uci);
+      if (i === 2) {
+        env = await fixture.restart();
+        assert.deepEqual(await post(env, request), reply);
+        assert.equal(env.store.rooms.loadBot('unrelated', id), null);
+      }
+    }
+    const final = { id, move: lesson.steps.at(-1)!.uci, ply: lesson.steps.length };
+    env = await fixture.restart();
+    const result = await post(env, final, true);
+    assert.equal(result.account.botWinStreak, 1);
+    assert.equal(env.store.rooms.loadBot(account.id, id!), null);
+    const retry = await post(await fixture.restart(), final, true);
+    assert.equal(retry.duplicate, true);
+    assert.equal(retry.account.diamonds, result.account.diamonds);
+    assert.equal(retry.account.botWinStreak, 1);
+  } finally {
+    await fixture.close();
+  }
+});
+
+test('a pending checkmate survives shutdown before retry and settles only once across two restarts', async () => {
+  const fixture = await restartFixture();
+  try {
+    const game = await startRatedMatch(fixture.first, false);
+    fixture.first.store['db'].exec(`
+      CREATE TEMP TRIGGER fail_finish BEFORE INSERT ON matches
+      BEGIN SELECT RAISE(ABORT, 'test failure'); END;
+    `);
+    await playLine(game.alice, game.bob, ['f2f3', 'e7e5', 'g2g4', 'd8h4']);
+    assert.equal(fixture.first.store.rooms.pending().length, 1);
+    assert.equal(fixture.first.store.getRating(game.b), 400);
+    const second = await fixture.restart();
+    assert.equal(second.store.rooms.pending().length, 0);
+    const b = await returnSeat(second, game.bobCookie, game.bobResume);
+    assert.equal(b.state.result?.reason, 'checkmate');
+    assert.equal(b.state.settlement, undefined);
+    assert.equal(b.state.rewards?.[1]?.diamonds, 125);
+    const third = await fixture.restart();
+    const a = await returnSeat(third, game.aliceCookie, game.resume);
+    assert.deepEqual(a.state.rewards, b.state.rewards);
+    assert.equal(third.store.getAccountProfile(game.b)!.diamonds, 425);
+    assert.equal(third.store.getRating(game.b), 420);
+    assert.equal(third.store.getRecentMatches(game.b).length, 1);
+    assert.equal(third.store.getAccountProfile(game.a)!.losses, 1);
+  } finally {
+    await fixture.close();
+  }
+});
+
+test('live settlement retries a rolled-back game without a second move or double payout', async () => {
+  const env = await startTestServer();
+  try {
+    const { alice, bob, state, a, b } = await startRatedMatch(env, false);
+    for (const [i, move] of ['f2f3', 'e7e5', 'g2g4'].entries()) {
+      await emitAction(i % 2 ? bob : alice, 'move', { from: move.slice(0, 2), to: move.slice(2) }, state.matchId);
+    }
+    env.store['db'].exec(`
+      CREATE TEMP TRIGGER fail_match BEFORE INSERT ON matches
+      BEGIN SELECT RAISE(ABORT, 'test failure'); END;
+    `);
+    const pending = waitForEvent<RoomState>(bob, 'state', s => s.settlement === 'retrying');
+    const paid = waitForEvent<RoomState>(bob, 'state', s => !!s.rewards);
+    await emitAction(bob, 'move', { from: 'd8', to: 'h4' }, state.matchId);
+    assert.equal((await pending).result?.reason, 'checkmate');
+    assert.equal(env.store.getAccountProfile(b)!.diamonds, 300);
+    assert.equal(env.store.getAccountProfile(a)!.losses, 0);
+    env.store['db'].exec('DROP TRIGGER fail_match');
+    const final = await paid;
+    assert.equal(final.settlement, undefined);
+    assert.equal(final.rewards?.[0]?.diamonds, 30);
+    assert.equal(final.rewards?.[1]?.diamonds, 85 + 15 + 25);
+    assert.equal(final.rewards?.[1]?.xp, 80 + 40 + 60);
+    assert.equal(env.store.getAccountProfile(b)!.diamonds, 425);
+    assert.equal(env.store.getAccountProfile(a)!.losses, 1);
+    assert.equal(env.store.getRecentMatches(b).length, 1);
+  } finally {
+    await env.cleanup();
+  }
+});
 
 for (const departure of ['leave', 'drop', 'forfeit']) {
   test('rated single settles exactly once after four plies on ' + departure, async () => {
@@ -853,13 +1377,13 @@ test('departing while ahead between rounds preserves the round and awards the op
 test('a dropped connection can resume, but an expired grace period awards a rated series win', async () => {
   const env = await startTestServer(500);
   try {
-    const { alice, bob, state, resume, a, b } = await startRatedMatch(env);
+    const { alice, bob, state, resume, a, b, aliceCookie } = await startRatedMatch(env);
     const away = waitForEvent<RoomState>(bob, 'state', (s) => s.away === 0);
     alice.io.engine.close();
     const paused = await away;
     assert.equal(paused.result, null);
     assert.ok(paused.forfeitAt! > paused.serverTime!);
-    const back = await env.connect();
+    const back = await env.connect(aliceCookie);
     const restored = waitForEvent<RoomState>(bob, 'state', (s) => s.away === null);
     back.emit('resume', resume.code, resume.token);
     const resumed = await restored;
@@ -1120,7 +1644,7 @@ test('Auth + Guest lifecycle: Guest earns rated Elo, stays off public podium, th
     assert.equal(upgraded.account.id, guestData.account.id);
     assert.equal(upgraded.account.kind, 'registered');
     assert.equal(upgraded.account.rating, 420);
-    assert.equal(upgraded.account.diamonds, guestData.account.diamonds + 85);
+    assert.equal(upgraded.account.diamonds, guestData.account.diamonds + 85 + 15); // First victory
 
     // Old guest session cookie must now be invalid
     const staleMe = (await (
@@ -1172,21 +1696,19 @@ test('Security & Anti-Abuse: abort guard, casual friend default, bot Elo isolati
     });
     assert.equal(csrfRes.status, 403);
 
-    // 2. Bot match updates isolated botRating & diamonds, NEVER PvP Elo
+    // 2. A self-reported result cannot update bot rating, diamonds or PvP Elo.
     const botRes = await fetch(`${env.url}/api/matches/bot`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie },
       body: JSON.stringify({ outcome: 'win', difficulty: 'Hard' }),
     });
-    assert.equal(botRes.status, 200);
-    const botData = (await botRes.json()) as { account: { rating: number; botRating: number; diamonds: number } };
-    assert.equal(botData.account.rating, 400); // PvP Elo untouched!
-    assert.ok(botData.account.botRating > 400);
-    assert.equal(botData.account.diamonds, account.diamonds + 50);
+    assert.equal(botRes.status, 422);
+    assert.equal(env.store.getAccountProfile(account.id)!.botRating, 400);
+    assert.equal(env.store.getAccountProfile(account.id)!.diamonds, account.diamonds);
     assert.equal(account.diamonds, 300);
     assert.ok(!('coins' in account) && !('gems' in account));
 
-    // 3. Server-authoritative shop rejects unaffordable item (400 diamonds > 350 diamonds), succeeds after quest claim
+    // 3. Server-authoritative shop rejects unaffordable item (400 diamonds > 300 diamonds), succeeds after quest claim
     const buyFail = await fetch(`${env.url}/api/shop/purchase`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie },
@@ -1194,17 +1716,24 @@ test('Security & Anti-Abuse: abort guard, casual friend default, bot Elo isolati
     });
     assert.equal(buyFail.status, 400);
 
+    const today = getTodayKey();
+    const daily = dailyPuzzle(today);
+    const solved = await fetch(`${env.url}/api/puzzles/solve`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ puzzleId: daily.id, moves: daily.line, xp: 9999 }),
+    });
+    assert.equal(solved.status, 200);
     const claimOk = await fetch(`${env.url}/api/quests/claim`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie },
-      body: JSON.stringify({ questId: 'castle-early', dateKey: '2026-12-28' }),
+      body: JSON.stringify({ questId: 'daily-puzzle', dateKey: today }),
     });
     assert.equal(claimOk.status, 200);
     // Duplicate same-day claim must return 409
     const claimDup = await fetch(`${env.url}/api/quests/claim`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', cookie },
-      body: JSON.stringify({ questId: 'castle-early', dateKey: '2026-12-28' }),
+      body: JSON.stringify({ questId: 'daily-puzzle', dateKey: today }),
     });
     assert.equal(claimDup.status, 409);
 
@@ -1216,7 +1745,7 @@ test('Security & Anti-Abuse: abort guard, casual friend default, bot Elo isolati
     assert.equal(buyOk.status, 200);
     const bought = (await buyOk.json()) as { account: { ownedIds: string[]; diamonds: number } };
     assert.ok(bought.account.ownedIds.includes('trail-gold'));
-    assert.equal(bought.account.diamonds, 10); // 300 + 50 + 60 - 400 = 10
+    assert.equal(bought.account.diamonds, 300 + daily.diamondReward + 90 - 400);
 
     // 4. Abort guard (< 4 plies) on rated Quick-Play leaves Elo untouched
     const oppReg = await fetch(`${env.url}/api/auth/register`, {
@@ -1802,9 +2331,27 @@ test('Progress sync, Puzzle Rush leaderboard, persistent achievements, credentia
       newlyUnlocked: Array<{ id: string }>;
     };
     assert.equal(saved.ok, true);
-    assert.equal(saved.progress.puzzleRushBest, 12);
-    assert.equal(saved.progress.trapMastery['blackburne-shilling'], 2);
-    assert.ok(saved.newlyUnlocked.some((a) => a.id === 'puzzle-sprinter'));
+    assert.equal(saved.progress.puzzleRushBest, 0);
+    assert.deepEqual(saved.progress.trapMastery, {});
+    assert.deepEqual(saved.progress.solvedPuzzles, []);
+    assert.deepEqual(saved.newlyUnlocked, []);
+    assert.deepEqual(env.store.getPuzzleLeaderboard(), []);
+    assert.equal(env.store.getUserProgress(aBody.account.id).boardTheme, 'royal');
+    const post = (path: string, body: unknown) => fetch(env.url + path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', cookie: cA },
+      body: JSON.stringify(body),
+    });
+    const { attempt } = await (await post('/api/rush/start', {})).json() as { attempt: RushAttempt };
+    for (let step = 0; step < 12; step++) {
+      const puzzle = TACTICAL_PUZZLES[attempt.order[step]];
+      const answer = { id: attempt.id, step, puzzleId: puzzle.id, moves: puzzle.line, score: 200 };
+      const response = await post('/api/rush/answer', answer);
+      assert.equal(response.status, 200, puzzle.id);
+      const verified = await response.json() as { score: number; newlyUnlocked: { id: string }[] };
+      assert.equal(verified.score, step + 1);
+      assert.equal(verified.newlyUnlocked.some(a => a.id === 'puzzle-sprinter'), step === 9);
+      if (step === 0) assert.equal((await post('/api/rush/answer', answer)).status, 422);
+    }
 
     // 2. Puzzle Rush leaderboard includes SyncAlice ranked #1
     const lbRes = await fetch(`${env.url}/api/leaderboard/puzzles`);
@@ -1816,25 +2363,12 @@ test('Progress sync, Puzzle Rush leaderboard, persistent achievements, credentia
     assert.equal(lb.ok, true);
     assert.equal(lb.entries[0]?.id, aBody.account.id);
     assert.equal(lb.entries[0]?.puzzleRushBest, 12);
-    assert.equal(lb.entries[0]?.puzzlesSolved, 2);
+    assert.equal(lb.entries[0]?.puzzlesSolved, 12);
 
-    // 3. Explicit achievement event trigger ('quick-mate') is persisted and idempotent
-    const achRes1 = await fetch(`${env.url}/api/achievements/event`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', cookie: cA },
-      body: JSON.stringify({ eventId: 'quick-mate' }),
-    });
-    assert.equal(achRes1.status, 200);
-    const ach1 = (await achRes1.json()) as { ok: boolean; unlocked: { id: string } | null };
-    assert.equal(ach1.unlocked?.id, 'quick-mate');
-
-    const achRes2 = await fetch(`${env.url}/api/achievements/event`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', cookie: cA },
-      body: JSON.stringify({ eventId: 'quick-mate' }),
-    });
-    const ach2 = (await achRes2.json()) as { ok: boolean; unlocked: { id: string } | null };
-    assert.equal(ach2.unlocked, null, 'Duplicate achievement trigger must not double-grant');
+    // 3. Achievement IDs alone are never proof of an event.
+    const before = env.store.getAccountProfile(aBody.account.id)!;
+    assert.equal((await post('/api/achievements/event', { eventId: 'quick-mate' })).status, 403);
+    assert.equal(env.store.getAccountProfile(aBody.account.id)!.diamonds, before.diamonds);
 
     // 4. Credentials update: wrong current password rejected, valid update works
     const badCred = await env.store.updateAccountCredentials(aBody.account.id, {

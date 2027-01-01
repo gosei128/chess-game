@@ -196,6 +196,34 @@ dialog.dialog-trophy .sheet {
   font: 700 12px / 1.2 var(--font-mono);
   color: var(--acc-lip);
 }
+dialog.dialog-trophy:has(.shot-offer) {
+  max-height: 94dvh;
+  overflow: auto;
+}
+.shot-offer {
+  display: grid;
+  gap: 3px;
+  padding: 10px;
+  border: 2px solid var(--amber);
+  background: var(--amber-tint);
+  color: var(--amber-text);
+  border-radius: 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.shot-offer span { font-size: 12px; }
+.shot-offer:hover { border-color: var(--amber-text); }
+.shot-grid { align-items: center; }
+.shot-coach { display: grid; gap: 14px; padding: 8px; }
+.shot-coach > strong { color: var(--acc-lip); font: 700 14px var(--font-mono); }
+.shot-coach h2 { margin: 0 0 8px; }
+.shot-coach p { margin: 0; line-height: 1.5; }
+.shot-coach b { font-family: var(--font-mono); color: var(--acc-lip); }
+@media (max-width: 860px) {
+  .shot-grid { gap: 8px; }
+  .shot-coach { gap: 8px; }
+  .shot-grid .studio-board-row { width: min(100%, 46dvh); margin-inline: auto; }
+}
 .trophy-actions {
   display: grid;
   gap: 8px;

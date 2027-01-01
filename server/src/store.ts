@@ -1,3 +1,7 @@
+import { RoomStorage } from './roomStorage.js';
+import type { Move } from 'chess.js';
+import { completedOpening, matchEvents, verifySolution } from './rewards.js';
+import { dailyPuzzle, getTodayKey, QUEST_DEFS, type QuestId, type RewardReceipt, type PieceColor } from '@arcade-chess/shared';
 import { randomBytes, randomInt } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,7 +44,7 @@ import {
   SESSION_TTL_MS,
   verifyPassword,
 } from './auth.js';
-import { DEFAULT_OWNED_SKUS, SERVER_CATALOG, SERVER_QUESTS } from './catalog.js';
+import { DEFAULT_OWNED_SKUS, SERVER_CATALOG } from './catalog.js';
 
 export { computeEloDelta, DEFAULT_RATING, MIN_RATING, PROVISIONAL_GAMES_THRESHOLD, ratingToTier };
 export { kFactorFor } from '@arcade-chess/shared';
@@ -216,7 +220,15 @@ function resolveDbPaths(filePath: string | null): { dbPath: string; legacyJsonPa
   };
 }
 
+type Settlement = {
+  receipt: RewardReceipt;
+  duplicate: boolean;
+  newlyUnlocked: AchievementUnlockPush[];
+};
+
 export interface OnlineMatchInput {
+  history?: Move[];
+  comeback?: boolean;
   idempotencyKey: string;
   pool: 'bullet' | 'blitz' | 'series' | 'friend';
   rated: boolean;
@@ -232,6 +244,9 @@ export interface OnlineMatchInput {
 }
 
 export interface OnlineMatchResult {
+  whiteReward: RewardReceipt | null;
+  blackReward: RewardReceipt | null;
+  unlocks: Array<{ userId: string; achievement: AchievementUnlockPush }>;
   matchId: string;
   ratedApplied: boolean;
   whiteBefore: number;
@@ -243,6 +258,7 @@ export interface OnlineMatchResult {
 }
 
 export class AccountStore {
+  readonly rooms: RoomStorage;
   private readonly db: Database.Database;
   private readonly sessionCache = new Map<string, SessionCacheEntry>();
   private readonly leaderboardCache = new Map<string, { entries: LeaderboardEntry[]; totalPlayers: number; expiresAt: number }>();
@@ -273,6 +289,7 @@ export class AccountStore {
     this.db = new Database(dbPath);
     this.configurePragmas();
     this.runMigrations();
+    this.rooms = new RoomStorage(this.db);
     this.ensureSeeds();
     if (legacyJsonPath && !this.isMemory) {
       this.migrateLegacyJsonIfNeeded(legacyJsonPath);
@@ -530,6 +547,66 @@ export class AccountStore {
           ON user_progress (puzzle_rush_best DESC, puzzle_streak DESC);
       `);
       this.db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (4, ?)').run(Date.now());
+    }).immediate();
+
+    this.db.transaction(() => {
+      if (this.db.prepare('SELECT 1 FROM schema_migrations WHERE version = 5').get()) return;
+      // Preserve previously self-reported scores for audit, isolated from verified play.
+      this.db.exec(`
+        ALTER TABLE user_progress RENAME COLUMN puzzle_rush_best TO legacy_rush_best;
+        ALTER TABLE user_progress RENAME COLUMN solved_puzzles_json TO legacy_solved_json;
+        ALTER TABLE user_progress RENAME COLUMN puzzle_streak TO legacy_streak;
+        ALTER TABLE user_progress RENAME COLUMN quest_progress_json TO legacy_quests_json;
+        ALTER TABLE user_progress RENAME COLUMN trap_mastery_json TO legacy_traps_json;
+        ALTER TABLE user_progress ADD COLUMN puzzle_rush_best INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE user_progress ADD COLUMN solved_puzzles_json TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE user_progress ADD COLUMN puzzle_streak INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE user_progress ADD COLUMN quest_progress_json TEXT NOT NULL DEFAULT '{}';
+        ALTER TABLE user_progress ADD COLUMN trap_mastery_json TEXT NOT NULL DEFAULT '{}';
+        CREATE INDEX idx_verified_rush ON user_progress (puzzle_rush_best DESC, puzzle_streak DESC);
+        CREATE TABLE reward_receipts (
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          id TEXT NOT NULL,
+          xp INTEGER NOT NULL,
+          diamonds INTEGER NOT NULL,
+          created_at INTEGER NOT NULL,
+          PRIMARY KEY (user_id, id)
+        );
+      `);
+      this.db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (5, ?)').run(Date.now());
+    }).immediate();
+
+    this.db.transaction(() => {
+      if (this.db.prepare('SELECT 1 FROM schema_migrations WHERE version = 6').get()) return;
+      this.db.exec(`
+        CREATE TABLE live_rooms (
+          code TEXT PRIMARY KEY,
+          snapshot TEXT NOT NULL,
+          white_ms INTEGER NOT NULL,
+          black_ms INTEGER NOT NULL,
+          charged INTEGER NOT NULL,
+          expires_at INTEGER NOT NULL
+        );
+        CREATE TABLE pending_games (
+          game_key TEXT PRIMARY KEY,
+          snapshot TEXT NOT NULL
+        );
+      `);
+      this.db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (6, ?)').run(Date.now());
+    }).immediate();
+
+    this.db.transaction(() => {
+      if (this.db.prepare('SELECT 1 FROM schema_migrations WHERE version = 7').get()) return;
+      this.db.exec(`
+        CREATE TABLE bot_games (
+          user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          attempt_id TEXT NOT NULL,
+          snapshot TEXT NOT NULL,
+          expires_at INTEGER NOT NULL
+        );
+        CREATE INDEX bot_expiry ON bot_games (expires_at);
+      `);
+      this.db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (7, ?)').run(Date.now());
     }).immediate();
   }
 
@@ -1104,6 +1181,86 @@ export class AccountStore {
     return nextBal;
   }
 
+  getReceipt(userId: string, id: string): RewardReceipt | null {
+    return (this.db.prepare('SELECT id, xp, diamonds FROM reward_receipts WHERE user_id = ? AND id = ?')
+      .get(userId, id) as RewardReceipt | undefined) ?? null;
+  }
+
+  // Called inside the transaction that records the match, solve or claim.
+  // Achievement bonuses are part of the same receipt as their triggering event.
+  private settle(userId: string, id: string, reason: string, xp: number, diamonds: number,
+    events?: string[]): Settlement {
+    const account = this.getAccountProfile(userId)!;
+    const newlyUnlocked = events
+      ? this.syncAndGetAchievements(account, true, events).newlyUnlocked : [];
+    const receipt = { id, xp, diamonds };
+    for (const bonus of newlyUnlocked) {
+      receipt.xp += bonus.rewardXp;
+      receipt.diamonds += bonus.rewardDiamonds;
+    }
+    const now = Date.now();
+    this.db.prepare('INSERT INTO reward_receipts (user_id, id, xp, diamonds, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(userId, id, receipt.xp, receipt.diamonds, now);
+    const next = applyLevelXp(account.level, account.xp, receipt.xp);
+    this.db.prepare('UPDATE users SET level = ?, xp = ?, updated_at = ?, last_seen_at = ? WHERE id = ?')
+      .run(next.level, next.xp, now, now, userId);
+    if (diamonds) this.creditLedger(userId, diamonds, reason, id);
+    for (const bonus of newlyUnlocked) {
+      if (bonus.rewardDiamonds) this.creditLedger(userId, bonus.rewardDiamonds, 'achievement_unlock', bonus.id);
+    }
+    this.invalidateUserCache(userId);
+    return { receipt, duplicate: false, newlyUnlocked };
+  }
+
+  private advanceQuests(userId: string, progress: UserProgressSync, counts: Partial<Record<QuestId, number>>) {
+    for (const { id, target } of QUEST_DEFS) {
+      progress.questProgress[id] = Math.min(target, (progress.questProgress[id] ?? 0) + (counts[id] ?? 0));
+    }
+    this.db.prepare(`
+      INSERT INTO user_progress (user_id, quest_date_key, quest_progress_json, trap_mastery_json, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET quest_date_key = excluded.quest_date_key,
+        quest_progress_json = excluded.quest_progress_json, trap_mastery_json = excluded.trap_mastery_json,
+        updated_at = excluded.updated_at
+    `).run(userId, progress.questDateKey, JSON.stringify(progress.questProgress),
+      JSON.stringify(progress.trapMastery), Date.now());
+  }
+
+  private gameEvents(userId: string, history: Move[], color: PieceColor, won: boolean, allowOpening: boolean,
+    now: number, openingId?: string | null) {
+    const progress = this.getUserProgress(userId, now);
+    const opening = allowOpening && completedOpening(openingId === undefined ? progress.equippedOpeningId : openingId, color, history);
+    if (opening) progress.trapMastery[opening] = (progress.trapMastery[opening] ?? 0) + 1;
+    this.advanceQuests(userId, progress, matchEvents(history, color, won));
+    return won && history.length <= 30 && history.at(-1)?.san.endsWith('#') ? ['quick-mate'] : [];
+  }
+
+  solvePuzzle(userId: string, puzzleId: string, moves: unknown, rushScore?: number): Settlement | null {
+    const puzzle = verifySolution(puzzleId, moves);
+    if (!puzzle) return null;
+    return this.db.transaction((): Settlement => {
+      const progress = this.getUserProgress(userId);
+      const id = 'puzzle:' + puzzleId;
+      const prior = this.getReceipt(userId, id);
+      if (!prior) progress.solvedPuzzles.push(puzzleId);
+      if (dailyPuzzle(progress.questDateKey).id === puzzleId) {
+        this.advanceQuests(userId, progress, { 'daily-puzzle': 1 });
+      }
+      const best = Math.max(progress.puzzleRushBest, rushScore ?? 0);
+      this.db.prepare(`
+        INSERT INTO user_progress (user_id, solved_puzzles_json, puzzle_streak, puzzle_rush_best, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET solved_puzzles_json = excluded.solved_puzzles_json,
+          puzzle_streak = excluded.puzzle_streak, puzzle_rush_best = excluded.puzzle_rush_best,
+          updated_at = excluded.updated_at
+      `).run(userId, JSON.stringify(progress.solvedPuzzles), progress.solvedPuzzles.length, best, Date.now());
+      const sprinter = progress.puzzleRushBest < 10 && best >= 10;
+      if (prior && !sprinter) return { receipt: prior, duplicate: true, newlyUnlocked: [] };
+      if (prior) return this.settle(userId, 'rush:sprinter', 'rush_reward', 0, 0, []);
+      return this.settle(userId, id, 'puzzle_reward', puzzle.xpReward, puzzle.diamondReward, sprinter ? [] : undefined);
+    }).immediate();
+  }
+
   /**
    * Server-authoritative PvP match completion:
    * - Idempotent via `idempotencyKey` (immune to double-scoring)
@@ -1135,6 +1292,9 @@ export class AccountStore {
       const ba = existing.black_elo_after ?? bb;
       return {
         matchId: existing.id,
+        whiteReward: input.whiteId ? this.getReceipt(input.whiteId, existing.id) : null,
+        blackReward: input.blackId ? this.getReceipt(input.blackId, existing.id) : null,
+        unlocks: [],
         ratedApplied: existing.rated === 1,
         whiteBefore: wb,
         whiteAfter: wa,
@@ -1239,6 +1399,7 @@ export class AccountStore {
           .run(newElo, nextPeak, nextWins, nextLosses, nextDraws, nextStreak, nextBest, now, userId, pool);
       };
 
+      const unlocks: OnlineMatchResult['unlocks'] = [];
       const rewardPlayer = (
         user: { id: string; level: number; xp: number },
         outcome: 'win' | 'loss' | 'draw',
@@ -1252,15 +1413,15 @@ export class AccountStore {
             updatePoolStats(user.id, input.pool, Math.max(MIN_RATING, sub.elo + subDelta), outcome);
           }
         }
-        if (input.plyCount >= MIN_RATED_PLIES) {
-          const diamonds = outcome === 'win' ? 85 : outcome === 'draw' ? 45 : 30;
-          const xpGain = outcome === 'win' ? 80 : outcome === 'draw' ? 40 : 25;
-          const { level, xp } = applyLevelXp(user.level, user.xp, xpGain);
-          this.db
-            .prepare('UPDATE users SET level = ?, xp = ?, updated_at = ?, last_seen_at = ? WHERE id = ?')
-            .run(level, xp, now, now, user.id);
-          this.creditLedger(user.id, diamonds, 'match_reward', matchId);
-        }
+        if (input.plyCount < MIN_RATED_PLIES || input.whiteId === input.blackId) return;
+        const won = outcome === 'win';
+        const color = user.id === validWhite?.id ? 'w' : 'b';
+        const events = this.gameEvents(user.id, input.history ?? [], color, won, !input.rated, now);
+        if (won && input.comeback) events.push('bo3-comeback');
+        const settlement = this.settle(user.id, matchId, 'match_reward',
+          won ? 80 : outcome === 'draw' ? 40 : 25,
+          won ? 85 : outcome === 'draw' ? 45 : 30, events);
+        for (const achievement of settlement.newlyUnlocked) unlocks.push({ userId: user.id, achievement });
       };
 
       if (validWhite) {
@@ -1303,6 +1464,9 @@ export class AccountStore {
 
       return {
         matchId,
+        whiteReward: validWhite ? this.getReceipt(validWhite.id, matchId) : null,
+        blackReward: validBlack ? this.getReceipt(validBlack.id, matchId) : null,
+        unlocks,
         ratedApplied,
         whiteBefore,
         whiteAfter,
@@ -1326,8 +1490,16 @@ export class AccountStore {
   recordBotMatch(
     userId: string,
     outcome: 'win' | 'loss' | 'draw',
-    difficulty: 'Easy' | 'Medium' | 'Hard' | 'Master' | 'Grandmaster' = 'Medium',
-  ): { account: AccountProfile; diamondsAwarded: number; botDelta: number } | null {
+    difficulty: 'Easy' | 'Medium' | 'Hard' | 'Master' | 'Grandmaster',
+    attemptId: string,
+    history: Move[],
+    color: PieceColor,
+    openingId: string | null,
+  ): Settlement | null {
+    const id = 'bot:' + attemptId;
+    const prior = this.getReceipt(userId, id);
+    if (prior) return { receipt: prior, duplicate: true, newlyUnlocked: [] };
+    if (history.length < MIN_RATED_PLIES) return null;
     const user = this.db
       .prepare('SELECT id, level, xp, is_seed FROM users WHERE id = ?')
       .get(userId) as { id: string; level: number; xp: number; is_seed: number } | undefined;
@@ -1338,13 +1510,12 @@ export class AccountStore {
     const score: 0 | 0.5 | 1 = outcome === 'win' ? 1 : outcome === 'draw' ? 0.5 : 0;
 
     let diamondsAwarded = 0;
-    let botDelta = 0;
 
     const tx = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM bot_games WHERE user_id = ? AND attempt_id = ?').run(userId, attemptId);
       const botRow = this.ensureRatingRow(userId, 'bot');
       const { deltaA } = computeEloDelta(botRow.elo, botRating, score, botRow.games_played, 30);
       const nextBotElo = Math.max(MIN_RATING, botRow.elo + deltaA);
-      botDelta = nextBotElo - botRow.elo;
 
       const nextWins = botRow.wins + (outcome === 'win' ? 1 : 0);
       const nextLosses = botRow.losses + (outcome === 'loss' ? 1 : 0);
@@ -1370,12 +1541,6 @@ export class AccountStore {
           userId,
         );
 
-      const xpGain = outcome === 'win' ? 65 : outcome === 'draw' ? 35 : 20;
-      const { level, xp } = applyLevelXp(user.level, user.xp, xpGain);
-      this.db
-        .prepare('UPDATE users SET level = ?, xp = ?, updated_at = ?, last_seen_at = ? WHERE id = ?')
-        .run(level, xp, now, now, userId);
-
       // Daily server cap on bot diamond payouts to prevent automated farming
       const since24h = now - 24 * 60 * 60 * 1000;
       const recentBotPayouts = (
@@ -1389,14 +1554,13 @@ export class AccountStore {
 
       if (recentBotPayouts < MAX_BOT_DIAMOND_MATCHES_PER_DAY) {
         diamondsAwarded = outcome === 'win' ? 50 : outcome === 'draw' ? 30 : 20;
-        this.creditLedger(userId, diamondsAwarded, 'bot_match_reward', difficulty);
       }
+      const events = this.gameEvents(userId, history, color, outcome === 'win', true, now, openingId);
+      if (difficulty === 'Grandmaster' && outcome === 'win' && !openingId) events.push('gm-slayer');
+      return this.settle(userId, id, 'bot_match_reward', outcome === 'win' ? 65 : outcome === 'draw' ? 35 : 20,
+        diamondsAwarded, events);
     });
-
-    tx();
-    this.invalidateUserCache(userId);
-    const account = this.getAccountProfile(userId, true)!;
-    return { account, diamondsAwarded, botDelta };
+    return tx.immediate();
   }
 
   purchaseShopItem(
@@ -1441,48 +1605,31 @@ export class AccountStore {
     return { ok: true, account: this.getAccountProfile(userId, true)! };
   }
 
-  claimQuest(
-    userId: string,
-    questId: string,
-    dateKey: string,
-  ): { ok: true; account: AccountProfile } | { ok: false; error: string; status: number } {
-    const quest = SERVER_QUESTS.get(questId);
+  claimQuest(userId: string, questId: string, dateKey: string):
+    | { ok: true; account: AccountProfile; receipt: RewardReceipt }
+    | { ok: false; error: string; status: number } {
+    const quest = QUEST_DEFS.find(q => q.id === questId);
     if (!quest) return { ok: false, error: 'Unknown quest.', status: 404 };
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
-      return { ok: false, error: 'Invalid quest date.', status: 400 };
-    }
-
-    const tx = this.db.transaction((): { ok: true } | { ok: false; error: string; status: number } => {
-      const user = this.db
-        .prepare('SELECT id, level, xp, is_seed FROM users WHERE id = ?')
-        .get(userId) as { id: string; level: number; xp: number; is_seed: number } | undefined;
-      if (!user || user.is_seed) return { ok: false, error: 'Account not found.', status: 404 };
-
-      const existing = this.db
-        .prepare('SELECT 1 FROM quest_claims WHERE user_id = ? AND quest_id = ? AND date_key = ?')
-        .get(userId, questId, dateKey);
-      if (existing) {
-        return { ok: false, error: 'Quest already claimed today.', status: 409 };
-      }
-
+    return this.db.transaction(() => {
       const now = Date.now();
-      this.db
-        .prepare('INSERT INTO quest_claims (user_id, quest_id, date_key, claimed_at) VALUES (?, ?, ?, ?)')
-        .run(userId, questId, dateKey, now);
-
-      const { level, xp } = applyLevelXp(user.level, user.xp, quest.xp);
-      this.db
-        .prepare('UPDATE users SET level = ?, xp = ?, updated_at = ? WHERE id = ?')
-        .run(level, xp, now, userId);
-
-      if (quest.diamonds > 0) this.creditLedger(userId, quest.diamonds, 'quest_claim', questId);
-      return { ok: true };
-    });
-
-    const res = tx();
-    if (!res.ok) return res;
-    this.invalidateUserCache(userId);
-    return { ok: true, account: this.getAccountProfile(userId, true)! };
+      const progress = this.getUserProgress(userId, now);
+      if (dateKey !== progress.questDateKey) {
+        return { ok: false as const, error: 'Quests reset at midnight UTC. Refresh today’s quests.', status: 400 };
+      }
+      if (!this.db.prepare('SELECT 1 FROM users WHERE id = ? AND is_seed = 0').get(userId)) {
+        return { ok: false as const, error: 'Account not found.', status: 404 };
+      }
+      if (progress.claimedQuests.includes(quest.id)) {
+        return { ok: false as const, error: 'Quest already claimed today.', status: 409 };
+      }
+      if ((progress.questProgress[quest.id] ?? 0) < quest.target) {
+        return { ok: false as const, error: 'Quest incomplete.', status: 422 };
+      }
+      this.db.prepare('INSERT INTO quest_claims (user_id, quest_id, date_key, claimed_at) VALUES (?, ?, ?, ?)')
+        .run(userId, quest.id, dateKey, now);
+      const { receipt } = this.settle(userId, 'quest:' + dateKey + ':' + quest.id, 'quest_claim', quest.xp, quest.diamonds);
+      return { ok: true as const, account: this.getAccountProfile(userId, true)!, receipt };
+    }).immediate();
   }
 
   hasEntitlement(userId: string, sku: string): boolean {
@@ -2018,7 +2165,16 @@ export class AccountStore {
     return { wins, losses, draws, total: rows.length };
   }
 
-  getUserProgress(userId: string): UserProgressSync {
+  getUserProgress(userId: string, now = Date.now()): UserProgressSync {
+    const questDateKey = getTodayKey(new Date(now));
+    const claimed = this.db.prepare('SELECT quest_id FROM quest_claims WHERE user_id = ? AND date_key = ?')
+      .all(userId, questDateKey) as { quest_id: QuestId }[];
+    const daily = {
+      questDateKey,
+      serverNow: now,
+      nextResetAt: Date.parse(questDateKey) + 86_400_000,
+      claimedQuests: claimed.map(row => row.quest_id),
+    };
     const row = this.db
       .prepare(`
         SELECT solved_puzzles_json, puzzle_streak, puzzle_rush_best,
@@ -2049,7 +2205,7 @@ export class AccountStore {
         puzzleRushBest: 0,
         trapMastery: {},
         questProgress: {},
-        questDateKey: '',
+        ...daily,
         updatedAt: 0,
       };
     }
@@ -2077,10 +2233,10 @@ export class AccountStore {
           ? (trapRaw as Record<string, number>)
           : {},
       questProgress:
-        questRaw && typeof questRaw === 'object' && !Array.isArray(questRaw)
+        row.quest_date_key === questDateKey && questRaw && typeof questRaw === 'object' && !Array.isArray(questRaw)
           ? (questRaw as Record<string, number>)
           : {},
-      questDateKey: row.quest_date_key || '',
+      ...daily,
       boardTheme: (row.board_theme as BoardThemeId | null) ?? undefined,
       pieceSet: row.piece_set ?? undefined,
       equippedOpeningId: row.equipped_opening_id ?? null,
@@ -2094,52 +2250,6 @@ export class AccountStore {
   ): { progress: UserProgressSync; newlyUnlocked: AchievementUnlockPush[] } {
     const cur = this.getUserProgress(userId);
     const now = Date.now();
-
-    const mergedSolved = Array.from(
-      new Set([
-        ...cur.solvedPuzzles,
-        ...(Array.isArray(patch.solvedPuzzles)
-          ? patch.solvedPuzzles.filter((s): s is string => typeof s === 'string').slice(0, 500)
-          : []),
-      ]),
-    );
-
-    const puzzleRushBest = Math.max(
-      cur.puzzleRushBest,
-      typeof patch.puzzleRushBest === 'number' && Number.isFinite(patch.puzzleRushBest)
-        ? Math.min(200, Math.max(0, Math.floor(patch.puzzleRushBest)))
-        : 0,
-    );
-
-    const puzzleStreak =
-      typeof patch.puzzleStreak === 'number' && Number.isFinite(patch.puzzleStreak)
-        ? Math.min(500, Math.max(0, Math.floor(patch.puzzleStreak)))
-        : cur.puzzleStreak;
-
-    const mergedTraps: Record<string, number> = { ...cur.trapMastery };
-    if (patch.trapMastery && typeof patch.trapMastery === 'object') {
-      for (const [k, v] of Object.entries(patch.trapMastery).slice(0, 50)) {
-        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
-          mergedTraps[k.slice(0, 48)] = Math.max(mergedTraps[k] ?? 0, Math.min(999, Math.floor(v)));
-        }
-      }
-    }
-
-    let questDateKey = cur.questDateKey;
-    let questProgress = { ...cur.questProgress };
-    if (typeof patch.questDateKey === 'string' && patch.questDateKey) {
-      if (patch.questDateKey > cur.questDateKey) {
-        questDateKey = patch.questDateKey.slice(0, 20);
-        questProgress = {};
-      }
-      if (patch.questDateKey >= cur.questDateKey && patch.questProgress) {
-        for (const [k, v] of Object.entries(patch.questProgress).slice(0, 30)) {
-          if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
-            questProgress[k.slice(0, 48)] = Math.max(questProgress[k] ?? 0, Math.min(999, Math.floor(v)));
-          }
-        }
-      }
-    }
 
     const boardTheme =
       typeof patch.boardTheme === 'string' && patch.boardTheme.length <= 32
@@ -2156,55 +2266,14 @@ export class AccountStore {
           : null
         : (cur.equippedOpeningId ?? null);
 
-    this.db
-      .prepare(`
-        INSERT INTO user_progress (
-          user_id, solved_puzzles_json, puzzle_streak, puzzle_rush_best,
-          trap_mastery_json, quest_progress_json, quest_date_key,
-          board_theme, piece_set, equipped_opening_id, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(user_id) DO UPDATE SET
-          solved_puzzles_json = excluded.solved_puzzles_json,
-          puzzle_streak       = excluded.puzzle_streak,
-          puzzle_rush_best    = excluded.puzzle_rush_best,
-          trap_mastery_json   = excluded.trap_mastery_json,
-          quest_progress_json = excluded.quest_progress_json,
-          quest_date_key      = excluded.quest_date_key,
-          board_theme         = excluded.board_theme,
-          piece_set           = excluded.piece_set,
-          equipped_opening_id = excluded.equipped_opening_id,
-          updated_at          = excluded.updated_at
-      `)
-      .run(
-        userId,
-        JSON.stringify(mergedSolved),
-        puzzleStreak,
-        puzzleRushBest,
-        JSON.stringify(mergedTraps),
-        JSON.stringify(questProgress),
-        questDateKey,
-        boardTheme ?? null,
-        pieceSet ?? null,
-        equippedOpeningId,
-        now,
-      );
-
-    const progress: UserProgressSync = {
-      solvedPuzzles: mergedSolved,
-      puzzleStreak,
-      puzzleRushBest,
-      trapMastery: mergedTraps,
-      questProgress,
-      questDateKey,
-      boardTheme,
-      pieceSet,
-      equippedOpeningId,
-      updatedAt: now,
-    };
-
-    const profile = this.getAccountProfile(userId, false);
-    const newlyUnlocked = profile ? this.syncAndGetAchievements(profile, true).newlyUnlocked : [];
-    return { progress, newlyUnlocked };
+    this.db.prepare(`
+      INSERT INTO user_progress (user_id, board_theme, piece_set, equipped_opening_id, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET
+        board_theme = excluded.board_theme, piece_set = excluded.piece_set,
+        equipped_opening_id = excluded.equipped_opening_id, updated_at = excluded.updated_at
+    `).run(userId, boardTheme ?? null, pieceSet ?? null, equippedOpeningId, now);
+    return { progress: this.getUserProgress(userId), newlyUnlocked: [] };
   }
 
   getPuzzleLeaderboard(limit = 25): PuzzleLeaderboardEntry[] {
@@ -2217,7 +2286,7 @@ export class AccountStore {
         JOIN users u ON u.id = p.user_id
         WHERE u.kind = 'registered' AND u.is_seed = 0
           AND (p.puzzle_rush_best > 0 OR p.solved_puzzles_json != '[]')
-        ORDER BY p.puzzle_rush_best DESC, LENGTH(p.solved_puzzles_json) DESC, p.puzzle_streak DESC
+        ORDER BY p.puzzle_rush_best DESC, json_array_length(p.solved_puzzles_json) DESC, p.puzzle_streak DESC, u.id
         LIMIT ?
       `)
       .all(safeLimit) as Array<{
@@ -2315,34 +2384,12 @@ export class AccountStore {
       rewardDiamonds: number;
       rewardXp: number;
     },
-    isSeed: boolean,
   ): AchievementUnlockPush | null {
     const now = Date.now();
     const res = this.db
       .prepare('INSERT OR IGNORE INTO user_achievements (user_id, achievement_id, unlocked_at) VALUES (?, ?, ?)')
       .run(userId, ach.id, now);
     if (res.changes === 0) return null;
-
-    if (!isSeed && (ach.rewardDiamonds > 0 || ach.rewardXp > 0)) {
-      const user = this.db
-        .prepare('SELECT level, xp, gems FROM users WHERE id = ?')
-        .get(userId) as { level: number; xp: number; gems: number } | undefined;
-      if (user) {
-        const nextLevel = applyLevelXp(user.level, user.xp, ach.rewardXp);
-        const nextGems = user.gems + ach.rewardDiamonds;
-        this.db
-          .prepare('UPDATE users SET level = ?, xp = ?, gems = ?, updated_at = ? WHERE id = ?')
-          .run(nextLevel.level, nextLevel.xp, nextGems, now, userId);
-        if (ach.rewardDiamonds > 0) {
-          this.db
-            .prepare(`
-              INSERT INTO ledger_entries (id, user_id, currency, delta, balance_after, reason, ref_id, created_at)
-              VALUES (?, ?, 'gems', ?, ?, 'achievement_unlock', ?, ?)
-            `)
-            .run(`led_${randomBytes(6).toString('hex')}`, userId, ach.rewardDiamonds, nextGems, ach.id, now);
-        }
-      }
-    }
 
     return {
       id: ach.id,
@@ -2356,68 +2403,10 @@ export class AccountStore {
     };
   }
 
-  unlockAchievementByEvent(
-    userId: string,
-    eventId: 'trap-master' | 'gm-slayer' | 'quick-mate' | 'bo3-comeback',
-  ): { unlocked: AchievementUnlockPush | null; account: AccountProfile | null } {
-    const defs: Record<
-      'trap-master' | 'gm-slayer' | 'quick-mate' | 'bo3-comeback',
-      {
-        id: string;
-        title: string;
-        description: string;
-        icon: PlayerAchievement['icon'];
-        tier: PlayerAchievement['tier'];
-        rewardDiamonds: number;
-        rewardXp: number;
-      }
-    > = {
-      'trap-master': {
-        id: 'trap-master',
-        title: 'Trap Tactician',
-        description: 'Successfully spring an equipped opening trap in live play.',
-        icon: 'swords',
-        tier: 'gold',
-        rewardDiamonds: 35,
-        rewardXp: 90,
-      },
-      'gm-slayer': {
-        id: 'gm-slayer',
-        title: 'Regicide',
-        description: 'Defeat King Simon on Grandmaster difficulty.',
-        icon: 'crown',
-        tier: 'diamond',
-        rewardDiamonds: 100,
-        rewardXp: 250,
-      },
-      'quick-mate': {
-        id: 'quick-mate',
-        title: 'Blitz Executioner',
-        description: 'Deliver checkmate in 15 moves or fewer.',
-        icon: 'flame',
-        tier: 'silver',
-        rewardDiamonds: 25,
-        rewardXp: 60,
-      },
-      'bo3-comeback': {
-        id: 'bo3-comeback',
-        title: 'Reverse Sweep',
-        description: 'Win a series after losing the first decisive game.',
-        icon: 'trophy',
-        tier: 'gold',
-        rewardDiamonds: 45,
-        rewardXp: 120,
-      },
-    };
-    const def = defs[eventId];
-    if (!def) return { unlocked: null, account: this.getAccountProfile(userId, false) };
-    const unlocked = this.grantAchievementUnlock(userId, def, false);
-    return { unlocked, account: this.getAccountProfile(userId, false) };
-  }
-
-  syncAndGetAchievements(
+  private syncAndGetAchievements(
     profile: AccountProfile,
     persistUnlocks = false,
+    events: string[] = [],
   ): { achievements: PlayerAchievement[]; newlyUnlocked: AchievementUnlockPush[] } {
     const stored = this.getStoredAchievementsMap(profile.id);
     const progress = this.getUserProgress(profile.id);
@@ -2534,7 +2523,7 @@ export class AccountStore {
         description: 'Deliver checkmate in 15 moves or fewer.',
         icon: 'flame',
         tier: 'silver',
-        progress: stored.has('quick-mate') ? 1 : 0,
+        progress: events.includes('quick-mate') || stored.has('quick-mate') ? 1 : 0,
         target: 1,
         rewardDiamonds: 25,
         rewardXp: 60,
@@ -2545,10 +2534,21 @@ export class AccountStore {
         description: 'Defeat King Simon on Grandmaster difficulty.',
         icon: 'crown',
         tier: 'diamond',
-        progress: stored.has('gm-slayer') ? 1 : 0,
+        progress: events.includes('gm-slayer') || stored.has('gm-slayer') ? 1 : 0,
         target: 1,
         rewardDiamonds: 100,
         rewardXp: 250,
+      },
+      {
+        id: 'bo3-comeback',
+        title: 'Reverse Sweep',
+        description: 'Win a series after losing the first decisive game.',
+        icon: 'trophy',
+        tier: 'gold',
+        progress: events.includes('bo3-comeback') || stored.has('bo3-comeback') ? 1 : 0,
+        target: 1,
+        rewardDiamonds: 45,
+        rewardXp: 120,
       },
     ];
 
@@ -2557,7 +2557,7 @@ export class AccountStore {
       const meetsCriteria = spec.progress >= spec.target;
       let unlockedAt = stored.get(spec.id) ?? null;
       if (meetsCriteria && !unlockedAt && persistUnlocks) {
-        const push = this.grantAchievementUnlock(profile.id, spec, isSeed);
+        const push = this.grantAchievementUnlock(profile.id, spec);
         if (push) {
           unlockedAt = push.unlockedAt;
           if (!isSeed) newlyUnlocked.push(push);
@@ -2584,7 +2584,7 @@ export class AccountStore {
   }
 
   private buildAchievements(profile: AccountProfile): PlayerAchievement[] {
-    return this.syncAndGetAchievements(profile, true).achievements;
+    return this.syncAndGetAchievements(profile).achievements;
   }
 
   searchPlayers(

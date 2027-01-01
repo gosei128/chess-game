@@ -1,3 +1,4 @@
+import { useSecondShot } from '../../hooks/useSecondShot';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { InlineRank } from '../hud/RankBadge';
@@ -8,6 +9,7 @@ import {
   getSeatColor,
   KING_RATINGS,
   MIN_RATED_PLIES,
+  type RewardReceipt,
   previewElo,
   QUICK_CALLOUTS,
   type FxEvent,
@@ -36,7 +38,7 @@ import {
 import { detectOpening } from '../../lib/openings';
 import { describeMoveNotation, getOpeningById } from '../../lib/openingLessons';
 import { saveArchivedMatch } from '../../lib/matchArchive';
-import type { QuestId } from '../../lib/progression';
+import { nextBotMove, type BotTurn } from '../../lib/accountClient';
 import { fxBus } from '../../lib/fxBus';
 import { soundEngine } from '../../lib/sfx';
 import { ChessBoard, type BoardPopupFx, type CheckmateFxState } from '../board/ChessBoard';
@@ -102,19 +104,16 @@ interface SoloArenaProps {
   friend: FriendRoom;
   round: number;
   wins: [number, number];
-  lostFirstPoint: boolean;
   muted: boolean;
   toggleMute: () => void;
   paused: boolean;
-  onQuestEvent: (id: QuestId, delta?: number) => void;
   onPlaying: (playing: boolean) => void;
-  onAward: (xp: number, won: boolean, draw: boolean) => Promise<number>;
+  onAward: (won: boolean, turn?: BotTurn) => Promise<RewardReceipt | null>;
   onContinue: (score: [number, number], complete: boolean) => void;
   onHome: () => void;
   onOpenAuth?: (mode: AuthModalMode) => void;
   onViewPlayer?: (idOrUsername: string) => void;
   onTrapSprung?: (trapId: string) => void;
-  onAchievementEvent?: (eventId: 'trap-master' | 'gm-slayer' | 'quick-mate' | 'bo3-comeback') => void;
 }
 
 const EMOTE_COOLDOWN_MS = 2500;
@@ -134,11 +133,9 @@ export function SoloArena({
   friend,
   round,
   wins,
-  lostFirstPoint,
   muted: emotesMuted,
   toggleMute,
   paused,
-  onQuestEvent,
   onPlaying,
   onAward,
   onContinue,
@@ -146,7 +143,6 @@ export function SoloArena({
   onOpenAuth,
   onViewPlayer,
   onTrapSprung,
-  onAchievementEvent,
 }: SoloArenaProps) {
   const { room, seat, spectator, offline, pingMs, quality, clockOffsetMs } = friend;
   const shared = options.mode === 'solo';
@@ -163,7 +159,8 @@ export function SoloArena({
   const other: Seat = seat ? 0 : 1;
   const name = room?.names[seat] || preferences.nickname.trim() || 'Sam';
   const opponent = room?.names[other] || (shared ? 'Player 2' : vsKing ? 'King Simon' : 'Opponent');
-  const rivalName = opponent === name ? opponent + ' (rival)' : opponent;
+  const [privatePractice, setPrivatePractice] = useState(!account);
+  const rivalName = vsKing && privatePractice ? 'King Simon · Practice' : opponent === name ? opponent + ' (rival)' : opponent;
   const {
     state,
     selectSquare,
@@ -195,8 +192,19 @@ export function SoloArena({
   const arenaRef = useRef<HTMLElement>(null);
   const [rewardPhase, setRewardPhase] = useState<'pending' | 'flying' | 'landed' | 'done'>('pending');
   const orientation = shared && preferences.autoFlipSolo ? state.turn : manual;
-  const [pendingXp, setPendingXp] = useState(0);
-  const [diamondsEarned, setDiamondsEarned] = useState<number | null>(null);
+  const [botReceipt, setBotReceipt] = useState<RewardReceipt | null>();
+  const receipt = spectator ? null : room ? room.rewards?.[seat] : botReceipt;
+  const botId = useRef<string | undefined>(undefined);
+  const botRequest = useRef<{ fen: string; request: ReturnType<typeof nextBotMove> } | null>(null);
+  const lastPly = state.moves.at(-1);
+  const botTurn = useMemo<BotTurn>(() => ({
+    player,
+    difficulty: options.difficulty,
+    openingId: equippedTrap?.id,
+    ply: state.moves.length,
+    move: lastPly?.color === player
+      ? lastPly.from + lastPly.to + (lastPly.promotion ?? '') : undefined,
+  }), [player, options.difficulty, equippedTrap?.id, state.moves.length, lastPly]);
   const clockStoreRef = useRef<MatchClockStore | null>(null);
   if (!clockStoreRef.current) {
     clockStoreRef.current = new MatchClockStore(roundSecs * 1000, roundSecs * 1000);
@@ -217,15 +225,19 @@ export function SoloArena({
   reducedFxRef.current = preferences.reducedFx;
   const waiting = !!room && (offline || room.away !== null);
   const forfeitAt = !offline && !spectator && room?.away === other ? room.forfeitAt : undefined;
+  const recoveryUntil = !offline && room?.recoveryUntil;
+  const reconnectDeadline = recoveryUntil || forfeitAt;
   const [secondsLeft, setSecondsLeft] = useState(0);
   useEffect(() => {
-    if (!forfeitAt) return;
-    const tick = () => setSecondsLeft(Math.max(0, Math.ceil((forfeitAt - Date.now() - clockOffsetMs) / 1000)));
+    if (!reconnectDeadline) return;
+    const tick = () => setSecondsLeft(Math.max(0, Math.ceil((reconnectDeadline - Date.now() - clockOffsetMs) / 1000)));
     tick();
     const timer = window.setInterval(tick, 500);
     return () => window.clearInterval(timer);
-  }, [forfeitAt, clockOffsetMs]);
-  const reconnectMessage = forfeitAt
+  }, [reconnectDeadline, clockOffsetMs]);
+  const reconnectMessage = recoveryUntil
+    ? `Server restarted. Waiting for your opponent · ${secondsLeft}s left. No forfeit if time runs out.`
+    : forfeitAt
     ? `Opponent offline · Forfeit in ${secondsLeft}s`
     : 'Reconnecting…';
   const result = room
@@ -233,6 +245,11 @@ export function SoloArena({
       ? room.result
       : null
     : state.result;
+  const challenge = useSecondShot(vsKing && !options.series && !!result && !spectator, state.moves, player, paused);
+  const rematch = () => {
+    challenge.rematch();
+    onContinue(score, complete);
+  };
   const score: [number, number] = room
     ? [room.wins[seat], room.wins[other]]
     : [wins[0] + Number(result?.winner === player), wins[1] + Number(result?.winner === rival)];
@@ -388,20 +405,11 @@ export function SoloArena({
       ended.current = true;
       const win = result.winner === player,
         draw = result.winner === 'draw';
-      const earned = result.reason === 'forfeit'
-        ? (state.moves.length < MIN_RATED_PLIES ? 0 : win ? 80 : 25)
-        : pendingXp + (win ? 80 : draw ? 40 : 25);
-      setPendingXp(earned);
       if (!spectator) {
-        void onAward(earned, win, draw).then(setDiamondsEarned);
-        if (win && earned > 0) onQuestEvent('arena-victor', 1);
-        if (win && result.reason === 'checkmate' && state.moves.length <= 30) {
-          onAchievementEvent?.('quick-mate');
-        }
-        const wasBehind = room ? room.firstWinner === other : lostFirstPoint;
-        if (win && result.reason !== 'forfeit' && options.series && wasBehind && score[0] === 2) {
-          onAchievementEvent?.('bo3-comeback');
-        }
+        const turn = vsKing && !privatePractice && botId.current && state.moves.length >= MIN_RATED_PLIES &&
+          !['resignation', 'timeout', 'draw-agreement', 'forfeit'].includes(result.reason)
+          ? { ...botTurn, id: botId.current } : undefined;
+        void onAward(win, turn).then(setBotReceipt);
       }
 
       if (result.reason !== 'checkmate') {
@@ -445,7 +453,7 @@ export function SoloArena({
         finishBoardEffect();
       }
     } else if (state.moves.length) onPlaying(true);
-  }, [result, pendingXp, state.moves.length, onAward, onPlaying, player]);
+  }, [result, botTurn, state.moves.length, onAward, onPlaying, player, privatePractice, spectator, vsKing]);
 
   // Live Opening / Trap Coach State (Strictly Normal/Casual Play only; null in Rated)
   const trapState = useMemo(() => {
@@ -533,7 +541,7 @@ export function SoloArena({
   useEffect(() => {
     if (trapState?.completed && !trapCelebratedRef.current) {
       trapCelebratedRef.current = true;
-      soundEngine.playDiamondReward(preferences.soundEnabled);
+      soundEngine.playVictory(preferences.soundEnabled);
       onTrapSprung?.(trapState.trap.id);
     } else if (state.moves.length === 0) {
       trapCelebratedRef.current = false;
@@ -570,13 +578,30 @@ export function SoloArena({
   useEffect(() => {
     if (options.mode !== 'bot' || state.turn !== rival || result || holdPlay) return;
     let cancelled = false;
-    const id = setTimeout(() => {
+    const id = setTimeout(async () => {
+      if (!privatePractice && account) {
+        // A pause can restart this effect while the server is thinking.
+        if (botRequest.current?.fen !== state.fen) {
+          botRequest.current = { fen: state.fen, request: nextBotMove({ ...botTurn, id: botId.current }) };
+        }
+        const answer = await botRequest.current.request;
+        if (cancelled) return;
+        if (answer) {
+          botId.current = answer.id;
+          attemptMove(answer.move.slice(0, 2) as Square, answer.move.slice(2, 4) as Square,
+            answer.move[4] as PromotionPiece | undefined);
+          return;
+        }
+        setPrivatePractice(true);
+        return;
+      }
       if (trapState?.botBookMove) {
         const b = trapState.botBookMove;
         if (!cancelled) attemptMove(b.from, b.to, b.promotion);
         return;
       }
-      void chooseBotMoveAsync(state.fen, options.difficulty).then((m) => {
+      const recentFens = state.moves.slice(-8).map((mv) => mv.fenAfter);
+      void chooseBotMoveAsync(state.fen, options.difficulty, recentFens).then((m) => {
         if (!cancelled && m) attemptMove(m.from, m.to, m.promotion);
       });
     }, 450);
@@ -584,7 +609,7 @@ export function SoloArena({
       cancelled = true;
       clearTimeout(id);
     };
-  }, [options, state.turn, state.fen, result, rival, attemptMove, holdPlay, trapState?.botBookMove]);
+  }, [options, state.turn, state.fen, result, rival, attemptMove, holdPlay, trapState?.botBookMove, privatePractice, account, botTurn]);
 
   const lastIncrementPlyRef = useRef(0);
   useEffect(() => {
@@ -647,11 +672,9 @@ export function SoloArena({
   const cooldownTimerRef = useRef<number | null>(null);
   const soundEnabledRef = useRef(preferences.soundEnabled);
   const emotesMutedRef = useRef(emotesMuted);
-  const moveCountRef = useRef(state.moves.length);
 
   soundEnabledRef.current = preferences.soundEnabled;
   emotesMutedRef.current = emotesMuted;
-  moveCountRef.current = state.moves.length;
 
   const triggerEmoteBubble = useCallback(
     (emote: EmoteDef, sender: 'player' | 'opponent', enforceCooldown: boolean) => {
@@ -694,38 +717,15 @@ export function SoloArena({
       switch (event.type) {
         case 'move':
           soundEngine.playMove(soundEnabledRef.current);
-          if (event.color === player) setPendingXp((xp) => xp + 5);
           break;
         case 'capture':
           soundEngine.playCapture(soundEnabledRef.current);
           setShakeKey((k) => k + 1);
-          if (event.color === player && !spectator) {
-            setPendingXp((xp) => xp + 10);
-            onQuestEvent('piece-hunter', 1);
-            showPopup({
-              square: event.to,
-              label: '+10 XP',
-              variant: 'xp',
-              isCapture: true,
-            });
-          } else {
-            showPopup({
-              square: event.to,
-              label: 'Capture!',
-              variant: 'check',
-              isCapture: true,
-            });
-          }
+          showPopup({ square: event.to, label: 'Capture!', variant: 'check', isCapture: true });
           break;
         case 'castle':
           soundEngine.playVictory(soundEnabledRef.current);
           if (event.color === player && !spectator) {
-            const moveNum = Math.floor(moveCountRef.current / 2) + 1;
-            const completedEarly = moveNum <= 10;
-            setPendingXp((xp) => xp + (completedEarly ? 75 : 25));
-            if (completedEarly) {
-              onQuestEvent('castle-early', 1);
-            }
             showPopup({
               square: event.kingTo,
               label: 'Castle!',
@@ -735,17 +735,14 @@ export function SoloArena({
           break;
         case 'fork':
           if (event.color === player && !spectator) {
-            setPendingXp((xp) => xp + 100);
-            onQuestEvent('knight-fork', 1);
             showPopup({
               square: event.square,
-              label: 'Fork! +100 XP',
+              label: 'Fork!',
               variant: 'tactic',
             });
           }
           break;
         case 'enPassant':
-          if (event.color === player) setPendingXp((xp) => xp + 25);
           showPopup({
             square: event.to,
             label: 'En passant!',
@@ -755,7 +752,6 @@ export function SoloArena({
           break;
         case 'promotion':
           soundEngine.playPromotion(soundEnabledRef.current);
-          if (event.color === player) setPendingXp((xp) => xp + 30);
           showPopup({
             square: event.square,
             label: 'Promotion!',
@@ -794,7 +790,7 @@ export function SoloArena({
           break;
       }
     });
-  }, [player, spectator, onQuestEvent, vsKing]);
+  }, [player, spectator, vsKing]);
 
   const send = useCallback(
     (e: EmoteDef) => {
@@ -1101,6 +1097,7 @@ export function SoloArena({
     if (!canTakeback) return;
     setPremove(null);
     const plies = options.mode === 'bot' && state.turn === player && state.moves.length >= 2 ? 2 : 1;
+    if (vsKing) setPrivatePractice(true);
     undoMoves(plies);
   };
 
@@ -1270,7 +1267,7 @@ export function SoloArena({
           round={round}
           callout={
             waiting
-              ? forfeitAt ? 'Opponent offline' : 'Reconnecting…'
+              ? recoveryUntil ? 'Waiting for opponent' : forfeitAt ? 'Opponent offline' : 'Reconnecting…'
               : spectator
                 ? `Spectating · ${room?.spectators ?? 1} watching`
                 : result
@@ -1284,6 +1281,11 @@ export function SoloArena({
         {room && (
           <div className="arena-status-row">
             <span className="signal-pill">{room.rated ? 'Rated' : 'Normal'}</span>
+            {recoveryUntil && (
+              <span className="signal-pill" title="Server restarted. The game closes without a forfeit if your opponent cannot return.">
+                Clocks paused · {secondsLeft}s to rejoin
+              </span>
+            )}
             {forfeitAt && <span className="signal-pill">Forfeit in {secondsLeft}s</span>}
             <span className={'signal-pill ' + quality} title="Live WebSocket connection quality">
               {quality === 'offline' ? <WifiOff /> : <Wifi />}
@@ -1593,8 +1595,8 @@ export function SoloArena({
             moves={state.moves}
             profile={profile}
             pieceSet={preferences.pieceSet}
-            xp={spectator || (room && state.moves.length < MIN_RATED_PLIES) ? 0 : pendingXp}
-            diamondsEarned={diamondsEarned}
+            xp={receipt?.xp ?? 0}
+            diamondsEarned={receipt?.diamonds ?? null}
             bot={vsKing}
             name={name}
             rival={rivalName}
@@ -1602,20 +1604,37 @@ export function SoloArena({
             score={options.series ? [score[1], score[0]].join(' – ') : ''}
             eloDelta={room?.ratingDeltas?.[seat] ?? null}
             rated={room?.rated}
-            reconnectMessage={waiting && room?.rated && !complete ? reconnectMessage : undefined}
+            waiting={waiting}
+            reconnectMessage={
+              waiting ? reconnectMessage
+              : room?.settlement === 'retrying' ? 'Saving match and rewards…'
+              : room?.settlement === 'failed' ? 'Match could not be saved. No rewards confirmed.'
+              : vsKing && botReceipt === null ? 'Practice result · No rewards confirmed'
+              : undefined
+            }
             isGuest={!account || account.kind === 'guest'}
             opponentUserId={room && !spectator ? room.playerIds?.[other] ?? null : null}
             opponentIsRegistered={room ? room.playerKinds?.[other] === 'registered' : false}
             ratingAfter={room?.ratings?.[seat] ?? account?.rating ?? null}
             ready={room?.ready[seat]}
             requested={room?.ready[other]}
-            onContinue={() => onContinue(score, complete)}
+            onContinue={rematch}
+            secondShot={challenge.shot ? { move: challenge.shot.moveNumber, show: challenge.show } : undefined}
             onHome={onHome}
             onView={() => setPanel(null)}
             onReview={startReview}
             onCopyPgn={handleCopyPgn}
             onSaveAccount={onOpenAuth ? () => onOpenAuth('register') : undefined}
             onViewOpponent={onViewPlayer}
+          />
+        )}
+        {challenge.open && challenge.shot && !paused && (
+          <ReviewReplayDialog
+            match={{ id: 'second-shot', whiteName, blackName, playerColor: player, mode: 'bot',
+              result: null, moves: [], startFen: challenge.shot.fen, finishedAt: 0 }}
+            preferences={preferences}
+            secondShot={{ shot: challenge.shot, count: challenge.count, rematch }}
+            onClose={challenge.close}
           />
         )}
         {panel === 'Moves' && (

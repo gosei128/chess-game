@@ -1,3 +1,4 @@
+import Database from 'better-sqlite3';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AuthCapabilities, MatchOptions, UserProgressSync } from '@arcade-chess/shared';
 import {
@@ -17,12 +18,14 @@ import {
   type RateLimitResult,
 } from './auth.js';
 import { computeWeakEtag, TtlCache } from './cache.js';
-import { PresenceHub } from './presence.js';
+import { Attempts } from './attempts.js';
+import { presenceHub } from './presence.js';
 import type { AttachedRoomsHandle } from './rooms.js';
 import type { AccountStore } from './store.js';
 
 const startedAt = Date.now();
-const presenceHub = new PresenceHub();
+const attemptsByStore = new WeakMap<AccountStore, Attempts>();
+const playLimiter = new IpRateLimiter(120, 60_000);
 
 export function closePresenceStreams(): void {
   presenceHub.closeAllStreams();
@@ -156,6 +159,22 @@ export async function handleApiRequest(
   store: AccountStore,
   getRooms: () => AttachedRoomsHandle | null,
 ): Promise<boolean> {
+  try {
+    return await routeRequest(req, res, store, getRooms);
+  } catch (error) {
+    if (!(error instanceof Database.SqliteError) || res.headersSent) throw error;
+    console.error('Database request failed', error.code);
+    sendJson(res, 503, { ok: false, error: 'Could not confirm the update. Please retry.' });
+    return true;
+  }
+}
+
+async function routeRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  store: AccountStore,
+  getRooms: () => AttachedRoomsHandle | null,
+): Promise<boolean> {
   const rawUrl = (req as IncomingMessage & { originalUrl?: string }).originalUrl ?? req.url ?? '';
   const url = rawUrl.split('?')[0];
   if (!url.startsWith('/api/')) return false;
@@ -186,6 +205,9 @@ export async function handleApiRequest(
       seatedPlayers: 0,
       spectators: 0,
       queuedPlayers: 0,
+      recoveringRooms: 0,
+      recoveredRooms: 0,
+      failedRoomSaves: 0,
     };
     const mem = process.memoryUsage();
     const sse = presenceHub.getStreamStats();
@@ -454,7 +476,7 @@ export async function handleApiRequest(
     return true;
   }
 
-  // ---- Cross-Device Progress & Loadout Sync (Puzzles, Rush Best, Trap Mastery, Quests, Loadout) ----
+  // Read verified progress. Only loadout preferences can be synced by clients.
   if (method === 'GET' && url === '/api/progress') {
     const account = store.resolveSession(rawToken);
     if (!account) {
@@ -476,45 +498,63 @@ export async function handleApiRequest(
       return true;
     }
     const body = await readJsonBody(req);
-    const { progress, newlyUnlocked } = store.saveUserProgress(
-      account.id,
-      body as Partial<UserProgressSync>,
-    );
-    puzzleLeaderboardCache.delete(`${storeCachePrefix(store)}puzzles`);
-    for (const unlock of newlyUnlocked) {
-      presenceHub.notifyAchievementUnlocked(account.id, unlock);
-    }
-    const refreshed = newlyUnlocked.length > 0 ? store.getAccountProfile(account.id, false) : account;
-    sendJson(res, 200, { ok: true, progress, newlyUnlocked, account: refreshed });
+    const result = store.saveUserProgress(account.id, body as Partial<UserProgressSync>);
+    sendJson(res, 200, { ok: true, ...result });
     return true;
   }
 
-  // ---- Gameplay Achievement Event Trigger (Trap Sprung, GM Slayer, Quick Mate, Bo3 Comeback) ----
   if (method === 'POST' && url === '/api/achievements/event') {
+    sendJson(res, 403, { ok: false, error: 'Achievements require verified play.' });
+    return true;
+  }
+
+  if (method === 'POST' && ['/api/puzzles/solve', '/api/rush/start', '/api/rush/answer',
+      '/api/matches/bot/move', '/api/matches/bot'].includes(url)) {
     const account = store.resolveSession(rawToken);
     if (!account) {
       sendJson(res, 401, { ok: false, error: 'Not authenticated' });
       return true;
     }
-    if (!enforceRateLimit(res, mutationLimiter, `u:${account.id}`, 'Too many requests.')) {
+    const userId = account.id;
+    if (!enforceRateLimit(res, playLimiter, userId, 'Too many attempts.')) return true;
+    let attempts = attemptsByStore.get(store);
+    if (!attempts) {
+      attempts = new Attempts();
+      attemptsByStore.set(store, attempts);
+    }
+    if (url === '/api/rush/start') {
+      sendJson(res, 200, { ok: true, attempt: attempts.startRush(userId) });
       return true;
     }
     const body = await readJsonBody(req);
-    const eventId = body.eventId;
-    if (
-      eventId !== 'trap-master' &&
-      eventId !== 'gm-slayer' &&
-      eventId !== 'quick-mate' &&
-      eventId !== 'bo3-comeback'
-    ) {
-      sendJson(res, 400, { ok: false, error: 'Unknown achievement event.' });
+    let settlement;
+    let score;
+    if (url === '/api/rush/answer') {
+      const answer = attempts.answerRush(store, userId, body);
+      if (answer && !answer.settlement) {
+        sendJson(res, 200, { ok: true, score: answer.score, hearts: answer.hearts });
+        return true;
+      }
+      score = answer?.score;
+      settlement = answer?.settlement;
+    } else if (url === '/api/puzzles/solve') {
+      settlement = typeof body.puzzleId === 'string' && store.solvePuzzle(userId, body.puzzleId, body.moves);
+    } else {
+      const bot = await attempts.bot(store, userId, body, url === '/api/matches/bot');
+      if (bot?.move) {
+        sendJson(res, 200, { ok: true, id: bot.id, move: bot.move });
+        return true;
+      }
+      settlement = bot?.settlement;
+    }
+    if (!settlement) {
+      sendJson(res, 422, { ok: false, error: 'Invalid or expired attempt.' });
       return true;
     }
-    const { unlocked, account: refreshed } = store.unlockAchievementByEvent(account.id, eventId);
-    if (unlocked) {
-      presenceHub.notifyAchievementUnlocked(account.id, unlocked);
-    }
-    sendJson(res, 200, { ok: true, unlocked, account: refreshed });
+    puzzleLeaderboardCache.delete(`${storeCachePrefix(store)}puzzles`);
+    for (const unlock of settlement.newlyUnlocked) presenceHub.notifyAchievementUnlocked(userId, unlock);
+    sendJson(res, 200, { ok: true, ...settlement, score, account: store.getAccountProfile(userId, true),
+      progress: store.getUserProgress(userId) });
     return true;
   }
 
@@ -608,59 +648,6 @@ export async function handleApiRequest(
     return true;
   }
 
-  // ---- Bot Practice Match (Isolated bot pool + XP + daily-capped diamonds; NEVER alters PvP Elo) ----
-  if (method === 'POST' && url === '/api/matches/bot') {
-    const account = store.resolveSession(rawToken);
-    if (!account) {
-      sendJson(res, 401, { ok: false, error: 'Not authenticated' });
-      return true;
-    }
-    if (!enforceRateLimit(res, mutationLimiter, `u:${account.id}`, 'Slow down — too many match reports.')) {
-      return true;
-    }
-    const body = await readJsonBody(req);
-    const outcome =
-      body.outcome === 'win' || body.outcome === 'loss' || body.outcome === 'draw'
-        ? body.outcome
-        : null;
-    const difficulty =
-      body.difficulty === 'Easy' ||
-      body.difficulty === 'Medium' ||
-      body.difficulty === 'Hard' ||
-      body.difficulty === 'Master' ||
-      body.difficulty === 'Grandmaster'
-        ? body.difficulty
-        : 'Medium';
-    if (!outcome) {
-      sendJson(res, 400, { ok: false, error: 'Invalid match outcome' });
-      return true;
-    }
-    const result = store.recordBotMatch(account.id, outcome, difficulty);
-    if (!result) {
-      sendJson(res, 404, { ok: false, error: 'Account not found' });
-      return true;
-    }
-    const newlyUnlocked = [];
-    if (outcome === 'win' && difficulty === 'Grandmaster') {
-      const gmRes = store.unlockAchievementByEvent(account.id, 'gm-slayer');
-      if (gmRes.unlocked) {
-        newlyUnlocked.push(gmRes.unlocked);
-        presenceHub.notifyAchievementUnlocked(account.id, gmRes.unlocked);
-      }
-    }
-    const synced = store.syncAndGetAchievements(result.account, true);
-    for (const unlock of synced.newlyUnlocked) {
-      newlyUnlocked.push(unlock);
-      presenceHub.notifyAchievementUnlocked(account.id, unlock);
-    }
-    const finalAccount =
-      newlyUnlocked.length > 0
-        ? (store.getAccountProfile(account.id, false) ?? result.account)
-        : result.account;
-    sendJson(res, 200, { ok: true, ...result, account: finalAccount, newlyUnlocked });
-    return true;
-  }
-
   // ---- Server-Authoritative Shop Purchase ----
   if (method === 'POST' && url === '/api/shop/purchase') {
     const account = store.resolveSession(rawToken);
@@ -700,11 +687,9 @@ export async function handleApiRequest(
     const questId = typeof body.questId === 'string' ? body.questId.trim() : '';
     const dateKey = typeof body.dateKey === 'string' ? body.dateKey.trim() : '';
     const result = store.claimQuest(account.id, questId, dateKey);
-    if (!result.ok) {
-      sendJson(res, result.status, { ok: false, error: result.error });
-      return true;
-    }
-    sendJson(res, 200, { ok: true, account: result.account });
+    sendJson(res, result.ok ? 200 : result.status, {
+      ...result, account: store.getAccountProfile(account.id, true), progress: store.getUserProgress(account.id),
+    });
     return true;
   }
 
@@ -723,6 +708,9 @@ export async function handleApiRequest(
       seatedPlayers: 0,
       spectators: 0,
       queuedPlayers: 0,
+      recoveringRooms: 0,
+      recoveredRooms: 0,
+      failedRoomSaves: 0,
     };
     const summary = presenceHub.getOnlineSummary(metrics);
     const isRegistered = account?.kind === 'registered';

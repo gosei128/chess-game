@@ -2,14 +2,50 @@
 
 ## Implementation status
 
-The first pass covers the release build, match outcomes and account isolation. The original findings below describe the starting point. Second Shot is still a proposal.
+The release, match, account, reward and restart recovery changes are in place. Browser tests now cover multiplayer recovery and Second Shot is available after single games against King Simon.
 
 | Area | Implemented | Remaining |
 | --- | --- | --- |
 | Release | Shared build prerequisites, Docker config, generated-file exclusions, missing asset 404s, reload screen and a CI container smoke test | Run the workflow with Docker. Confirm the provenance of legacy records before any migration or cleanup of Git history |
-| Matches | Cumulative increments, bounded lag refunds, bare-king timeout draws, single-game forfeits after four plies, reconnect resync, first-to-two scoring and comeback tracking | Test real network changes in two browsers. Active rooms remain in memory |
+| Matches | Cumulative increments, bounded lag refunds, bare-king timeout draws, single-game forfeits after four plies, reconnect resync, first-to-two scoring and comeback tracking | Test physical Wi-Fi and mobile network handoffs on separate devices |
+| Restart recovery | SQLite snapshots, automatic seat recovery, paused clocks, result retries and King Simon move recovery | Exercise a rolling deployment with a single active owner and a mounted volume |
 | Accounts | Per-player saves and replays, session checks on account requests, stale cache protection, sync retries and logout errors | Exercise switching between two registered accounts in the browser. Unattributed legacy browser records stay untouched and are excluded from automatic imports |
-| Standings and puzzles | House rivals removed from public ranks and search, full pool counts, alternate mates, fixed Rush deadline and first-clear puzzle rewards in the client | Server-validated reward receipts, quest eligibility, daily puzzle rotation, verified Rush submissions and a separate house practice list |
+| Rewards | Server-verified match and puzzle receipts, achievement bonuses, UTC quest eligibility, duplicate protection, rollback and retry | Load-test concurrent King Simon games and tune engine capacity |
+| Standings and puzzles | House rivals excluded, full pool counts, alternate mates, rotating daily tactic, first-clear payouts and server-timed Rush answers | Separate house practice list |
+
+### Browser checks and Second Shot
+
+Run `npm run build` followed by `npm run test:browser` from the repository root with Chrome installed. Set `BROWSER_CHANNEL=msedge` to use Edge. The test uses a temporary SQLite database and isolated guest sessions. It covers joining a friend room, keyboard moves, reload, a simulated connection loss, restarting the server on the same database, resignation and one result per player. The solo test scripts Simon's replies to make the missed mate reproducible.
+
+The default client build enables Second Shot. Set `VITE_SECOND_SHOT=off` before building to disable scanning or `VITE_SECOND_SHOT=control` to scan without showing offers. Use the default build for the browser test. Each browser keeps anonymous local counts under `arcade-chess:second-shot:<mode>:<event>`. Compare eligible games per 100 completed singles and rematches within two minutes per eligible game across builds. Opening, attempting, solving before reveal and revealing each count once per game. No counters are uploaded. Games left before analysis completes have no eligibility determination.
+
+### Match recovery
+
+- Run one active server against the same persistent SQLite file on every start. In Docker, mount the whole `/data` directory for `/data/crown-duel.db` and its write-ahead log. Migrations 6 and 7 run automatically. The first upgrade cannot restore rooms created by older versions.
+- Each online move and round change is saved before confirmation. Running clocks are checkpointed in a batch about once per second and again at graceful shutdown. A crash can give back time since the last checkpoint. Server downtime and the wait for returning players do not run down either clock.
+- Keep the original tab open or reload it with the same account. The tab retains a private seat token. The server stores its hash and verifies the account. Each restored room waits up to two minutes for all occupied seats. Another restart does not extend that deadline. If a player does not return, the unfinished game closes without a forfeit. The usual 45-second rule resumes after both players return.
+- Rooms already past their idle limit at startup expire. The limits are 15 minutes for invitations, 30 minutes for active games and 10 minutes for finished rounds. Matchmaking queues, spectator connections, presence and Rush runs stay in memory.
+- King Simon keeps the verified move history for the existing one-hour attempt. With the board open, the next request restores the server position and a retried turn can receive the same reply. The browser still owns the local board and timer. A long interruption can fall back to private practice.
+- Pending online results are saved separately from the live board. Restarting can finish an earlier round even after a rematch has begun. Each result uses the same game key on retries. Monitor `recoveringRooms`, `recoveredRooms` and `failedRoomSaves` at `/api/health`.
+
+### Restart checks
+
+- The production build, type checks and 145 tests passed. Tests covered account and seat ownership, clock pauses, en passant, threefold repetition, a series between rounds, neutral expiry, failed writes, rematches and a bot game across restarts.
+- Two Socket.IO clients automatically rejoined the compiled server after an abrupt stop in a rated match. Four moves survived. A fifth move and a resignation settled once. After another abrupt restart the winner still had one win, 420 Elo and 400 diamonds.
+- A local load test against the compiled server with a temporary SQLite file paired 100 players in 50 rooms with 10 spectators. All 100 moves were acknowledged with a 95th percentile of 41.5 ms. This short run used synthetic clients.
+
+### Reward rules
+
+- Quests reset at midnight UTC. The daily tactic rotates through the shared catalog. Repeating today's tactic can complete the quest. Only the first verified clear pays the puzzle reward.
+- Server-confirmed games require four plies for rewards. Online rounds use the server board. King Simon uses server moves and requires a terminal board. Takebacks, offline play, local clock results, resignations against the bot and agreed bot draws count as private practice. The first 15 qualifying bot games in a rolling 24-hour window pay base diamonds. Guided openings cannot unlock Regicide.
+- One Rush and one King Simon attempt can be active per account. Rush uses three hearts, a server-selected order and a three-minute deadline. Failed verification leaves personal practice scores local.
+- SQLite migration 5 preserves earlier self-reported progress in legacy columns. The wallet, prior claims, earned achievements and loadout stay intact. Only verified solves and Rush results enter public puzzle rankings.
+- Receipts include achievement bonuses. A transient database failure retries the same online result up to three times. If the database cannot accept a checkpoint, the server withholds confirmation and retries the save. A crash during a storage outage can still lose unconfirmed changes.
+
+### Reward checks
+
+- Type checks, the production build and all 137 tests passed locally. Coverage includes midnight rollover, account-scoped receipts, duplicate claims, a database reopen, forced write failures, a live match retry and bot and Rush verification.
+- A compiled-server smoke test started a guest with 300 diamonds. Obsidian Gambit paid 80 and the daily claim paid 90. Retrying both left the refreshed balance at 470. The Hard engine returned a legal opening move.
 
 ### First-pass checks
 

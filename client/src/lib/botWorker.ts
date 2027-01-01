@@ -12,6 +12,7 @@ export type BotWorkerRequest =
       id: number;
       fen: string;
       difficulty: MatchOptions['difficulty'];
+      recentFens?: readonly string[];
     }
   | {
       type: 'analyze';
@@ -36,6 +37,6 @@ self.addEventListener('message', (event: MessageEvent<BotWorkerRequest>) => {
     self.postMessage({ id: msg.id, evals } satisfies BotWorkerResponse);
     return;
   }
-  const move = chooseBotMove(msg.fen, msg.difficulty);
+  const move = chooseBotMove(msg.fen, msg.difficulty, msg.recentFens);
   self.postMessage({ id: msg.id, move } satisfies BotWorkerResponse);
 });

@@ -5,6 +5,8 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { isOpenRatedSeries, isOpenRatedSingle } from '@arcade-chess/shared';
 import type {
   AccountProfile,
+  RewardReceipt,
+  UserProgressSync,
   BoardThemeId,
   FriendChallenge,
   FriendEntry,
@@ -25,7 +27,7 @@ import {
 import { RewardClaimOverlay } from './components/hud/RewardClaimOverlay';
 import { emitRewardClaim, getElementCenter, type RewardOrigin } from './lib/rewardFxBus';
 import { loadPreferences, savePreferences } from './lib/preferences';
-import { applyXpReward, loadArcadeProfile, saveArcadeProfile } from './lib/arcadeState';
+import { loadArcadeProfile, saveArcadeProfile } from './lib/arcadeState';
 import {
   claimServerQuest,
   ensureGuestSession,
@@ -34,7 +36,9 @@ import {
   purchaseServerShopItem,
   recordServerBotMatch,
   saveServerProgress,
-  triggerAchievementEvent,
+  submitPuzzle,
+  type BotTurn,
+  type RewardResponse,
   updateServerProfile,
 } from './lib/accountClient';
 import {
@@ -45,8 +49,9 @@ import {
 } from './lib/socialClient';
 import {
   QUEST_DEFS,
-  advanceQuest,
-  getTodayKey,
+  FRESH_QUEST_PROGRESS,
+  applyDailyReset,
+  scheduleQuestReset,
   loadProgression,
   saveProgression,
   type QuestId,
@@ -174,18 +179,25 @@ export default function App() {
   const [round, setRound] = useState(1);
   const [seriesId, setSeriesId] = useState(0);
   const [initialQueue, setInitialQueue] = useState<'normal' | 'rated'>();
-  const [lostFirstPoint, setLostFirstPoint] = useState(false);
+  const [questClock, setQuestClock] = useState<Pick<UserProgressSync, 'serverNow' | 'nextResetAt'> | null>(null);
+  const rewardRevision = useRef(0);
+  const latestAccountUpdate = useRef(0);
+  const pendingClaims = useRef(new Set<string>());
   const [wins, setWins] = useState<[number, number]>([0, 0]);
 
   const applyServerAccount = useCallback((next: AccountProfile | null) => {
     const id = next?.id ?? null;
+    if (id === owner.current && next && next.updatedAt < latestAccountUpdate.current) return;
+    latestAccountUpdate.current = next?.updatedAt ?? 0;
     if (owner.current !== id) {
       owner.current = id;
       changeViewer(id);
       lastSyncedProgressRef.current = '';
       setProgressHydratedFor(null);
+      setQuestClock(null);
+      rewardRevision.current++;
       setProfile(loadArcadeProfile(id));
-      setProgression(loadProgression(id));
+      setProgression({ ...loadProgression(id), questProgress: { ...FRESH_QUEST_PROGRESS }, claimedQuests: [] });
       setPreferences(loadPreferences(id));
       setTrapMastery(readPlayerValue<Record<string, number>>(TRAP_KEY, id, {}));
       setPuzzleRushBest(readPlayerValue<number>(RUSH_KEY, id, 0));
@@ -223,7 +235,7 @@ export default function App() {
   const room = friend.room;
   const online = room?.names.length === 2;
   const match = online ? room.options : options;
-  const atRisk = !!room && !friend.spectator && (isOpenRatedSeries(room) || isOpenRatedSingle(room));
+  const atRisk = !!room && !room.recoveryUntil && !friend.spectator && (isOpenRatedSeries(room) || isOpenRatedSingle(room));
 
   const showInviteNotice = useCallback((kind: 'info' | 'error', text: string) => {
     setInviteNotice({ id: Date.now(), kind, text });
@@ -252,7 +264,6 @@ export default function App() {
     removeLocalChallenge,
     removeLocalFriendRequest,
     dismissAchievementToast,
-    pushAchievementToast,
   } = useChallengeInvites(
     account?.kind === 'registered',
     account?.id,
@@ -297,23 +308,11 @@ export default function App() {
     [removeLocalFriendRequest],
   );
 
-  const handleAchievementEvent = useCallback(
-    (eventId: 'trap-master' | 'gm-slayer' | 'quick-mate' | 'bo3-comeback') => {
-      if (!account) return;
-      void triggerAchievementEvent(eventId).then((res) => {
-        if (res.account) applyServerAccount(res.account);
-        if (res.unlocked) pushAchievementToast(res.unlocked);
-      });
-    },
-    [account, applyServerAccount, pushAchievementToast],
-  );
-
   const handleTrapSprung = useCallback(
     (trapId: string) => {
       setTrapMastery(prev => ({ ...prev, [trapId]: (prev[trapId] ?? 0) + 1 }));
-      handleAchievementEvent('trap-master');
     },
-    [handleAchievementEvent],
+    [],
   );
 
   const handleRushScore = useCallback((score: number) => {
@@ -523,42 +522,62 @@ export default function App() {
     return () => { active = false; };
   }, [applyServerAccount]);
 
-  // Refresh server account right after an online match finishes so Elo, diamonds & XP update live
+  const applyProgress = useCallback((srv: UserProgressSync) => {
+    setQuestClock({ serverNow: srv.serverNow, nextResetAt: srv.nextResetAt });
+    setProgression(prev => ({
+      ...prev,
+      solvedPuzzles: srv.solvedPuzzles,
+      puzzleStreak: srv.puzzleStreak,
+      questDate: srv.questDateKey,
+      claimedQuests: srv.claimedQuests,
+      questProgress: { ...FRESH_QUEST_PROGRESS, ...srv.questProgress },
+    }));
+    setPuzzleRushBest(prev => Math.max(prev, srv.puzzleRushBest));
+    setTrapMastery(prev => {
+      const merged = { ...prev };
+      for (const [k, v] of Object.entries(srv.trapMastery)) merged[k] = Math.max(merged[k] ?? 0, v);
+      return merged;
+    });
+  }, []);
+
+  const refreshRewards = useCallback(async () => {
+    if (!accountId || owner.current !== accountId) return;
+    const revision = ++rewardRevision.current;
+    const [session, progress] = await Promise.all([fetchAuthSession(), fetchServerProgress()]);
+    if (revision !== rewardRevision.current || owner.current !== accountId) return;
+    if (session?.account?.id === accountId) applyServerAccount(session.account);
+    if (progress) applyProgress(progress);
+  }, [accountId, applyServerAccount, applyProgress]);
+
   useEffect(() => {
-    if (!room?.result) return;
-    const timer = window.setTimeout(() => {
-      void fetchAuthSession().then((session) => {
-        if (session?.account) applyServerAccount(session.account);
-      });
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [room?.result, room?.matchId, applyServerAccount]);
+    if (room?.result && !room.settlement) void refreshRewards();
+  }, [room?.result, room?.matchId, room?.settlement, refreshRewards]);
+
+  useEffect(() => {
+    if (!accountId) return;
+    const refresh = () => { if (!document.hidden) void refreshRewards(); };
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const cancel = questClock && scheduleQuestReset(questClock, date => {
+      setProgression(prev => applyDailyReset(prev, date));
+      setQuestClock(null);
+      void refreshRewards();
+    });
+    return () => {
+      cancel?.();
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [accountId, questClock, refreshRewards]);
 
   // Never publish a local snapshot until a read for this exact owner succeeds.
   useEffect(() => {
     if (!accountId || progressHydratedFor === accountId) return;
+    const revision = rewardRevision.current;
     return retrySync(fetchServerProgress, (srv) => {
       if (owner.current !== accountId) return;
-      setProgression(prev => {
-        const questProgress = { ...prev.questProgress };
-        if (srv.questDateKey === getTodayKey()) {
-          for (const { id } of QUEST_DEFS) {
-            questProgress[id] = Math.max(questProgress[id], srv.questProgress[id] ?? 0);
-          }
-        }
-        return {
-          ...prev,
-          solvedPuzzles: Array.from(new Set([...prev.solvedPuzzles, ...srv.solvedPuzzles])),
-          puzzleStreak: Math.max(prev.puzzleStreak, srv.puzzleStreak),
-          questProgress,
-        };
-      });
-      setPuzzleRushBest(prev => Math.max(prev, srv.puzzleRushBest));
-      setTrapMastery(prev => {
-        const merged = { ...prev };
-        for (const [k, v] of Object.entries(srv.trapMastery)) merged[k] = Math.max(merged[k] ?? 0, v);
-        return merged;
-      });
+      if (revision === rewardRevision.current) applyProgress(srv);
+      else void refreshRewards();
       setPreferences(prev => ({
         ...prev,
         ...(srv.boardTheme ? { boardTheme: srv.boardTheme } : {}),
@@ -567,18 +586,12 @@ export default function App() {
       setEquippedOpeningId(prev => prev ?? srv.equippedOpeningId ?? null);
       setProgressHydratedFor(accountId);
     });
-  }, [accountId, progressHydratedFor]);
+  }, [accountId, progressHydratedFor, applyProgress, refreshRewards]);
 
   // Debounced cross-device progress sync to server (fires only when payload actually changes)
   useEffect(() => {
     if (!accountId || progressHydratedFor !== accountId) return;
     const payload = {
-      solvedPuzzles: progression.solvedPuzzles,
-      puzzleStreak: progression.puzzleStreak,
-      puzzleRushBest,
-      trapMastery,
-      questProgress: progression.questProgress,
-      questDateKey: getTodayKey(),
       boardTheme: preferences.boardTheme,
       pieceSet: preferences.pieceSet,
       equippedOpeningId,
@@ -586,29 +599,16 @@ export default function App() {
     const serialized = JSON.stringify(payload);
     if (serialized === lastSyncedProgressRef.current) return;
     return retrySync(async () => {
-      const res = await saveServerProgress(payload);
-      return res.ok ? res : null;
-    }, (res) => {
-      if (owner.current !== accountId) return;
-      lastSyncedProgressRef.current = serialized;
-      if (res.newlyUnlocked?.length) {
-        if (res.account) applyServerAccount(res.account);
-        for (const ach of res.newlyUnlocked) pushAchievementToast(ach);
-      }
+      return await saveServerProgress(payload) ? true : null;
+    }, () => {
+      if (owner.current === accountId) lastSyncedProgressRef.current = serialized;
     }, 900);
   }, [
     accountId,
     progressHydratedFor,
-    progression.solvedPuzzles,
-    progression.puzzleStreak,
-    progression.questProgress,
-    puzzleRushBest,
-    trapMastery,
     preferences.boardTheme,
     preferences.pieceSet,
     equippedOpeningId,
-    applyServerAccount,
-    pushAchievementToast,
   ]);
 
   // Sync only display name & champion avatar when an active session already exists
@@ -746,49 +746,29 @@ export default function App() {
     [],
   );
 
-  const award = useCallback(
-    async (xp: number, won: boolean, draw: boolean) => {
-      const bot = !online && options?.mode === 'bot';
-      const reward = bot ? (won ? 50 : draw ? 30 : 20) : (won ? 85 : draw ? 45 : 30);
-      setPlaying(false);
-      setSection(null);
-      if (!online) {
-        setProfile((p) => {
-          const next = applyXpReward(p, xp, won, reward);
-          if (bot) return {
-            ...next,
-            winStreak: p.winStreak,
-            botWinStreak: won ? p.botWinStreak + 1 : draw ? p.botWinStreak : 0,
-          };
-          return draw ? { ...next, winStreak: p.winStreak } : next;
-        });
-      }
-      if (won) setProgression((pr) => ({ ...pr, totalWins: pr.totalWins + 1 }));
-      if (bot) {
-        if (won) {
-          const defeatedDifficulty = options.difficulty;
-          void import('./lib/botEngine').then(({ recordDefeatedBot }) => {
-            recordDefeatedBot(defeatedDifficulty, account?.id ?? null);
-          });
-        }
-        if (!account) await ensureGuestSession(preferences.nickname.trim() || undefined, preferences.champion ?? 4);
-        const updated = await recordServerBotMatch(
-          won ? 'win' : draw ? 'draw' : 'loss',
-          options.difficulty,
-        );
-        if (updated) {
-          applyServerAccount(updated.account);
-          return updated.diamondsAwarded;
-        }
-      }
-      return reward;
-    },
-    [account, applyServerAccount, online, options?.difficulty, options?.mode, preferences.champion, preferences.nickname],
-  );
+  const reconcile = useCallback((res: RewardResponse | null) => {
+    if (!accountId || owner.current !== accountId) return;
+    if (res?.account?.id === accountId && res.account.updatedAt >= latestAccountUpdate.current && res.progress) {
+      rewardRevision.current++;
+      applyServerAccount(res.account);
+      applyProgress(res.progress);
+    } else {
+      void refreshRewards();
+    }
+  }, [accountId, applyProgress, applyServerAccount, refreshRewards]);
 
-  const handleQuestEvent = useCallback((id: QuestId, delta = 1) => {
-    setProgression((prev) => advanceQuest(prev, id, delta));
-  }, []);
+  const award = useCallback(async (won: boolean, turn?: BotTurn): Promise<RewardReceipt | null> => {
+    setPlaying(false);
+    setSection(null);
+    if (won && options?.mode === 'bot' && !online) {
+      const difficulty = options.difficulty;
+      void import('./lib/botEngine').then(({ recordDefeatedBot }) => recordDefeatedBot(difficulty, accountId));
+    }
+    if (!turn?.id || !accountId || owner.current !== accountId) return null;
+    const res = await recordServerBotMatch(turn);
+    reconcile(res);
+    return res?.receipt ?? null;
+  }, [accountId, online, options, reconcile]);
 
   const animateRewardRollup = useCallback(
     (
@@ -862,53 +842,26 @@ export default function App() {
     };
   }, [profile, pendingDisplay]);
 
-  const handleClaimQuest = useCallback(
-    (id: QuestId, origin?: RewardOrigin) => {
-      const def = QUEST_DEFS.find((q) => q.id === id);
-      if (!def) return;
-      const before = profileRef.current;
-      const projected = applyXpReward(before, def.xp, false, def.diamonds);
-      const leveledUp = projected.level > before.level;
-
-      setProgression((prev) => {
-        if (prev.claimedQuests.includes(id)) return prev;
-        if ((prev.questProgress[id] ?? 0) < def.target) return prev;
-        return { ...prev, claimedQuests: [...prev.claimedQuests, id] };
-      });
-      setProfile((p) => {
-        const rewarded = applyXpReward(p, def.xp, false, def.diamonds);
-        return {
-          ...rewarded,
-          winStreak: p.winStreak,
-        };
-      });
-      animateRewardRollup(
-        { diamonds: def.diamonds, xp: def.xp },
-        origin,
-        leveledUp,
-        projected.level,
-      );
-      if (preferences.reducedFx) {
-        soundEngine.playDiamondReward(preferences.soundEnabled);
+  const handleClaimQuest = useCallback(async (id: QuestId, origin?: RewardOrigin) => {
+    const dateKey = progression.questDate;
+    const key = [accountId, dateKey, id].join(':');
+    if (!accountId || owner.current !== accountId || pendingClaims.current.has(key)) return;
+    pendingClaims.current.add(key);
+    try {
+      const res = await claimServerQuest(id, dateKey);
+      if (owner.current !== accountId) return;
+      reconcile(res);
+      if (!res?.ok || !res.receipt || !res.account) {
+        showInviteNotice('error', res?.error ?? 'Could not confirm this claim. Check your connection and retry.');
+        return;
       }
-      void (async () => {
-        if (!account) {
-          await ensureGuestSession(preferences.nickname.trim() || undefined, preferences.champion ?? 4);
-        }
-        const res = await claimServerQuest(id, getTodayKey());
-        if (res.ok && res.account) applyServerAccount(res.account);
-      })();
-    },
-    [
-      account,
-      animateRewardRollup,
-      applyServerAccount,
-      preferences.champion,
-      preferences.nickname,
-      preferences.reducedFx,
-      preferences.soundEnabled,
-    ],
-  );
+      animateRewardRollup(res.receipt, origin, res.account.level > profileRef.current.level, res.account.level);
+      if (preferences.reducedFx) soundEngine.playDiamondReward(preferences.soundEnabled);
+    } finally {
+      pendingClaims.current.delete(key);
+    }
+  }, [accountId, animateRewardRollup, preferences.reducedFx, preferences.soundEnabled,
+      progression.questDate, reconcile, showInviteNotice]);
 
   const equipShopItem = useCallback(
     (item: ShopItem) => {
@@ -937,19 +890,8 @@ export default function App() {
           applyServerAccount(res.account);
           equipShopItem(item);
           soundEngine.playDiamondReward(preferences.soundEnabled);
-        } else if (!account) {
-          // Offline fallback only when server is unreachable
-          setProfile((p) => ({
-            ...p,
-            diamonds: Math.max(0, p.diamonds - item.price),
-          }));
-          setProgression((prev) =>
-            prev.ownedIds.includes(item.id)
-              ? prev
-              : { ...prev, ownedIds: [...prev.ownedIds, item.id] },
-          );
-          equipShopItem(item);
-          soundEngine.playDiamondReward(preferences.soundEnabled);
+        } else if (owner.current === account?.id || !account) {
+          showInviteNotice('error', res.error ?? 'Purchase could not be confirmed.');
         }
       })();
     },
@@ -957,6 +899,7 @@ export default function App() {
       account,
       applyServerAccount,
       equipShopItem,
+      showInviteNotice,
       preferences.champion,
       preferences.nickname,
       preferences.soundEnabled,
@@ -964,29 +907,31 @@ export default function App() {
     ],
   );
 
+  const puzzleQueue = useRef(Promise.resolve());
+  const invalidRush = useRef<string | null>(null);
   const handlePuzzleSolved = useCallback(
-    (puzzleId: string, xp: number, diamonds: number) => {
-      const before = profileRef.current;
-      const projected = applyXpReward(before, xp, false, diamonds);
-      const leveledUp = projected.level > before.level;
-      const boardOrigin = getElementCenter(document.querySelector('.board-grid'));
-
-      setProgression((prev) => {
-        const already = prev.solvedPuzzles.includes(puzzleId);
-        const nextBase = advanceQuest(prev, 'daily-puzzle', 1);
-        return {
-          ...nextBase,
-          solvedPuzzles: already ? nextBase.solvedPuzzles : [...nextBase.solvedPuzzles, puzzleId],
-          puzzleStreak: nextBase.puzzleStreak + 1,
-        };
+    (puzzleId: string, moves: string[], rush?: { id: string; step: number }) => {
+      const origin = getElementCenter(document.querySelector('.board-grid'));
+      // Submit Rush answers in order even if the next board loads before a reply.
+      puzzleQueue.current = puzzleQueue.current.then(async () => {
+        if (!accountId || owner.current !== accountId || rush?.id === invalidRush.current) return;
+        const res = await submitPuzzle(puzzleId, moves, rush);
+        if (owner.current !== accountId) return;
+        if (res?.ok && !res.receipt && rush) return; // Missed a Rush answer.
+        reconcile(res);
+        if (!res?.ok || !res.receipt || !res.account) {
+          if (rush) invalidRush.current = rush.id;
+          showInviteNotice('error', rush
+            ? 'Connection lost. The rest of this Rush counts as private practice.'
+            : 'Could not confirm this solve. Replay it to retry.');
+          return;
+        }
+        if (!res.duplicate) {
+          animateRewardRollup(res.receipt, origin, res.account.level > profileRef.current.level, res.account.level);
+        }
       });
-      setProfile((p) => {
-        const rewarded = applyXpReward(p, xp, false, diamonds);
-        return { ...rewarded, winStreak: p.winStreak };
-      });
-      animateRewardRollup({ diamonds, xp }, boardOrigin, leveledUp, projected.level);
     },
-    [animateRewardRollup],
+    [accountId, animateRewardRollup, reconcile, showInviteNotice],
   );
 
   const claimableQuests = useMemo(
@@ -1007,7 +952,6 @@ export default function App() {
     setSeriesId((n) => n + 1);
     setRound(1);
     setWins([0, 0]);
-    setLostFirstPoint(false);
     setPlaying(false);
     setSection(null);
   }
@@ -1145,24 +1089,20 @@ export default function App() {
                   equippedOpeningId={equippedOpeningId}
                   round={online ? room.round : round}
                   wins={wins}
-                  lostFirstPoint={lostFirstPoint}
                   muted={muted}
                   toggleMute={toggle}
                   paused={section !== null && !online}
-                  onQuestEvent={handleQuestEvent}
                   onAward={award}
                   onPlaying={setPlaying}
                   onOpenAuth={(mode) => setAuthModal(mode)}
                   onViewPlayer={openPlayerProfile}
                   onTrapSprung={handleTrapSprung}
-                  onAchievementEvent={handleAchievementEvent}
                   onHome={atRisk ? requestHome : home}
                   onContinue={(score, complete) => {
                     if (online) friend.send('next');
                     else if (complete) launch(match);
                     else {
                       setRound((r) => r + 1);
-                      if (score[0] === 0 && score[1] === 1) setLostFirstPoint(true);
                       setWins(score);
                       setPlaying(false);
                     }

@@ -1,3 +1,5 @@
+import { startServerRush } from '../../lib/accountClient';
+import { buildRushOrder, dailyPuzzle, RUSH_DURATION_SEC, RUSH_MAX_HEARTS } from '@arcade-chess/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import {
@@ -46,7 +48,7 @@ interface PuzzlePageProps {
   rushBest: number;
   preferences: UserPreferences;
   progression: ProgressionState;
-  onPuzzleSolved: (puzzleId: string, xp: number, diamonds: number) => void;
+  onPuzzleSolved: (puzzleId: string, moves: string[], rush?: { id: string; step: number }) => void;
   onRushScore?: (score: number) => void;
   trapMastery?: Record<string, number>;
   equippedOpeningId?: string | null;
@@ -73,16 +75,6 @@ function lessonLabel(lesson: Lesson) {
 }
 
 const PUZZLES_PER_PAGE = 4;
-const RUSH_DURATION_SEC = 180;
-const RUSH_MAX_HEARTS = 3;
-
-function buildRushOrder(): number[] {
-  const rank = (d: TacticalPuzzle['difficulty']) =>
-    d === 'Warmup' ? 0 : d === 'Tactical' ? 1 : 2;
-  return TACTICAL_PUZZLES.map((p, idx) => ({ idx, r: rank(p.difficulty), jitter: Math.random() }))
-    .sort((a, b) => a.r - b.r || a.jitter - b.jitter)
-    .map((x) => x.idx);
-}
 
 export function PuzzlePage({
   accountId,
@@ -97,7 +89,9 @@ export function PuzzlePage({
   onTryOpeningInNormalPlay,
   initialMode = 'practice',
 }: PuzzlePageProps) {
+  const daily = dailyPuzzle(progression.questDate);
   const firstUnsolvedIdx = useMemo(() => {
+    if (!progression.questProgress['daily-puzzle']) return TACTICAL_PUZZLES.indexOf(daily);
     const idx = TACTICAL_PUZZLES.findIndex((p) => !progression.solvedPuzzles.includes(p.id));
     return idx >= 0 ? idx : 0;
   }, []);
@@ -128,7 +122,7 @@ export function PuzzlePage({
   const handbookTitle = mode === 'mates' ? 'Checkmate Handbook' : 'Opening Handbook';
   const isMastered = (lesson: Lesson) => 'group' in lesson
     ? progression.solvedPuzzles.includes(`mate-${lesson.id}`)
-    : masteredOpenings.includes(lesson.id);
+    : masteredOpenings.includes(lesson.id) || progression.solvedPuzzles.includes(`opening-${lesson.id}`);
   const lessonSteps = useMemo(() => {
     const sim = lessonBoard(activeLesson);
     return activeLesson.steps.map((step) => {
@@ -193,6 +187,8 @@ export function PuzzlePage({
   const [checkmateFx, setCheckmateFx] = useState<CheckmateFxState | null>(null);
   const replyTimerRef = useRef<number | null>(null);
   const rushDeadline = useRef(0);
+  const rushId = useRef<string | null>(null);
+  const rushStart = useRef(0);
   const rushAdvanceTimerRef = useRef<number | null>(null);
 
   const loadPuzzle = useCallback(
@@ -220,6 +216,7 @@ export function PuzzlePage({
   );
 
   const loadLesson = (target: Lesson, drill: DrillMode = drillMode) => {
+    rushStart.current++;
     if (replyTimerRef.current) window.clearTimeout(replyTimerRef.current);
     if (rushAdvanceTimerRef.current) window.clearTimeout(rushAdvanceTimerRef.current);
     setRushActive(false);
@@ -273,8 +270,13 @@ export function PuzzlePage({
     [preferences.soundEnabled, rushBest, onRushScore],
   );
 
-  const startRush = useCallback(() => {
-    const order = buildRushOrder();
+  const startRush = useCallback(async () => {
+    const start = ++rushStart.current;
+    const requestedAt = Date.now();
+    const attempt = accountId && await startServerRush();
+    if (start !== rushStart.current) return;
+    rushId.current = attempt ? attempt.id : null;
+    const order = attempt ? attempt.order : buildRushOrder();
     setMode('rush');
     setRushOrder(order);
     setRushStep(0);
@@ -284,11 +286,13 @@ export function PuzzlePage({
     setRushSeconds(RUSH_DURATION_SEC);
     setRushNewBest(false);
     setRushOver(false);
-    rushDeadline.current = Date.now() + RUSH_DURATION_SEC * 1000;
+    rushDeadline.current = attempt
+      ? requestedAt + attempt.deadline - attempt.serverNow
+      : Date.now() + RUSH_DURATION_SEC * 1000;
     setRushActive(true);
     loadPuzzle(order[0], false);
     soundEngine.playMatchFound(preferences.soundEnabled);
-  }, [loadPuzzle, preferences.soundEnabled]);
+  }, [loadPuzzle, preferences.soundEnabled, accountId]);
 
   useEffect(() => {
     if (mode !== 'rush' || !rushActive || rushOver) return;
@@ -309,6 +313,7 @@ export function PuzzlePage({
       loadLesson(initialOpening, 'guided');
     }
     return () => {
+      rushStart.current++;
       if (replyTimerRef.current) window.clearTimeout(replyTimerRef.current);
       if (rushAdvanceTimerRef.current) window.clearTimeout(rushAdvanceTimerRef.current);
     };
@@ -427,20 +432,18 @@ export function PuzzlePage({
         }
 
         setStatus('solved');
-        const { id, xpReward, diamondReward } = activeLesson;
+        const { id } = activeLesson;
+        const line = chessRef.current.history({ verbose: true }).map(move => move.lan);
+        onPuzzleSolved(('group' in activeLesson ? 'mate-' : 'opening-') + id, line);
         if ('group' in activeLesson) {
           // Keep the final position visible so players can study the escape squares.
           soundEngine.playCheckmate(preferences.soundEnabled);
-          if (!progression.solvedPuzzles.includes(`mate-${id}`)) {
-            onPuzzleSolved(`mate-${id}`, xpReward, diamondReward);
-          }
         } else {
-          soundEngine.playDiamondReward(preferences.soundEnabled);
+          soundEngine.playMove(preferences.soundEnabled);
           if (!masteredOpenings.includes(id)) {
             const nextMastered = [...masteredOpenings, id];
             setMasteredOpenings(nextMastered);
             saveMasteredOpenings(nextMastered, accountId);
-            onPuzzleSolved(`opening-${id}`, xpReward, diamondReward);
           }
         }
         return true;
@@ -468,6 +471,7 @@ export function PuzzlePage({
 
         if (mode === 'rush' && rushActive) {
           setRushCombo(0);
+          if (rushId.current) onPuzzleSolved(puzzle.id, [], { id: rushId.current, step: rushStep });
           const nextHearts = rushHearts - 1;
           setRushHearts(nextHearts);
           if (nextHearts <= 0) {
@@ -540,10 +544,11 @@ export function PuzzlePage({
             soundEngine.playCheckmate(preferences.soundEnabled);
           }
         } else {
-          soundEngine.playDiamondReward(preferences.soundEnabled);
+          soundEngine.playMove(preferences.soundEnabled);
         }
-        const repeat = progression.solvedPuzzles.includes(puzzle.id);
-        onPuzzleSolved(puzzle.id, repeat ? 0 : puzzle.xpReward, repeat ? 0 : puzzle.diamondReward);
+        const line = chessRef.current.history({ verbose: true }).map(move => move.lan);
+        if (mode !== 'rush') onPuzzleSolved(puzzle.id, line);
+        else if (rushId.current) onPuzzleSolved(puzzle.id, line, { id: rushId.current, step: rushStep });
 
         if (mode === 'rush' && rushActive) {
           const nextScore = rushScore + 1;
@@ -601,7 +606,6 @@ export function PuzzlePage({
       onPuzzleSolved,
       lessonStepIdx,
       lessonSteps.length,
-      progression.solvedPuzzles,
       preferences.reducedFx,
       preferences.soundEnabled,
       puzzle,
@@ -681,6 +685,7 @@ export function PuzzlePage({
                 aria-pressed={mode === 'practice'}
                 className="dash-chip mode-tab"
                 onClick={() => {
+                  rushStart.current++;
                   setMode('practice');
                   setRushActive(false);
                   setRushOver(false);
@@ -1140,7 +1145,7 @@ export function PuzzlePage({
               <section className="dash-card rush-card" aria-label="Puzzle Rush HUD">
                 <div className="dash-card-head">
                   <h2>
-                    <Flame /> Puzzle Rush · 3 Min
+                    <Flame /> Puzzle Rush · {rushId.current ? '3 Min' : 'Private practice'}
                   </h2>
                   <span className={'rush-timer' + (rushSeconds <= 15 ? ' danger' : '')}>
                     <Timer />
@@ -1185,6 +1190,7 @@ export function PuzzlePage({
                         type="button"
                         className="soft"
                         onClick={() => {
+                          rushStart.current++;
                           setMode('practice');
                           setRushOver(false);
                         }}
@@ -1218,13 +1224,13 @@ export function PuzzlePage({
               <>
                 <section className="dash-card">
                   <div className="dash-card-head">
-                    <h2>{puzzle.title}</h2>
+                    <h2>{puzzle === daily ? 'Daily · ' : ''}{puzzle.title}</h2>
                     <span className="dash-ready-pill">{puzzle.theme}</span>
                   </div>
                   <p className="puzzle-prompt">{puzzle.prompt}</p>
 
                   <div className="quest-rewards-row">
-                    {alreadySolved ? (
+                    {alreadySolved || !accountId || status === 'solved' ? (
                       <span className="quest-reward-chip">{status === 'solved' ? 'Solved' : 'Practice'}</span>
                     ) : (
                       <>
@@ -1329,7 +1335,7 @@ export function PuzzlePage({
                           onClick={() => loadPuzzle(idx)}
                         >
                           <span>
-                            <b>{item.title}</b>
+                            <b>{item === daily ? 'Daily · ' : ''}{item.title}</b>
                             <small>{item.theme}</small>
                           </span>
                           {done ? (

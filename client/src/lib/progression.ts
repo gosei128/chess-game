@@ -1,3 +1,4 @@
+import { QUEST_DEFS, getTodayKey, type QuestId } from '@arcade-chess/shared';
 import { playerKey, type Owner } from './playerStorage';
 import type { BoardThemeId, PennantFrameId, TrailFxId } from '@arcade-chess/shared';
 
@@ -122,64 +123,7 @@ export const SHOP_CATALOG: readonly ShopItem[] = [
   },
 ];
 
-export type QuestId =
-  | 'castle-early'
-  | 'knight-fork'
-  | 'piece-hunter'
-  | 'arena-victor'
-  | 'daily-puzzle';
-
-export interface QuestDef {
-  id: QuestId;
-  title: string;
-  desc: string;
-  target: number;
-  xp: number;
-  diamonds: number;
-}
-
-export const QUEST_DEFS: readonly QuestDef[] = [
-  {
-    id: 'castle-early',
-    title: 'Castle early',
-    desc: 'Castle your King within your first ten moves.',
-    target: 1,
-    xp: 75,
-    diamonds: 60,
-  },
-  {
-    id: 'knight-fork',
-    title: 'Knight fork',
-    desc: 'Attack two enemy pieces with a single Knight move.',
-    target: 1,
-    xp: 100,
-    diamonds: 85,
-  },
-  {
-    id: 'piece-hunter',
-    title: 'Piece hunter',
-    desc: 'Capture 10 opponent pieces across your matches.',
-    target: 10,
-    xp: 120,
-    diamonds: 100,
-  },
-  {
-    id: 'arena-victor',
-    title: 'Arena victor',
-    desc: 'Win 2 matches against King Simon or friends.',
-    target: 2,
-    xp: 150,
-    diamonds: 145,
-  },
-  {
-    id: 'daily-puzzle',
-    title: "Tactician's eye",
-    desc: 'Solve a Daily Tactical Puzzle from the Puzzles page.',
-    target: 1,
-    xp: 90,
-    diamonds: 90,
-  },
-];
+export { QUEST_DEFS, getTodayKey, type QuestId, type QuestDef } from '@arcade-chess/shared';
 
 export interface ProgressionState {
   ownedIds: string[];
@@ -194,13 +138,6 @@ export interface ProgressionState {
 const PROGRESSION_KEY = 'chess-arcade:progression:v1';
 
 const DEFAULT_OWNED = ['board-ivory', 'board-emerald', 'trail-cloud', 'frame-classic'];
-
-export function getTodayKey(now: Date = new Date()): string {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
 
 export const FRESH_QUEST_PROGRESS: Record<QuestId, number> = {
   'castle-early': 0,
@@ -219,6 +156,18 @@ export const DEFAULT_PROGRESSION: ProgressionState = {
   solvedPuzzles: [],
   puzzleStreak: 0,
 };
+
+/** Use the server's clock so a skewed device cannot skip or delay the reset. */
+export function scheduleQuestReset(
+  clock: { serverNow: number; nextResetAt: number },
+  onReset: (date: string) => void,
+) {
+  const timer = window.setTimeout(
+    () => onReset(getTodayKey(new Date(clock.nextResetAt))),
+    Math.max(0, clock.nextResetAt - clock.serverNow),
+  );
+  return () => window.clearTimeout(timer);
+}
 
 export function applyDailyReset(
   state: ProgressionState,

@@ -26,17 +26,3 @@ export const SERVER_CATALOG: ReadonlyMap<string, ServerCatalogItem> = new Map([
   ['frame-classic', { sku: 'frame-classic', category: 'frames', name: 'Royal Cloth', price: 0, currency: 'diamonds', tier: 'free' }],
   ['frame-champion', { sku: 'frame-champion', category: 'frames', name: 'Champion Gold Trim', price: 180, currency: 'diamonds', tier: 'free' }],
 ]);
-
-export interface ServerQuestReward {
-  id: string;
-  xp: number;
-  diamonds: number;
-}
-
-export const SERVER_QUESTS: ReadonlyMap<string, ServerQuestReward> = new Map([
-  ['castle-early', { id: 'castle-early', xp: 75, diamonds: 60 }],
-  ['knight-fork', { id: 'knight-fork', xp: 100, diamonds: 85 }],
-  ['piece-hunter', { id: 'piece-hunter', xp: 120, diamonds: 100 }],
-  ['arena-victor', { id: 'arena-victor', xp: 150, diamonds: 145 }],
-  ['daily-puzzle', { id: 'daily-puzzle', xp: 90, diamonds: 90 }],
-]);

@@ -1,10 +1,12 @@
 import type {
   AccountProfile,
-  AchievementUnlockPush,
   AuthCapabilities,
   AuthSessionResponse,
   LeaderboardEntry,
-  MatchOptions,
+  BotDifficulty,
+  PieceColor,
+  RewardReceipt,
+  RushAttempt,
   MatchSummary,
   PuzzleLeaderboardEntry,
   UserProgressSync,
@@ -118,27 +120,65 @@ export async function updateServerProfile(patch: {
   return status >= 200 && status < 300 && data?.account ? data.account : null;
 }
 
-export async function recordServerBotMatch(
-  outcome: 'win' | 'loss' | 'draw',
-  difficulty: MatchOptions['difficulty'],
-): Promise<{ account: AccountProfile; diamondsAwarded: number; botDelta: number } | null> {
-  const { status, data } = await apiJson<{
-    ok?: boolean;
-    account?: AccountProfile;
-    diamondsAwarded?: number;
-    botDelta?: number;
-  }>('/api/matches/bot', {
-    method: 'POST',
-    body: JSON.stringify({ outcome, difficulty }),
+export interface BotTurn {
+  id?: string;
+  openingId?: string | null;
+  player: PieceColor;
+  difficulty: BotDifficulty;
+  ply: number;
+  move?: string;
+}
+
+export interface RewardResponse {
+  ok: boolean;
+  account?: AccountProfile;
+  progress?: UserProgressSync;
+  receipt?: RewardReceipt;
+  duplicate?: boolean;
+  error?: string;
+}
+
+async function play<T>(url: string, payload: unknown) {
+  const { data } = await apiJson<T>(url, {
+    method: 'POST', body: JSON.stringify(payload), signal: AbortSignal.timeout(8000),
   });
-  if (status >= 200 && status < 300 && data?.account) {
-    return {
-      account: data.account,
-      diamondsAwarded: data.diamondsAwarded ?? 0,
-      botDelta: data.botDelta ?? 0,
-    };
+  return data;
+}
+
+// Retry transient transport failures with the original turn and account.
+// The server can replay the exact reply if it committed before the outage.
+async function botRequest<T>(url: string, turn: BotTurn) {
+  const viewer = currentViewer();
+  for (const delay of [0, 500, 1500, 3000]) {
+    if (delay) await new Promise(resolve => window.setTimeout(resolve, delay));
+    if (currentViewer().revision !== viewer.revision) return null;
+    const { status, data } = await apiJson<T>(url, {
+      method: 'POST', body: JSON.stringify(turn), signal: AbortSignal.timeout(6000),
+    });
+    if (status && status < 500) return data;
   }
   return null;
+}
+
+export async function nextBotMove(turn: BotTurn) {
+  const res = await botRequest<{ id: string; move: string }>('/api/matches/bot/move', turn);
+  return res?.move ? res : null;
+}
+
+export async function startServerRush() {
+  const res = await play<{ attempt?: RushAttempt }>('/api/rush/start', {});
+  return res?.attempt ?? null;
+}
+
+export function recordServerBotMatch(turn: BotTurn) {
+  return botRequest<RewardResponse>('/api/matches/bot', turn);
+}
+
+export async function submitPuzzle(puzzleId: string, moves: string[], rush?: { id: string; step: number }) {
+  const response = await play<RewardResponse>(rush ? '/api/rush/answer' : '/api/puzzles/solve',
+    { puzzleId, moves, ...rush });
+  if (response?.ok) invalidateQueryCache('lb:puzzles');
+  return response;
 }
 
 export async function purchaseServerShopItem(
@@ -157,21 +197,8 @@ export async function purchaseServerShopItem(
   return { ok: false, error: data?.error ?? 'Purchase could not be completed.' };
 }
 
-export async function claimServerQuest(
-  questId: string,
-  dateKey: string,
-): Promise<{ ok: boolean; account?: AccountProfile; error?: string }> {
-  const { status, data } = await apiJson<{ ok?: boolean; account?: AccountProfile; error?: string }>(
-    '/api/quests/claim',
-    {
-      method: 'POST',
-      body: JSON.stringify({ questId, dateKey }),
-    },
-  );
-  if (status >= 200 && status < 300 && data?.ok && data.account) {
-    return { ok: true, account: data.account };
-  }
-  return { ok: false, error: data?.error ?? 'Quest claim failed.' };
+export function claimServerQuest(questId: string, dateKey: string) {
+  return play<RewardResponse>('/api/quests/claim', { questId, dateKey });
 }
 
 export async function fetchLiveLeaderboard(
@@ -229,48 +256,12 @@ export async function fetchServerProgress(): Promise<UserProgressSync | null> {
 }
 
 export async function saveServerProgress(
-  patch: Partial<UserProgressSync>,
-): Promise<{
-  ok: boolean;
-  progress?: UserProgressSync;
-  newlyUnlocked?: AchievementUnlockPush[];
-  account?: AccountProfile;
-}> {
-  const { status, data } = await apiJson<{
-    ok?: boolean;
-    progress?: UserProgressSync;
-    newlyUnlocked?: AchievementUnlockPush[];
-    account?: AccountProfile;
-  }>('/api/progress', {
-    method: 'POST',
-    body: JSON.stringify(patch),
+  patch: Pick<UserProgressSync, 'pieceSet' | 'boardTheme' | 'equippedOpeningId'>,
+): Promise<boolean> {
+  const { status, data } = await apiJson<{ ok: boolean }>('/api/progress', {
+    method: 'POST', body: JSON.stringify(patch),
   });
-  if (status >= 200 && status < 300 && data?.ok) {
-    return {
-      ok: true,
-      progress: data.progress,
-      newlyUnlocked: data.newlyUnlocked ?? [],
-      account: data.account,
-    };
-  }
-  return { ok: false };
-}
-
-export async function triggerAchievementEvent(
-  eventId: 'trap-master' | 'gm-slayer' | 'quick-mate' | 'bo3-comeback',
-): Promise<{ ok: boolean; unlocked?: AchievementUnlockPush | null; account?: AccountProfile | null }> {
-  const { status, data } = await apiJson<{
-    ok?: boolean;
-    unlocked?: AchievementUnlockPush | null;
-    account?: AccountProfile | null;
-  }>('/api/achievements/event', {
-    method: 'POST',
-    body: JSON.stringify({ eventId }),
-  });
-  if (status >= 200 && status < 300 && data?.ok) {
-    return { ok: true, unlocked: data.unlocked ?? null, account: data.account ?? null };
-  }
-  return { ok: false };
+  return status === 200 && data?.ok === true;
 }
 
 export async function fetchPuzzleLeaderboard(force = false): Promise<PuzzleLeaderboardEntry[]> {

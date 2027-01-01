@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
-import { getSeatColor } from '@arcade-chess/shared';
+import { evaluateBoard, getSeatColor, KING_RATINGS } from '@arcade-chess/shared';
 import { TACTICAL_PUZZLES, solvesPuzzleStep, remainingRushSeconds } from './puzzles';
 import { chooseBotMove, evaluatePosition } from './botEngine';
 import {
@@ -62,10 +62,18 @@ describe('Tactical Puzzles integrity', () => {
   });
 });
 
-describe('Bot Engine tactics & legality', () => {
-  it('finds forced Mate-in-1 on Medium and Hard difficulties', () => {
+describe('Bot Engine tactics, 400+ Elo ladder & legality', () => {
+  it('calibrates KING_RATINGS starting at 400 Elo and climbing to 2200 Elo', () => {
+    expect(KING_RATINGS.Easy).toBe(400);
+    expect(KING_RATINGS.Medium).toBe(900);
+    expect(KING_RATINGS.Hard).toBe(1400);
+    expect(KING_RATINGS.Master).toBe(1800);
+    expect(KING_RATINGS.Grandmaster).toBe(2200);
+  });
+
+  it('finds forced Mate-in-1 across Easy (400), Medium (900), and Hard (1400)', () => {
     const backRankFen = '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1';
-    for (const diff of ['Medium', 'Hard'] as const) {
+    for (const diff of ['Easy', 'Medium', 'Hard'] as const) {
       const move = chooseBotMove(backRankFen, diff);
       expect(move).not.toBeNull();
       expect(move!.from).toBe('d1');
@@ -73,9 +81,27 @@ describe('Bot Engine tactics & legality', () => {
     }
   });
 
+  it('avoids allowing immediate opponent Mate-in-1 on Easy (400)', () => {
+    const fen = '4r1k1/5ppp/8/8/8/8/5PPP/5RK1 w - - 0 1';
+    for (let i = 0; i < 20; i++) {
+      const move = chooseBotMove(fen, 'Easy');
+      expect(move).not.toBeNull();
+      const sim = new Chess(fen);
+      sim.move({ from: move!.from, to: move!.to, promotion: move!.promotion });
+      const oppHasMate = sim.moves().some((san) => san.endsWith('#'));
+      expect(oppHasMate).toBe(false);
+    }
+  });
+
+  it('rewards driving the enemy king to the edge in winning endgames', () => {
+    const enemyCentered = new Chess('8/8/8/4k3/8/4K3/3Q4/8 w - - 0 1');
+    const enemyCornered = new Chess('7k/8/5K2/8/8/8/3Q4/8 w - - 0 1');
+    expect(evaluateBoard(enemyCornered, 'w')).toBeGreaterThan(evaluateBoard(enemyCentered, 'w'));
+  });
+
   it('always returns a legal move from the starting position across all difficulties', () => {
     const startFen = new Chess().fen();
-    for (const diff of ['Easy', 'Medium', 'Hard'] as const) {
+    for (const diff of ['Easy', 'Medium', 'Hard', 'Master', 'Grandmaster'] as const) {
       const move = chooseBotMove(startFen, diff);
       expect(move).not.toBeNull();
       const check = new Chess(startFen);

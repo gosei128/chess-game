@@ -298,3 +298,44 @@ export function computeCapturedSummary(chess: Chess): CapturedSummary {
     materialDiff: whiteMaterial - blackMaterial,
   };
 }
+
+const KNIGHT_OFFSETS: ReadonlyArray<[number, number]> = [
+  [-2, -1],
+  [-2, 1],
+  [-1, -2],
+  [-1, 2],
+  [1, -2],
+  [1, 2],
+  [2, -1],
+  [2, 1],
+];
+
+/**
+ * Detects whether a Knight that just landed on `square` forks 2+ enemy high-value pieces
+ * (King, Queen, Rook, Bishop, or Knight).
+ */
+export function detectKnightForkTargets(
+  chess: Chess,
+  square: Square,
+  attackerColor: PieceColor,
+): Square[] {
+  const fileIdx = square.charCodeAt(0) - 97;
+  const rankIdx = Number(square[1]) - 1;
+  const enemyColor: PieceColor = attackerColor === 'w' ? 'b' : 'w';
+  const targets: Square[] = [];
+
+  for (const [df, dr] of KNIGHT_OFFSETS) {
+    const nf = fileIdx + df;
+    const nr = rankIdx + dr;
+    if (nf < 0 || nf > 7 || nr < 0 || nr > 7) continue;
+    const targetSq = `${String.fromCharCode(97 + nf)}${nr + 1}` as Square;
+    const piece = chess.get(targetSq);
+    if (!piece || piece.color !== enemyColor) continue;
+    const val = PIECE_VALUES[piece.type as PieceType];
+    if (piece.type === 'k' || val >= 3) {
+      targets.push(targetSq);
+    }
+  }
+
+  return targets.length >= 2 ? targets : [];
+}

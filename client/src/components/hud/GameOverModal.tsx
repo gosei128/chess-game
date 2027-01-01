@@ -59,6 +59,8 @@ interface Props {
   eloDelta?: number | null;
   rated?: boolean;
   reconnectMessage?: string;
+  waiting?: boolean;
+  secondShot?: { move: number; show: () => void };
   isGuest?: boolean;
   opponentUserId?: string | null;
   opponentIsRegistered?: boolean;
@@ -90,6 +92,8 @@ export function GameOverModal({
   eloDelta,
   rated,
   reconnectMessage,
+  waiting,
+  secondShot,
   isGuest = false,
   opponentUserId = null,
   opponentIsRegistered = false,
@@ -338,12 +342,18 @@ export function GameOverModal({
 
         {/* Compact 2-Row Action Dock */}
         <div className="trophy-actions">
+          {secondShot && (
+            <button type="button" className="shot-offer" onClick={secondShot.show}>
+              <span>Simon · “You had me on move {secondShot.move}.”</span>
+              <strong>Take another shot →</strong>
+            </button>
+          )}
           <div className={'trophy-primary-row' + (!forfeited && hasReview ? ' split' : '')}>
             {!forfeited && (
               <button
                 type="button"
                 className="primary"
-                disabled={ready || !!reconnectMessage}
+                disabled={ready || waiting}
                 onClick={onContinue}
               >
                 {ready ? (

@@ -1,3 +1,5 @@
+import Database from 'better-sqlite3';
+import { presenceHub } from './presence.js';
 import { randomBytes, randomInt } from 'node:crypto';
 import type { Server as HttpServer } from 'node:http';
 import { Chess } from 'chess.js';
@@ -20,10 +22,12 @@ import {
   type Seat,
   type UserKind,
 } from '@arcade-chess/shared';
-import { getSessionTokenFromHeader } from './auth.js';
-import type { AccountStore } from './store.js';
+import type { RoomSnapshot, StoredRoom } from './roomStorage.js';
+import { getSessionTokenFromHeader, hashSessionToken } from './auth.js';
+import type { AccountStore, OnlineMatchInput } from './store.js';
 
 const GRACE_MS = 45_000;
+const RESTART_GRACE_MS = 120_000;
 const MAX_LAG_COMP_MS = 150;
 const MAX_ACTIVE_ROOMS = 200;
 const IDLE_WAITING_TTL_MS = 15 * 60_000;
@@ -36,6 +40,9 @@ export interface RoomMetrics {
   seatedPlayers: number;
   spectators: number;
   queuedPlayers: number;
+  recoveringRooms: number;
+  recoveredRooms: number;
+  failedRoomSaves: number;
 }
 
 export interface AttachedRoomsHandle {
@@ -72,7 +79,9 @@ export class Duel {
   seriesPlies = 0;
   pool: 'bullet' | 'blitz' | 'series' | 'friend';
   lastTick = Date.now();
-  private chargedThisTurn = 0;
+  chargedThisTurn = 0;
+  roomId = randomBytes(16).toString('hex');
+  recoveryTimer?: ReturnType<typeof setTimeout>;
   lastActivity = Date.now();
   disconnected = new Set<Seat>();
   seatSockets: Partial<Record<Seat, string>> = {};
@@ -81,6 +90,7 @@ export class Duel {
     randomBytes(16).toString('hex'),
     randomBytes(16).toString('hex'),
   ];
+  resumeHashes: [string, string] = [hashSessionToken(this.resumeTokens[0]), hashSessionToken(this.resumeTokens[1])];
   closeTimers: Partial<Record<Seat, ReturnType<typeof setTimeout>>> = {};
   private deadlines: Partial<Record<Seat, number>> = {};
 
@@ -121,6 +131,75 @@ export class Duel {
     };
   }
 
+  snapshot(): RoomSnapshot {
+    return {
+      version: 1,
+      roomId: this.roomId,
+      state: this.state,
+      pool: this.pool,
+      seriesPlies: this.seriesPlies,
+      lastActivity: this.lastActivity,
+      chargedThisTurn: this.chargedThisTurn,
+      resumeHashes: this.resumeHashes,
+    };
+  }
+
+  static restore(json: string, row?: StoredRoom) {
+    const saved = JSON.parse(json) as RoomSnapshot;
+    const s = saved.state;
+    const validCounter = (n: number) => Number.isSafeInteger(n) && n >= 0;
+    if (saved.version !== 1 || !/^[a-f0-9]{32}$/.test(saved.roomId) ||
+        !/^[A-Z2-9]{6}$/.test(s.code) || (row && row.code !== s.code) ||
+        !['bullet', 'blitz', 'series', 'friend'].includes(saved.pool) ||
+        !Array.isArray(s.names) || ![1, 2].includes(s.names.length) ||
+        s.playerIds?.length !== s.names.length || !s.playerIds.every(id => typeof id === 'string') ||
+        saved.resumeHashes.length !== 2 || !saved.resumeHashes.every(hash => /^[a-f0-9]{64}$/.test(hash)) ||
+        !validCounter(saved.seriesPlies) || !validCounter(saved.lastActivity) ||
+        !validCounter(s.seq ?? 0) || !validCounter(s.matchId) || !validCounter(s.round) ||
+        !Array.isArray(s.moves) || s.wins.length !== 2 || !s.wins.every(n => validCounter(n) && n <= 2) ||
+        (s.result !== null && (!['w', 'b', 'draw'].includes(s.result.winner) || typeof s.result.reason !== 'string')) ||
+        (s.settlement && !s.result) ||
+        s.ready.length !== 2 || typeof s.options.series !== 'boolean' ||
+        ![0, 60, 180, 300, 600].includes(s.options.seconds) ||
+        (s.recoveryUntil !== undefined && !validCounter(s.recoveryUntil))) {
+      throw new Error('Invalid room data');
+    }
+    const duel = new Duel(s.code, s.names[0], s.options, s.champions[0]);
+    // Replaying the legal line retains castling, en passant and repetition
+    // history. Do not call move() here: it charges increments and settles games.
+    for (const move of s.moves) {
+      if (duel.game.isGameOver()) throw new Error('Move after game end');
+      duel.game.move(move);
+    }
+    if (!s.result && duel.game.isGameOver()) throw new Error('Missing game result');
+    if (s.result?.reason === 'checkmate' && (!duel.game.isCheckmate() || s.result.winner === duel.game.turn())) {
+      throw new Error('Invalid checkmate');
+    }
+    if (row) s.clocks = [row.whiteMs, row.blackMs];
+    duel.chargedThisTurn = row?.charged ?? saved.chargedThisTurn;
+    if (s.clocks.length !== 2 || !s.clocks.every(validCounter) || !validCounter(duel.chargedThisTurn)) {
+      throw new Error('Invalid room clocks');
+    }
+    duel.roomId = saved.roomId;
+    duel.resumeHashes = saved.resumeHashes;
+    duel.lastActivity = saved.lastActivity;
+    duel.pool = saved.pool;
+    duel.seriesPlies = saved.seriesPlies;
+    duel.state = s;
+    s.spectators = 0;
+    delete s.forfeitAt;
+    return duel;
+  }
+
+  get gameKey() {
+    return this.roomId + ':' + this.state.matchId;
+  }
+
+  get idleLimit() {
+    return this.state.names.length < 2 ? IDLE_WAITING_TTL_MS
+      : this.state.result ? IDLE_FINISHED_TTL_MS : IDLE_ACTIVE_TTL_MS;
+  }
+
   onFinished?: (result: GameResult) => void;
 
   color(seat: Seat) {
@@ -150,7 +229,7 @@ export class Duel {
 
   forfeit(leaver: Seat): boolean {
     const s = this.state;
-    if (!isOpenRatedSeries(s) && !isOpenRatedSingle(s)) return false;
+    if (s.recoveryUntil || (!isOpenRatedSeries(s) && !isOpenRatedSingle(s))) return false;
     // A finished round has its own history, rewards and idempotency key.
     // Record a between-round departure separately without replaying that game.
     if (s.result) this.startNextGame();
@@ -283,6 +362,8 @@ export class Duel {
     s.moves = [];
     s.result = null;
     s.ratingDeltas = null;
+    delete s.rewards;
+    delete s.settlement;
     s.ready.fill(false);
   }
 
@@ -311,13 +392,18 @@ export class Duel {
     if (this.state.away !== null) this.lastTick = Date.now();
     this.clearCloseTimer(seat);
     this.disconnected.delete(seat);
-    const away = this.state.result?.reason === 'forfeit' ? null : this.disconnected.values().next().value ?? null;
+    if (!this.disconnected.size && this.state.recoveryUntil) {
+      clearTimeout(this.recoveryTimer);
+      delete this.state.recoveryUntil;
+    }
+    const away = this.disconnected.values().next().value ?? null;
     this.state.away = away;
     this.state.forfeitAt = away == null ? undefined : this.deadlines[away];
     this.touch();
   }
 
   clearAllTimers() {
+    clearTimeout(this.recoveryTimer);
     this.clearCloseTimer(0);
     this.clearCloseTimer(1);
   }
@@ -346,9 +432,16 @@ function poolForQuickMatch(options: MatchOptions): 'bullet' | 'blitz' | 'series'
   return 'blitz';
 }
 
-export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = GRACE_MS): AttachedRoomsHandle {
+export function attachRooms(
+  server: HttpServer, store?: AccountStore, graceMs = GRACE_MS, recoveryMs = RESTART_GRACE_MS,
+): AttachedRoomsHandle {
   const rooms = new Map<string, Duel>();
   const matchQueue: QueueEntry[] = [];
+  const unsaved = new Set<Duel>();
+  const pendingDeletes = new Set<string>();
+  let recoveredRooms = 0;
+  let failedRoomSaves = 0;
+  let stopping = false;
   const io = new Server(server, {
     path: '/duel',
     serveClient: false,
@@ -357,7 +450,7 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
     pingInterval: 10_000,
     pingTimeout: 8_000,
     perMessageDeflate: { threshold: 1024 },
-    connectionStateRecovery: { maxDisconnectionDuration: graceMs },
+    connectionStateRecovery: { maxDisconnectionDuration: graceMs, skipMiddlewares: false },
   });
 
   // Authenticate every WebSocket handshake from its HttpOnly session cookie.
@@ -382,6 +475,12 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
     next();
   });
 
+  const retries = new Set<ReturnType<typeof setTimeout>>();
+  function cancelRetries() {
+    for (const timer of retries) clearTimeout(timer);
+    retries.clear();
+  }
+
   function wireStoreHooks(duel: Duel) {
     if (!store) return;
     duel.onFinished = (result) => {
@@ -389,8 +488,13 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
       if (!ids || ids.length < 2) return;
       const whiteSeat: Seat = duel.color(0) === 'w' ? 0 : 1;
       const blackSeat: Seat = whiteSeat === 0 ? 1 : 0;
-      const updated = store.recordOnlineMatch({
-        idempotencyKey: `${duel.state.code}:${duel.state.matchId}:${duel.state.round}`,
+      const matchId = duel.state.matchId;
+      const input: OnlineMatchInput = {
+        idempotencyKey: duel.gameKey,
+        history: duel.game.history({ verbose: true }),
+        comeback: duel.state.options.series && result.reason !== 'forfeit' &&
+          duel.state.firstWinner !== undefined && duel.state.wins[duel.state.firstWinner] !== 2 &&
+          duel.state.wins.includes(2),
         pool: duel.pool,
         rated: Boolean(duel.state.rated),
         // finish() has already counted the point. The winner of the deciding
@@ -408,8 +512,54 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
         reason: result.reason,
         plyCount: duel.state.moves.length,
         pgn: duel.game.pgn(),
-      });
-      if (updated) {
+      };
+
+      // A write can fail after both players have already finished. Retry the
+      // frozen game even if a rematch starts, without overwriting its state.
+      const settle = (attempt: number) => {
+        const current = duel.state.matchId === matchId && rooms.get(duel.state.code) === duel;
+        let updated;
+        try {
+          if (current) {
+            duel.state.settlement = 'retrying';
+            save(duel);
+          }
+          updated = store.recordOnlineMatch(input);
+          store.rooms.settled(input.idempotencyKey);
+        } catch (error) {
+          if (!(error instanceof Database.SqliteError)) throw error;
+          console.error('Match settlement failed', input.idempotencyKey, error.code);
+          const retry = attempt < 3;
+          if (current) {
+            duel.state.settlement = retry ? 'retrying' : 'failed';
+            if (!retry) publish(duel);
+          }
+          if (retry) {
+            const timer = setTimeout(() => {
+              retries.delete(timer);
+              settle(attempt + 1);
+            }, 500 * 2 ** attempt);
+            timer.unref();
+            retries.add(timer);
+          }
+          return;
+        }
+        if (!updated) return;
+        for (const { userId, achievement } of updated.unlocks) {
+          presenceHub.notifyAchievementUnlocked(userId, achievement);
+        }
+        if (!current) {
+          // An older round can settle while a rematch is in progress.
+          const live = rooms.get(duel.state.code);
+          if (live?.roomId === duel.roomId && !live.state.result && live.state.playerIds) {
+            live.state.ratings = live.state.playerIds.map(id => store.getRating(id));
+            publish(live);
+          }
+          return;
+        }
+        delete duel.state.settlement;
+        duel.state.rewards = whiteSeat === 0
+          ? [updated.whiteReward, updated.blackReward] : [updated.blackReward, updated.whiteReward];
         const ratingsBySeat: [number, number] = [0, 0];
         const deltasBySeat: [number, number] = [0, 0];
         ratingsBySeat[whiteSeat] = updated.whiteAfter;
@@ -418,7 +568,9 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
         deltasBySeat[blackSeat] = updated.deltaBlack;
         duel.state.ratings = ratingsBySeat;
         duel.state.ratingDeltas = updated.ratedApplied ? deltasBySeat : null;
-      }
+        if (attempt) publish(duel);
+      };
+      settle(0);
     };
   }
 
@@ -426,7 +578,7 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
     let key: string;
     do {
       key = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
-    } while (rooms.has(key));
+    } while (rooms.has(key) || pendingDeletes.has(key));
     return key;
   }
 
@@ -455,10 +607,48 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
     return true;
   }
 
+  function save(room: Duel) {
+    const expiry = room.state.recoveryUntil ?? room.lastActivity + room.idleLimit;
+    store?.rooms.save(room.snapshot(), expiry);
+  }
+
+  function checkpoint(room: Duel) {
+    try {
+      save(room);
+      unsaved.delete(room);
+      return true;
+    } catch (error) {
+      if (!(error instanceof Database.SqliteError)) throw error;
+      if (!unsaved.has(room)) {
+        console.error('Room checkpoint failed', room.state.code, error.code);
+        failedRoomSaves++;
+        unsaved.add(room);
+      }
+      return false;
+    }
+  }
+
+  function forget(code: string) {
+    try {
+      store?.rooms.remove(code);
+      pendingDeletes.delete(code);
+    } catch (error) {
+      if (!(error instanceof Database.SqliteError)) throw error;
+      if (!pendingDeletes.has(code)) {
+        console.error('Room removal failed', code, error.code);
+        failedRoomSaves++;
+        pendingDeletes.add(code);
+      }
+    }
+  }
+
   function publish(room: Duel) {
     room.state.seq = (room.state.seq ?? 0) + 1;
     room.state.serverTime = Date.now();
+    // A move is only visible and acknowledged after its checkpoint commits.
+    if (!checkpoint(room)) return false;
     io.to(room.state.code).emit('state', room.state);
+    return true;
   }
 
   function destroyRoom(code: string, reasonMessage?: string) {
@@ -466,6 +656,8 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
     if (!duel) return;
     duel.clearAllTimers();
     rooms.delete(code);
+    unsaved.delete(duel);
+    forget(code);
     if (reasonMessage) {
       io.to(code).emit('problem', reasonMessage);
     }
@@ -474,9 +666,11 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
 
   function getMetrics(): RoomMetrics {
     let seatedPlayers = 0;
+    let recoveringRooms = 0;
     let spectators = 0;
     let liveMatches = 0;
     for (const duel of rooms.values()) {
+      if (duel.state.recoveryUntil) recoveringRooms++;
       seatedPlayers += Math.max(0, duel.state.names.length - duel.disconnected.size);
       spectators += duel.spectatorIds.size;
       if (duel.state.names.length === 2 && !duel.state.result && duel.state.away === null) {
@@ -485,6 +679,9 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
     }
     return {
       activeRooms: liveMatches,
+      recoveringRooms,
+      recoveredRooms,
+      failedRoomSaves,
       seatedPlayers,
       spectators,
       queuedPlayers: matchQueue.length,
@@ -620,8 +817,35 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
   const queueSweeper = setInterval(sweepMatchQueue, 2_000);
   queueSweeper.unref();
 
+  let nextClockSave = Date.now() + 1000;
   const ticker = setInterval(() => {
-    for (const room of rooms.values()) if (room.tick()) publish(room);
+    const now = Date.now();
+    const saveClocks = store && now >= nextClockSave;
+    const clocks: Array<[number, number, number, string]> = [];
+    for (const room of rooms.values()) {
+      if (unsaved.has(room)) {
+        room.lastTick = now;
+        publish(room);
+      } else if (room.tick()) {
+        publish(room);
+      } else if (saveClocks) {
+        const s = room.state;
+        if (!s.result && s.away === null && s.moves.length && getRoundSeconds(s.options, s.round)) {
+          clocks.push([s.clocks[0], s.clocks[1], room.chargedThisTurn, s.code]);
+        }
+      }
+    }
+    if (saveClocks) {
+      nextClockSave = now + 1000;
+      for (const code of pendingDeletes) forget(code);
+      try {
+        store.rooms.saveClocks(clocks);
+      } catch (error) {
+        if (!(error instanceof Database.SqliteError)) throw error;
+        failedRoomSaves++;
+        console.error('Clock checkpoint failed', error.code);
+      }
+    }
   }, 250);
   ticker.unref();
 
@@ -630,21 +854,66 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
     const now = Date.now();
     for (const [code, duel] of rooms.entries()) {
       const idleMs = now - duel.lastActivity;
-      const isWaiting = duel.state.names.length < 2;
-      const isFinished = duel.state.result !== null;
-      const ttl = isWaiting
-        ? IDLE_WAITING_TTL_MS
-        : isFinished
-          ? IDLE_FINISHED_TTL_MS
-          : IDLE_ACTIVE_TTL_MS;
-      if (idleMs > ttl) {
+      if (!duel.state.recoveryUntil && idleMs > duel.idleLimit) {
         destroyRoom(code, 'Room expired due to inactivity.');
       }
     }
   }, 60_000);
   gcTimer.unref();
 
+  function restoreRooms() {
+    if (!store) return;
+    const now = Date.now();
+    const active = new Map<string, Duel>();
+    for (const row of store.rooms.load(now)) {
+      let duel: Duel;
+      try {
+        duel = Duel.restore(row.snapshot, row);
+      } catch {
+        console.error('Skipping invalid room checkpoint', row.code);
+        forget(row.code);
+        continue;
+      }
+      const s = duel.state;
+      duel.disconnected = new Set(s.names.length === 1 ? [0] : [0, 1]);
+      s.away = 0;
+      // Keep the original deadline if a deployment restarts twice.
+      s.recoveryUntil ??= now + recoveryMs;
+      rooms.set(s.code, duel);
+      active.set(duel.gameKey, duel);
+      wireStoreHooks(duel);
+      duel.recoveryTimer = setTimeout(() => {
+        if (rooms.get(s.code) !== duel || !s.recoveryUntil) return;
+        destroyRoom(s.code, 'The reconnect window ended. No forfeit was recorded.');
+      }, Math.max(0, s.recoveryUntil - Date.now()));
+      duel.recoveryTimer.unref();
+      // If a result committed just before the crash, saving its pending
+      // snapshot requeues it. Its game key will recover the original receipt.
+      checkpoint(duel);
+    }
+
+    // Preserve finish order, including earlier rounds with an active rematch.
+    for (const pending of store.rooms.pending()) {
+      let duel = active.get(pending.key);
+      if (!duel) {
+        try {
+          duel = Duel.restore(pending.snapshot);
+        } catch {
+          console.error('Invalid pending game retained for inspection', pending.key);
+          continue;
+        }
+        wireStoreHooks(duel);
+      }
+      if (duel.gameKey !== pending.key || !duel.state.result) continue;
+      duel.onFinished?.(duel.state.result);
+      if (active.has(pending.key)) checkpoint(duel);
+    }
+  }
+
+  restoreRooms();
+
   server.once('close', () => {
+    cancelRetries();
     clearInterval(queueSweeper);
     clearInterval(ticker);
     clearInterval(gcTimer);
@@ -662,7 +931,7 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
     let isSpectator = Boolean(socket.data.spectator);
 
     if (room && socket.recovered && !isSpectator) {
-      if (room.seatSockets[seat] !== socket.id) {
+      if (room.seatSockets[seat] !== socket.id || room.state.playerIds?.[seat] !== socket.data.userId) {
         socket.disconnect();
         return;
       }
@@ -671,19 +940,24 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
       publish(room);
     }
 
-    function enterSeat(duel: Duel, id: Seat) {
+    function enterSeat(duel: Duel, id: Seat, token = duel.resumeTokens[id]) {
       room = duel;
       seat = id;
       duel.seatSockets[id] = socket.id;
+      // A waiting room restored with just the host has never issued its second
+      // token. Bind the actual token handed to each seat before checkpointing.
+      duel.resumeHashes[id] = hashSessionToken(token);
       isSpectator = false;
+      const recovering = Boolean(duel.state.recoveryUntil);
       duel.resumeSeat(id);
+      if (recovering && !duel.state.recoveryUntil) recoveredRooms++;
       socket.data.code = duel.state.code;
       socket.data.seat = id;
       socket.data.spectator = false;
       socket.join(duel.state.code);
       socket.emit('seat', id);
       socket.emit('spectator', false);
-      socket.emit('resumeToken', { code: duel.state.code, token: duel.resumeTokens[id] });
+      socket.emit('resumeToken', { code: duel.state.code, token });
       publish(duel);
     }
 
@@ -706,8 +980,10 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
       if (!room || isSpectator || room.seatSockets[seat] !== socket.id || rooms.get(room.state.code) !== room) {
         return ack({ ok: false, reason: 'room-not-ready' });
       }
-      if (room.tick()) publish(room);
-      else socket.emit('state', { ...room.state, serverTime: Date.now() });
+      if (unsaved.has(room) && !publish(room)) return ack({ ok: false, reason: 'save-failed' });
+      if (room.tick()) {
+        if (!publish(room)) return ack({ ok: false, reason: 'save-failed' });
+      } else socket.emit('state', { ...room.state, serverTime: Date.now() });
       ack({ ok: true, seq: room.state.seq });
     });
 
@@ -731,17 +1007,22 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
           ack?.({ ok: false, reason: 'room-not-found' });
           return fail('Your previous room has ended. Start a new match from the hub.');
         }
+        const hash = hashSessionToken(token);
         const matchedSeat: Seat | null =
-          duel.resumeTokens[0] === token
+          duel.resumeHashes[0] === hash
             ? 0
-            : duel.resumeTokens[1] === token && duel.state.names.length > 1
+            : duel.resumeHashes[1] === hash && duel.state.names.length > 1
               ? 1
               : null;
-        if (matchedSeat === null) {
+        if (matchedSeat === null || duel.state.playerIds?.[matchedSeat] !== socket.data.userId) {
           ack?.({ ok: false, reason: 'invalid-token' });
           return fail('Unable to resume that seat. Rejoin with the room code.');
         }
-        enterSeat(duel, matchedSeat);
+        if (duel.state.recoveryUntil && Date.now() >= duel.state.recoveryUntil) {
+          ack?.({ ok: false, reason: 'room-not-found' });
+          return fail('The reconnect window ended. No forfeit was recorded.');
+        }
+        enterSeat(duel, matchedSeat, token);
         ack?.({ ok: true, seq: duel.state.seq });
       },
     );
@@ -937,6 +1218,10 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
           return;
         }
         const s = room.state;
+        if (s.recoveryUntil || unsaved.has(room)) {
+          ack?.({ ok: false, reason: s.recoveryUntil ? 'recovering' : 'save-failed' });
+          return;
+        }
         if (room.tick()) {
           publish(room);
           ack?.({ ok: false, reason: 'timeout', seq: s.seq });
@@ -1019,14 +1304,14 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
           return;
         }
 
-        publish(room);
-        ack?.({ ok: true, seq: room.state.seq });
+        if (publish(room)) ack?.({ ok: true, seq: room.state.seq });
+        else ack?.({ ok: false, reason: 'save-failed' });
       },
     );
 
     socket.on('disconnect', (reason) => {
       removeFromQueue(socket.id);
-      if (!room) return;
+      if (stopping || !room) return;
       const duel = room;
       const code = duel.state.code;
       // Server shutdown, expiry and replaced seats are not player departures.
@@ -1040,6 +1325,15 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
       if (duel.seatSockets[seat] !== socket.id) return;
       duel.tick();
       duel.disconnected.add(seat);
+      if (duel.state.recoveryUntil) {
+        if (reason === 'client namespace disconnect') {
+          destroyRoom(code, 'The other player left during recovery. No forfeit was recorded.');
+        } else {
+          duel.state.away = seat;
+          publish(duel);
+        }
+        return;
+      }
       if (duel.state.result?.reason === 'forfeit') {
         if (duel.disconnected.size === 2) destroyRoom(code);
         return;
@@ -1074,12 +1368,20 @@ export function attachRooms(server: HttpServer, store?: AccountStore, graceMs = 
     hasOpenRoomOwnedBy,
     hasWaitingRoom,
     async close() {
+      stopping = true;
+      cancelRetries();
       clearInterval(queueSweeper);
       clearInterval(ticker);
       clearInterval(gcTimer);
-      for (const code of Array.from(rooms.keys())) {
-        destroyRoom(code, 'Server restarting — please start a new room in a moment.');
+      // Let the transport close naturally. A namespace disconnect or problem
+      // would make the browser stop reconnecting and discard its seat token.
+      for (const duel of rooms.values()) {
+        duel.clearAllTimers();
+        if (!unsaved.has(duel)) duel.tick();
+        checkpoint(duel);
       }
+      cancelRetries();
+      rooms.clear();
       await new Promise<void>((resolve) => io.close(() => resolve()));
     },
   };

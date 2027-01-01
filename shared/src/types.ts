@@ -1,3 +1,5 @@
+import type { QuestId } from './quests.js';
+
 export type PieceColor = 'w' | 'b';
 export type PieceType = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
@@ -107,11 +109,11 @@ export type BotDifficulty = 'Easy' | 'Medium' | 'Hard' | 'Master' | 'Grandmaster
 
 /** Practice ratings shared by the lobby and the isolated bot Elo pool. */
 export const KING_RATINGS: Record<BotDifficulty, number> = {
-  Easy: 950,
-  Medium: 1200,
-  Hard: 1450,
-  Master: 1750,
-  Grandmaster: 2050,
+  Easy: 400,
+  Medium: 900,
+  Hard: 1400,
+  Master: 1800,
+  Grandmaster: 2200,
 };
 
 export interface MatchOptions {
@@ -157,6 +159,8 @@ export interface RoomState {
   playerIds?: string[];
   playerKinds?: UserKind[];
   ratings?: number[];
+  rewards?: [RewardReceipt | null, RewardReceipt | null];
+  settlement?: 'retrying' | 'failed';
   ratingDeltas?: [number, number] | null;
   rated?: boolean;
   matchId: number;
@@ -173,6 +177,8 @@ export interface RoomState {
   ready: boolean[];
   away: Seat | null;
   forfeitAt?: number;
+  /** Server restart grace period. No clock or forfeit until all seats return. */
+  recoveryUntil?: number;
   spectators?: number;
   seq?: number;
   serverTime?: number;
@@ -408,7 +414,23 @@ export interface AchievementUnlockPush {
   unlockedAt: number;
 }
 
+export interface RewardReceipt {
+  id: string;
+  xp: number;
+  diamonds: number;
+}
+
+export interface RushAttempt {
+  id: string;
+  serverNow: number;
+  deadline: number;
+  order: number[];
+}
+
 export interface UserProgressSync {
+  serverNow: number;
+  nextResetAt: number;
+  claimedQuests: QuestId[];
   solvedPuzzles: string[];
   puzzleStreak: number;
   puzzleRushBest: number;

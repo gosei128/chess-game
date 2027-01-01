@@ -305,3 +305,5 @@ export class PresenceHub {
     this.totalStreams = 0;
   }
 }
+
+export const presenceHub = new PresenceHub();
