@@ -78,6 +78,8 @@ interface ChessBoardProps {
   allowPremove?: boolean;
   premove?: { from: Square; to: Square } | null;
   hintArrow?: { from: Square; to: Square } | null;
+  /** Optional glowing golden star targets for Learn star-collection drills. */
+  starSquares?: ReadonlySet<Square>;
   onQueuePremove?: (from: Square, to: Square) => void;
   onCancelPremove?: () => void;
   onSelectSquare: (square: Square) => void;
@@ -151,6 +153,7 @@ export const ChessBoard = memo(function ChessBoard({
   allowPremove = false,
   premove = null,
   hintArrow = null,
+  starSquares,
   onQueuePremove,
   onCancelPremove,
   onSelectSquare,
@@ -763,6 +766,33 @@ export const ChessBoard = memo(function ChessBoard({
                 {/* Legal capture ring */}
                 {targetInfo && targetInfo.isCapture && (
                   <div className="pointer-events-none absolute inset-[6%] z-10 rounded-full border-[4px] sm:border-[5px] border-[#9d3535]/80" />
+                )}
+
+                {/* Learn Star-Collection Target */}
+                {starSquares?.has(square) && (
+                  <span
+                    className={`learn-star-target pointer-events-none absolute inset-0 flex items-center justify-center ${
+                      piece ? 'z-25 scale-75 -translate-y-[18%]' : 'z-15'
+                    }`}
+                    aria-label={`Star target on ${square}`}
+                  >
+                    <svg viewBox="0 0 40 40" className="h-[64%] w-[64%] drop-shadow-[0_3px_0_#C98A00]" aria-hidden="true">
+                      <path
+                        d="M20 4.5l4.6 9.3 10.3 1.5-7.45 7.25 1.76 10.25L20 27.95 10.79 32.8l1.76-10.25L5.1 15.3l10.3-1.5L20 4.5z"
+                        fill="#FFD233"
+                        stroke="#8A5700"
+                        strokeWidth="2.6"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M18.6 9.8l-1.9 4.5-4.7.8"
+                        fill="none"
+                        stroke="#FFF8D6"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </span>
                 )}
 
                 {/* Piece SVG */}

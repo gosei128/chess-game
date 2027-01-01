@@ -1,8 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronRight, Crown, Lock, Star, X } from 'lucide-react';
 import { nextRatingTier, PVP_TIERS, ratingToTier } from '@arcade-chess/shared';
+import { cn } from '../../lib/cn';
 import { Dialog } from './NavOverlays';
-import './RankHallOfFame.css';
 
 // All three divisions of a rank share its King's Mint coin.
 function rankName(tier: string) {
@@ -126,30 +126,44 @@ export function RankHallOfFame({
   const inspectedEloNeeded = Math.max(0, inspected.min - rating);
 
   return (
-    <Dialog title="Hall of Ranks" onClose={onClose} hideHeader className="dialog-hof">
-      <div className="hof-corridor-shell">
+    <Dialog
+      title="Hall of Ranks"
+      onClose={onClose}
+      hideHeader
+      className="!w-[min(calc(100%-24px),980px)] !max-h-[min(94dvh,660px)] !overflow-visible [&>.sheet]:!gap-0 [&>.sheet]:!bg-surface [&>.sheet]:!px-[18px] [&>.sheet]:!pt-[18px] [&>.sheet]:!pb-4"
+    >
+      <div className="grid gap-[13px]">
         {/* Header */}
-        <header className="hof-header">
-          <div className="hof-title-group">
-            <h2><Crown aria-hidden="true" /> Hall of Ranks</h2>
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="grid gap-[3px]">
+            <h2 className="m-0 inline-flex items-center gap-2 font-display text-[26px] leading-[1.06] font-normal tracking-[0.01em] text-ink [&_svg]:size-6 [&_svg]:text-amber-lip">
+              <Crown aria-hidden="true" /> Hall of Ranks
+            </h2>
           </div>
-          <div className="hof-header-right">
-            <span
-              className="hof-you-pill"
-              style={{ '--rank-c': currentGroup.color } as React.CSSProperties}
-            >
+          <div className="inline-flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-[7px] rounded-xl border-2 border-cobalt bg-cobalt-tint py-[5px] pr-[11px] pl-[7px] font-mono text-xs leading-none font-extrabold text-ink shadow-lip-cobalt-sm">
               <RankBadge rating={rating} size={26} />
               <span>{currentTier}</span>
-              <small>{rating.toLocaleString()} Elo</small>
+              <small className="font-mono text-[11.5px] leading-none font-extrabold text-cobalt">
+                {rating.toLocaleString()} Elo
+              </small>
             </span>
-            <button type="button" className="sheet-close" onClick={onClose} aria-label="Close">
+            <button
+              type="button"
+              className="sheet-close size-9 min-h-9 shrink-0 p-0"
+              onClick={onClose}
+              aria-label="Close"
+            >
               <X />
             </button>
           </div>
         </header>
 
         {/* 7 Ascending Trophy Pillars */}
-        <ol className="hof-corridor" aria-label="Rank ascension pillars">
+        <ol
+          className="m-0 grid list-none grid-cols-7 items-end gap-2 rounded-[18px] border-2 border-sand bg-surface-2 px-[11px] pt-5 pb-[11px] max-[780px]:grid-cols-4 max-[480px]:grid-cols-2"
+          aria-label="Rank ascension pillars"
+        >
           {RANK_GROUPS.map((group) => {
             const isCurrent = group.key === currentKey;
             const isApex = group.key === 'grandmaster';
@@ -157,56 +171,91 @@ export function RankHallOfFame({
             const isSelected = group.key === inspected.key;
             const eloAway = Math.max(0, group.min - rating);
             return (
-              <li key={group.key}>
+              <li key={group.key} className="flex min-w-0">
                 <button
                   type="button"
-                  className={
-                    'hof-pillar' +
-                    (isCurrent ? ' current' : '') +
-                    (isApex ? ' apex' : '') +
-                    (isLocked ? ' locked' : '') +
-                    (isSelected ? ' selected' : '')
-                  }
-                  style={
-                    {
-                      '--rank-c': group.color,
-                      '--pillar-h': `${group.pillarHeight}px`,
-                    } as React.CSSProperties
-                  }
+                  className={cn(
+                    'group relative flex w-full cursor-pointer flex-col items-center justify-end gap-1.5 overflow-visible rounded-t-[15px] rounded-b-[11px] border-2 !px-1.5 !pt-3.5 !pb-2.5 text-center text-ink transition-colors active:translate-y-1 active:shadow-none max-[780px]:!min-h-[132px]',
+                    isApex
+                      ? 'border-amber bg-amber-tint shadow-lip-amber hover:border-cobalt'
+                      : isCurrent
+                        ? 'border-cobalt bg-cobalt-tint shadow-lip-cobalt'
+                        : 'border-sand bg-surface shadow-lip hover:border-cobalt hover:bg-[#FAF9F4]',
+                    isSelected && 'outline-3 outline-offset-2 outline-cobalt',
+                  )}
+                  style={{ minHeight: `${group.pillarHeight}px` }}
                   aria-pressed={isSelected}
                   ref={isSelected ? selectedPillar : null}
                   aria-current={isCurrent ? 'step' : undefined}
                   onClick={() => setSelectedKey(group.key)}
                 >
                   {isCurrent ? (
-                    <span className="hof-pillar-badge you">
+                    <span className="absolute -top-[11px] left-1/2 z-[3] inline-flex -translate-x-1/2 items-center gap-[3px] rounded-full border-2 border-mint-lip bg-mint px-[7px] py-[3px] font-mono text-[9.5px] leading-none font-extrabold whitespace-nowrap text-white uppercase [&_svg]:size-2.5">
                       <Star /> You
                     </span>
                   ) : isLocked ? (
-                    <span className={'hof-pillar-badge ' + (isApex ? 'apex-locked' : 'locked')}>
+                    <span
+                      className={cn(
+                        'absolute -top-[11px] left-1/2 z-[3] inline-flex -translate-x-1/2 items-center gap-[3px] rounded-full border-2 px-[7px] py-[3px] font-mono text-[9.5px] leading-none font-extrabold whitespace-nowrap uppercase [&_svg]:size-2.5',
+                        isApex
+                          ? 'border-amber-lip bg-amber text-[#291800]'
+                          : 'border-sand bg-surface text-muted',
+                      )}
+                    >
                       {isApex ? <Crown /> : <Lock />} +{eloAway.toLocaleString()}
                     </span>
                   ) : (
-                    <span className="hof-pillar-badge claimed">
+                    <span className="absolute -top-[11px] left-1/2 z-[3] inline-flex -translate-x-1/2 items-center gap-[3px] rounded-full border-2 border-mint bg-mint-tint px-[7px] py-[3px] font-mono text-[9.5px] leading-none font-extrabold whitespace-nowrap text-mint-lip uppercase [&_svg]:size-2.5">
                       <Check /> Claimed
                     </span>
                   )}
 
-                  <span className="hof-coin-wrap">
+                  <span
+                    className={cn(
+                      'relative mb-px grid place-items-center [&_img]:drop-shadow-[0_3px_3px_rgba(29,36,50,0.22)] [&_img]:transition-transform [&_img]:duration-150 group-hover:[&_img]:scale-[1.06]',
+                      isLocked &&
+                        !isSelected &&
+                        '[&_img]:opacity-65 [&_img]:saturate-[0.45] group-hover:[&_img]:opacity-95 group-hover:[&_img]:saturate-[0.85]',
+                    )}
+                  >
                     <RankBadge rating={group.min} size={group.coinSize} />
                   </span>
-                  <span className="hof-plinth" aria-hidden="true" />
-                  <span className="hof-pillar-name">{group.label}</span>
-                  <span className="hof-pillar-elo">
+                  <span
+                    className={cn(
+                      '-mt-0.5 h-1 w-[72%] rounded-full',
+                      isApex ? 'bg-amber' : isCurrent ? 'bg-cobalt' : 'bg-sand',
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={cn(
+                      'font-sans text-[12.5px] leading-[1.1] font-extrabold capitalize',
+                      isApex ? 'text-amber-ink' : 'text-ink',
+                    )}
+                  >
+                    {group.label}
+                  </span>
+                  <span className="font-mono text-[10px] leading-none font-bold text-muted">
                     {group.min.toLocaleString()}
                     {group.max !== null ? `–${group.max.toLocaleString()}` : '+'}
                   </span>
-                  <span className="hof-pips" aria-hidden="true">
+                  <span className="mt-0.5 inline-flex items-center gap-[3px]" aria-hidden="true">
                     {isApex ? (
-                      <i className={'apex-bar' + (!isLocked ? ' on' : '')} />
+                      <i
+                        className={cn(
+                          'block h-[5px] w-12 rounded-full border',
+                          !isLocked ? 'border-mint bg-mint' : 'border-sand bg-surface-2',
+                        )}
+                      />
                     ) : (
                       group.divisions.map((div) => (
-                        <i key={div.title} className={rating >= div.min ? 'on' : ''} />
+                        <i
+                          key={div.title}
+                          className={cn(
+                            'block h-[5px] w-[15px] rounded-full border',
+                            rating >= div.min ? 'border-mint bg-mint' : 'border-sand bg-surface-2',
+                          )}
+                        />
                       ))
                     )}
                   </span>
@@ -218,20 +267,23 @@ export function RankHallOfFame({
 
         {/* Clickable Division Inspector Plaque */}
         <section
-          className="hof-inspector"
-          style={{ '--rank-c': inspected.color } as React.CSSProperties}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[15px] border-2 border-sand bg-surface-2 px-3.5 py-[11px]"
           aria-label={`${inspected.label} divisions`}
         >
-          <div className="hof-inspector-left">
+          <div className="flex min-w-0 items-center gap-2.5">
             <RankBadge rating={inspected.min} size={42} />
-            <div className="hof-inspector-copy">
-              <strong>
+            <div className="grid gap-0.5">
+              <strong className="inline-flex flex-wrap items-center gap-1.5 font-sans text-[15px] leading-[1.15] font-extrabold text-ink">
                 {inspected.label}
                 <span
-                  className={
-                    'hof-inspector-status ' +
-                    (inspectedIsCurrent ? 'you' : inspectedUnlocked ? 'claimed' : 'locked')
-                  }
+                  className={cn(
+                    'rounded-full border px-2 py-0.5 font-mono text-[10px] leading-none font-extrabold uppercase',
+                    inspectedIsCurrent
+                      ? 'border-cobalt bg-cobalt-tint text-cobalt-lip'
+                      : inspectedUnlocked
+                        ? 'border-mint bg-mint-tint text-mint-lip'
+                        : 'border-sand bg-surface text-muted',
+                  )}
                 >
                   {inspectedIsCurrent
                     ? `Current · ${currentTier}`
@@ -240,7 +292,7 @@ export function RankHallOfFame({
                       : `${inspectedEloNeeded.toLocaleString()} Elo to unlock`}
                 </span>
               </strong>
-              <small>
+              <small className="font-mono text-[11.5px] leading-[1.25] font-bold text-muted">
                 {inspected.min.toLocaleString()}
                 {inspected.max !== null ? `–${inspected.max.toLocaleString()}` : '+'} Elo ·{' '}
                 {inspected.divisions.length === 1
@@ -250,14 +302,21 @@ export function RankHallOfFame({
             </div>
           </div>
 
-          <div className="hof-div-chips">
+          <div className="flex flex-wrap gap-1.5">
             {inspected.divisions.map((div) => {
               const isNow = div.title === currentTier;
               const isDone = rating >= div.min;
               return (
                 <span
                   key={div.title}
-                  className={'hof-div-chip' + (isNow ? ' now' : isDone ? ' done' : '')}
+                  className={cn(
+                    'inline-flex items-center gap-[5px] rounded-[10px] border-2 px-2.5 py-[5px] font-mono text-[11.5px] leading-none font-extrabold [&_svg]:size-3',
+                    isNow
+                      ? 'border-cobalt bg-cobalt text-white'
+                      : isDone
+                        ? 'border-mint bg-mint-tint text-mint-lip'
+                        : 'border-sand bg-surface text-ink',
+                  )}
                 >
                   {isNow ? <Star /> : isDone ? <Check /> : <Lock />}
                   <span>
@@ -271,8 +330,8 @@ export function RankHallOfFame({
         </section>
 
         {/* Full Grandmaster Journey Progress Footer */}
-        <div className="hof-journey">
-          <div className="hof-journey-labels">
+        <div className="grid gap-1.5 rounded-[14px] border-2 border-sand bg-surface-2 px-[13px] py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11.5px] leading-[1.2] font-bold text-muted [&_b]:text-ink">
             <span>
               {nextDivision ? (
                 <>
@@ -292,8 +351,14 @@ export function RankHallOfFame({
                 : '2,000+ Immortal'}
             </span>
           </div>
-          <div className="hof-journey-track" role="progressbar" aria-valuenow={ladderPct} aria-valuemin={0} aria-valuemax={100}>
-            <div className="hof-journey-fill" style={{ width: `${ladderPct}%` }} />
+          <div
+            className="h-3 overflow-hidden rounded-full border-2 border-sand bg-surface"
+            role="progressbar"
+            aria-valuenow={ladderPct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div className="h-full rounded-full bg-mint" style={{ width: `${ladderPct}%` }} />
           </div>
         </div>
       </div>

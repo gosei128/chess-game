@@ -1,10 +1,12 @@
 import type { UserPreferences } from '@arcade-chess/shared';
+import learnIcon from '../../assets/navigation/learn.svg';
 import puzzlesIcon from '../../assets/navigation/puzzles.svg';
 import ranksIcon from '../../assets/navigation/ranks.svg';
 import shopIcon from '../../assets/navigation/shop.svg';
 import type { ArcadeProfile } from '../../lib/arcadeState';
 
 export const sections = [
+  { id: 'Learn', label: 'Learn', icon: learnIcon },
   { id: 'Puzzles', label: 'Puzzles', icon: puzzlesIcon },
   { id: 'Leaderboards', label: 'Ranks', icon: ranksIcon },
   { id: 'Shop', label: 'Shop', icon: shopIcon },

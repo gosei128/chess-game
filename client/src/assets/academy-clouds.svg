@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#f8ffff"/>
+      <stop offset=".48" stop-color="#d3edff"/>
+      <stop offset="1" stop-color="#9acaf0"/>
+    </linearGradient>
+    <radialGradient id="sun" cx=".42" cy=".16" r=".81">
+      <stop stop-color="#fff"/>
+      <stop offset=".44" stop-color="#f7fdff"/>
+      <stop offset="1" stop-color="#c1e3fb"/>
+    </radialGradient>
+    <linearGradient id="foam" x2="0" y2=".95">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#e7f7ff"/>
+    </linearGradient>
+    <path id="billow" d="M0 275Q54 135 195 175C218 91 348 41 439 143Q506 99 556 168
+      C575 24 786-68 891 105Q945 66 997 115C1083 46 1206 99 1227 192
+      Q1281 125 1369 154C1449 44 1556 101 1600 152V900H0Z"/>
+  </defs>
+  <use href="#billow" fill="#b6defa" opacity=".55" transform="translate(0 -12)"/>
+  <use href="#billow" fill="url(#sky)"/>
+  <path fill="url(#sun)" d="M0 315Q46 174 186 199C238 80 413 121 425 239
+    Q513 151 610 240C649 60 870 29 946 214Q1013 151 1092 235
+    C1182 172 1284 203 1314 266C1341 147 1516 105 1600 213V900H0Z"/>
+  <path fill="url(#foam)" d="M0 400Q74 345 181 377C254 222 426 250 483 364
+    Q537 307 633 338C707 212 856 229 917 332Q1020 263 1083 341
+    C1137 236 1351 231 1392 372Q1509 264 1600 332V900H0Z"/>
+  <path fill="#fff" opacity=".8" d="M0 587Q58 465 161 513C222 379 420 401 460 528
+    Q550 394 720 489C806 360 1035 345 1115 530Q1216 443 1324 523
+    Q1465 379 1600 512V900H0Z"/>
+</svg>

@@ -1,0 +1,81 @@
+.academy-clouds {
+  --bank-width:max(134vw, 118dvh);
+  position:fixed;
+  inset:0;
+  z-index:10000;
+  overflow:hidden;
+  pointer-events:auto;
+  touch-action:none;
+  background:#f7fdff;
+}
+
+.academy-clouds > div {
+  position:absolute;
+  width:var(--bank-width);
+  height:84%;
+  left:calc(50% - var(--bank-width) / 2);
+  background:url('../../assets/academy-clouds.svg?inline') center / 100% 100% no-repeat;
+  will-change:transform;
+}
+.academy-clouds :is(.cloud-west,.cloud-east) {
+  mask-image:linear-gradient(to right, transparent, black 16% 84%, transparent);
+}
+
+.academy-clouds .cloud-north {
+  top:-4%;
+  rotate:180deg;
+  --from:9% -104%;
+  --to:-12% -106%;
+}
+.academy-clouds .cloud-south {
+  bottom:-4%;
+  --from:-12% 104%;
+  --to:9% 106%;
+}
+.academy-clouds .cloud-west {
+  top:-12%;
+  left:calc(21% - var(--bank-width) / 2);
+  rotate:168deg;
+  --from:-57% -88%;
+  --to:-70% -85%;
+}
+.academy-clouds .cloud-east {
+  bottom:-14%;
+  left:calc(79% - var(--bank-width) / 2);
+  rotate:-9deg;
+  --from:59% 88%;
+  --to:66% 85%;
+}
+
+/* The opaque middle frame is the only point where the underlying page changes. */
+.academy-clouds[data-phase="closing"] {
+  animation:academy-cover 390ms both;
+}
+.academy-clouds[data-phase="opening"] {
+  animation:academy-reveal 610ms both;
+}
+.academy-clouds[data-phase="closing"] > div {
+  animation:cloud-arrive 355ms cubic-bezier(.42,0,.22,1) both;
+}
+.academy-clouds[data-phase="opening"] > div {
+  animation:cloud-depart 550ms cubic-bezier(.5,0,.17,1) both;
+}
+.academy-clouds[data-phase="closing"] :is(.cloud-west,.cloud-east) { animation-delay:35ms; }
+.academy-clouds[data-phase="opening"] :is(.cloud-north,.cloud-south) { animation-delay:60ms; }
+
+@keyframes academy-cover {
+  0%, 44% { background-color:transparent; }
+  100% { background-color:#f7fdff; }
+}
+@keyframes academy-reveal {
+  0% { background-color:#f7fdff; }
+  52%, 100% { background-color:transparent; }
+}
+@keyframes cloud-arrive {
+  from { translate:var(--from); }
+  to { translate:0 0; }
+}
+@keyframes cloud-depart {
+  from { translate:0 0; }
+  to { translate:var(--to); }
+}

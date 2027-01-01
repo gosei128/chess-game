@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Check, Handshake, X } from 'lucide-react';
+import { cn } from '../../lib/cn';
 import { soundEngine } from '../../lib/sfx';
 import type { DrawPhase } from '../arena/useDrawOffer';
 import type { accord } from './royalAccordRuntime';
-import './RoyalAccord.css';
 
 interface Props {
   phase: DrawPhase | 'confirm';
@@ -139,16 +139,44 @@ export function RoyalAccord(props: Props) {
   if (tucked) return null;
   const title = titles[phase];
   const content = (
-    <div className="accord-stage">
-      {incoming && <div className="accord-kicker">{opponent} offers a draw</div>}
-      {confirm && <div className="accord-kicker">Playing against {opponent}</div>}
-      <h2>{title}</h2>
-      {failed ? <Handshake className="accord-fallback" aria-hidden="true" /> : (
+    <div
+      className={cn(
+        'relative isolate overflow-hidden rounded-[inherit]',
+        compact
+          ? 'px-0 pt-[7px] pb-0'
+          : 'px-0 py-[clamp(16px,4cqw,24px)] max-h-[450px]:py-[9px]',
+      )}
+    >
+      {incoming && (
+        <div className="mx-3 font-sans text-[clamp(13px,3cqw,16px)] leading-[1.3] font-extrabold [overflow-wrap:anywhere] text-cobalt-lip">
+          {opponent} offers a draw
+        </div>
+      )}
+      {confirm && (
+        <div className="mx-3 font-sans text-[clamp(13px,3cqw,16px)] leading-[1.3] font-extrabold [overflow-wrap:anywhere] text-cobalt-lip">
+          Playing against {opponent}
+        </div>
+      )}
+      <h2
+        className={cn(
+          'mt-1 mb-0 font-display leading-[1.08] font-normal tracking-[0.02em] text-ink',
+          compact ? 'text-[21px]' : 'text-[clamp(28px,7cqw,42px)]',
+        )}
+      >
+        {title}
+      </h2>
+      {failed ? (
+        <Handshake className="mx-auto my-6 size-[72px] text-amber" aria-hidden="true" />
+      ) : (
         <canvas
           width={1344}
           height={560}
           aria-hidden="true"
           ref={canvas}
+          className={cn(
+            'block aspect-[1344/560] h-auto w-full',
+            incoming && 'cursor-grab touch-none active:cursor-grabbing',
+          )}
           onPointerDown={(event) => {
             if (!incoming || !event.isPrimary || event.button !== 0) return;
             const box = event.currentTarget.getBoundingClientRect();
@@ -177,31 +205,45 @@ export function RoyalAccord(props: Props) {
       {(incoming || confirm) && (
         <>
           {incoming && !failed && (
-            <p className="accord-hint"><ArrowLeft aria-hidden="true" /> Drag the orange sleeve left to accept</p>
+            <p className="m-0 flex items-center justify-center gap-1.5 font-sans text-[clamp(12px,3.2cqw,15px)] leading-[1.3] font-bold text-muted [&_svg]:size-[1.2em] [&_svg]:stroke-[3] [&_svg]:text-cobalt">
+              <ArrowLeft aria-hidden="true" /> Drag the orange sleeve left to accept
+            </p>
           )}
-          <div className="accord-actions">
-            <button className="soft" onClick={() => props.onAnswer(false)}>
+          <div className="mx-[5cqw] mt-[18px] mb-[5px] flex justify-center gap-[3cqw] max-h-[450px]:mt-2">
+            <button
+              className="soft min-h-[45px] flex-1 gap-[1.1cqw] px-[1cqw] py-0 font-sans text-[clamp(12px,3.2cqw,15px)] leading-[1.15] font-extrabold active:enabled:translate-y-1 active:enabled:shadow-none [&_svg]:size-[1em]"
+              onClick={() => props.onAnswer(false)}
+            >
               <X />
               {confirm ? 'Keep playing' : 'Decline'}
             </button>
-            <button className="primary" onClick={() => props.onAnswer(true)}>
+            <button
+              className="primary min-h-[45px] flex-1 gap-[1.1cqw] !border-mint !bg-mint px-[1cqw] py-0 font-sans text-[clamp(12px,3.2cqw,15px)] leading-[1.15] font-extrabold !text-white !shadow-lip-mint active:enabled:translate-y-1 active:enabled:!shadow-none [&_svg]:size-[1em]"
+              onClick={() => props.onAnswer(true)}
+            >
               <Check />
               {confirm ? 'Offer draw' : 'Shake hands'}
             </button>
           </div>
         </>
       )}
-      {accepted && <p>½ – ½</p>}
+      {accepted && <p className="m-0 text-[27px] font-bold text-mint-lip">½ – ½</p>}
     </div>
   );
   return createPortal(
     compact ? (
-      <div className={'royal-accord accord-notice ' + phase} role="status">
+      <div
+        className={cn(
+          'pointer-events-none fixed top-[max(12px,env(safe-area-inset-top))] left-1/2 z-[1500] -translate-x-1/2 rounded-[22px] border-2 border-sand bg-surface p-0 text-center font-display text-ink shadow-lip [container-type:inline-size]',
+          outgoing ? 'w-[min(68vw,272px)]' : 'w-[min(78vw,350px)]',
+        )}
+        role="status"
+      >
         {content}
       </div>
     ) : (
       <dialog
-        className={'royal-accord ' + phase}
+        className="!w-[min(94vw,580px)] !rounded-[22px] !border-2 !border-sand !bg-surface !p-0 text-center font-display text-ink !shadow-lip [container-type:inline-size] max-h-[450px]:!w-[min(93vw,96dvh)]"
         ref={dialog}
         aria-label={title}
         onPointerDown={() => {

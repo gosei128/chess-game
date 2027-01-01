@@ -1,0 +1,11 @@
+<Rive version="1" kind="fragment">
+  <ScriptAsset name="Weather" file="Weather.luau" id="0:1"/>
+  <Artboard name="Academy" width="1200" height="820" id="0:2" styleId="0:3">
+    <LayoutComponentStyle id="0:3"/>
+    <ScriptedDrawable name="Living landscape" scriptAssetId="0:1">
+      <ScriptInputNumber name="chapter" propertyValue="0"/>
+      <ScriptInputNumber name="cue" propertyValue="-1"/>
+      <ScriptInputBoolean name="matte" propertyValue="false"/>
+    </ScriptedDrawable>
+  </Artboard>
+</Rive>

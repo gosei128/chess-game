@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 import { ratingToTier } from '@arcade-chess/shared';
 import { soundEngine } from '../../lib/sfx';
 import type { createForge } from './royalForgeRuntime';
-import './RoyalForge.css';
 
 export { usePromotionPlayback } from '../../hooks/usePromotionPlayback';
 
@@ -80,7 +79,7 @@ export function RoyalForge({ before, after, soundEnabled, onFinish }: Props) {
   return (
     <dialog
       ref={dialog}
-      className="royal-forge"
+      className="!w-[min(96vw,760px,138dvh)] !overflow-hidden !rounded-[22px] !border-2 !border-sand !p-0 !shadow-lip [container-type:inline-size] backdrop:bg-ink/[0.42]"
       aria-label={`Rank up! ${rank}, ${after} Elo`}
       onCancel={(event) => {
         event.preventDefault();
@@ -88,16 +87,27 @@ export function RoyalForge({ before, after, soundEnabled, onFinish }: Props) {
       }}
       onClick={onFinish}
     >
-      <button type="button" aria-label="Skip rank-up animation">
-        <canvas ref={canvas} aria-hidden="true" />
-        <span className="forge-headline" ref={headline}>
-          <span>RANK UP!</span>
+      <button
+        type="button"
+        className="relative block h-[min(90dvh,clamp(306px,64cqw,480px))] w-full cursor-pointer rounded-[22px] border-0 bg-surface p-0 font-display !transform-none !shadow-none focus-visible:-outline-offset-4"
+        aria-label="Skip rank-up animation"
+      >
+        <canvas ref={canvas} className="absolute inset-0 size-full" aria-hidden="true" />
+        <span
+          className="absolute inset-x-0 top-[5%] flex items-center justify-center gap-[0.48em] text-center text-[clamp(23px,5.25cqw,40px)] font-bold tracking-[0.045em] opacity-0 before:h-[0.38em] before:w-[1.5em] before:bg-amber before:content-[''] before:[clip-path:polygon(0_42%,73%_39%,73%_60%,0_58%,0_42%,78%_42%,89%_0,100%_50%,89%_100%,78%_58%)] after:h-[0.38em] after:w-[1.5em] after:-scale-x-100 after:bg-amber after:content-[''] after:[clip-path:polygon(0_42%,73%_39%,73%_60%,0_58%,0_42%,78%_42%,89%_0,100%_50%,89%_100%,78%_58%)]"
+          ref={headline}
+        >
+          <span className="-rotate-3 text-cobalt-lip">RANK UP!</span>
         </span>
-        <span className="forge-caption" ref={caption}>
-          <strong>{rank}</strong>
-          <span className="forge-score">
-            {before.toLocaleString()} → <b>{after.toLocaleString()} Elo</b>
-            <span>+{after - before}</span>
+        <span className="absolute inset-x-0 top-[74.4%] text-center opacity-0" ref={caption}>
+          <strong className="text-[clamp(24px,min(8cqw,9dvh),48px)] leading-[1.07] text-ink">
+            {rank}
+          </strong>
+          <span className="mt-[0.8em] flex items-center justify-center gap-[0.55em] font-mono text-[clamp(13px,2.45cqw,18px)] leading-none font-bold text-muted normal-case tabular-nums">
+            {before.toLocaleString()} → <b className="text-ink">{after.toLocaleString()} Elo</b>
+            <span className="rounded-[7px] border border-mint bg-mint-tint px-[0.52em] py-[0.27em] text-[0.89em] text-mint-lip">
+              +{after - before}
+            </span>
           </span>
         </span>
       </button>

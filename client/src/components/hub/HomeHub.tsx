@@ -1705,16 +1705,33 @@ export function HomeHub({
       </div>
 
       {streakOpen && (
-        <Dialog title="Your streaks" className="streak-dialog" onClose={() => setStreakOpen(false)}>
-          <div className="streak-hero">
+        <Dialog
+          title="Your streaks"
+          className="!w-[min(410px,94vw)]"
+          onClose={() => setStreakOpen(false)}
+        >
+          <div className="text-center [&_.reward-icon]:mx-auto [&_.reward-icon]:-mt-2.5 [&_.reward-icon]:mb-[5px] [&_.reward-icon]:block [&_.reward-icon]:size-[116px]">
             <WinStreakFlameIcon celebrate />
-            <strong>{streak ? streak + (streak === 1 ? " win" : " wins") + " in a row" : "Start a win streak"}</strong>
-            <p>{streak ? "Keep winning to grow your streak." : "Win a match against the King or another player."}</p>
+            <strong className="font-display text-[28px] leading-[1.15] font-normal text-ink">
+              {streak ? streak + (streak === 1 ? " win" : " wins") + " in a row" : "Start a win streak"}
+            </strong>
+            <p className="mx-auto mt-1.5 mb-0 max-w-[30ch]">
+              {streak ? "Keep winning to grow your streak." : "Win a match against the King or another player."}
+            </p>
           </div>
-          <dl className="streak-totals">
-            <div><dt>Players</dt><dd>{profile.winStreak}</dd></div>
-            <div><dt>Vs King</dt><dd>{profile.botWinStreak}</dd></div>
-            <div><dt>Puzzles</dt><dd>{progression.puzzleStreak}</dd></div>
+          <dl className="mt-0 mb-1 flex divide-x-2 divide-sand rounded-[14px] border-2 border-sand bg-surface-2 py-3 text-center">
+            <div className="flex-1">
+              <dt className="font-sans text-[11px] leading-[1.3] font-extrabold text-muted uppercase">Players</dt>
+              <dd className="mt-1 ml-0 font-display text-[25px] leading-none font-normal text-ink">{profile.winStreak}</dd>
+            </div>
+            <div className="flex-1">
+              <dt className="font-sans text-[11px] leading-[1.3] font-extrabold text-muted uppercase">Vs King</dt>
+              <dd className="mt-1 ml-0 font-display text-[25px] leading-none font-normal text-ink">{profile.botWinStreak}</dd>
+            </div>
+            <div className="flex-1">
+              <dt className="font-sans text-[11px] leading-[1.3] font-extrabold text-muted uppercase">Puzzles</dt>
+              <dd className="mt-1 ml-0 font-display text-[25px] leading-none font-normal text-ink">{progression.puzzleStreak}</dd>
+            </div>
           </dl>
         </Dialog>
       )}

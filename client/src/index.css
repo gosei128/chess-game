@@ -77,6 +77,17 @@
   }
 }
 
+@keyframes landing-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes banner-slide-in {
   0% {
     opacity: 0;
@@ -1219,6 +1230,22 @@ button.checkmate-finisher-overlay:active:not(:disabled) {
 [data-pov='3d'] .board-popup-upright {
   transform: translateZ(18px) rotateX(-21deg);
   transform-style: preserve-3d;
+}
+[data-pov='3d'] .learn-star-target svg {
+  transform-origin: 50% 80%;
+  transform: translateZ(4px) rotateX(-21deg);
+  animation: learn-star-bob 1.9s ease-in-out infinite;
+}
+@keyframes learn-star-bob {
+  0%, 100% {
+    transform: translateZ(4px) rotateX(-21deg) translateY(0) scale(1);
+  }
+  50% {
+    transform: translateZ(8px) rotateX(-21deg) translateY(-4px) scale(1.07);
+  }
+}
+[data-reduced-fx='true'] [data-pov='3d'] .learn-star-target svg {
+  animation: none;
 }
 [data-reduced-fx='true'] [data-pov='3d'] .board-piece-img {
   transition: none;
@@ -2729,8 +2756,9 @@ dialog::backdrop {
     bottom: 0;
     z-index: 40;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 5px;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 2px;
     padding: 7px 8px max(7px, env(safe-area-inset-bottom));
     border-top: 2.5px solid var(--ink);
   }

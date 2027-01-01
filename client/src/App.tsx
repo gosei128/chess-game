@@ -18,6 +18,7 @@ import type {
 } from '@arcade-chess/shared';
 import { type Section } from './components/hud/TopNavBar';
 import { SidebarNav } from './components/hud/SidebarNav';
+import { useAcademyClouds } from './components/pages/AcademyClouds';
 import type { AuthModalMode } from './components/hud/AuthModal';
 import { Dialog } from './components/hud/NavOverlays';
 import {
@@ -91,6 +92,8 @@ const LeaderboardsPage = lazy(() =>
 const PuzzlePage = lazy(() =>
   import('./components/pages/PuzzlePage').then((m) => ({ default: m.PuzzlePage })),
 );
+const loadLearnPage = () => import('./components/pages/LearnPage');
+const LearnPage = lazy(() => loadLearnPage().then(m => ({ default: m.LearnPage })));
 const ProfilePage = lazy(() =>
   import('./components/pages/ProfilePage').then((m) => ({ default: m.ProfilePage })),
 );
@@ -672,7 +675,7 @@ export default function App() {
     }
   }, []);
 
-  const openSection = useCallback((next: Section) => {
+  const showSection = useCallback((next: Section) => {
     if (location.hash === '#settings' || location.hash.startsWith('#player/')) {
       history.replaceState(null, '', location.pathname + location.search);
     }
@@ -680,6 +683,15 @@ export default function App() {
     setViewedPlayerId(null);
     setSection(next);
   }, []);
+
+  const enterAcademy = useCallback(() => showSection('Learn'), [showSection]);
+  const { start: startAcademy, reveal, overlay, busy } = useAcademyClouds(enterAcademy, preferences.reducedFx);
+  const openSection = useCallback((next: Section) => {
+    if (next !== 'Learn') return showSection(next);
+    // The lazy component above owns error handling if preloading fails.
+    void loadLearnPage().catch(() => {});
+    startAcademy();
+  }, [showSection, startAcademy]);
 
   const openPlayerProfile = useCallback((idOrUsername: string) => {
     const clean = idOrUsername.trim();
@@ -1023,7 +1035,9 @@ export default function App() {
   }
 
   return (
-    <div className="duel app-shell" data-sidebar={sidebarCollapsed ? 'rail' : 'full'}>
+    <>
+      {overlay}
+      <div className="duel app-shell" inert={busy} data-sidebar={sidebarCollapsed ? 'rail' : 'full'}>
         <RewardClaimOverlay
           soundEnabled={preferences.soundEnabled}
           reducedFx={preferences.reducedFx}
@@ -1217,6 +1231,50 @@ export default function App() {
                   onOpenAuth={(mode) => setAuthModal(mode)}
                 />
               )}
+              {section === 'Learn' && (
+                <LearnPage
+                  accountId={accountId}
+                  onMapReady={reveal}
+                  onBack={() => setSection(null)}
+                  preferences={preferences}
+                  onGrantReward={(xp, diamonds) => {
+                    if (xp <= 0 && diamonds <= 0) return;
+                    setProfile((prev) => {
+                      let nextLevel = prev.level;
+                      let nextXp = prev.xp + xp;
+                      let nextXpToNext = prev.xpToNext;
+                      while (nextXp >= nextXpToNext) {
+                        nextXp -= nextXpToNext;
+                        nextLevel += 1;
+                        nextXpToNext = Math.max(
+                          250,
+                          Math.round(250 * Math.pow(1.12, Math.max(0, nextLevel - 1))),
+                        );
+                      }
+                      return {
+                        ...prev,
+                        level: nextLevel,
+                        xp: nextXp,
+                        xpToNext: nextXpToNext,
+                        diamonds: prev.diamonds + diamonds,
+                      };
+                    });
+                  }}
+                  onSparWithSimon={() => {
+                    setSection(null);
+                    launch({
+                      mode: 'bot',
+                      difficulty: 'Easy',
+                      seconds: 300,
+                      series: false,
+                      escalating: false,
+                      rated: false,
+                      playerColor: 'w',
+                    });
+                  }}
+                  onOpenPuzzles={() => openSection('Puzzles')}
+                />
+              )}
               {section === 'Puzzles' && (
                 <PuzzlePage
                   key={puzzleInitialMode}
@@ -1229,6 +1287,7 @@ export default function App() {
                   trapMastery={trapMastery}
                   equippedOpeningId={equippedOpeningId}
                   onEquipOpening={handleEquipOpening}
+                  onOpenLearn={() => openSection('Learn')}
                   initialMode={puzzleInitialMode}
                   onTryOpeningInNormalPlay={(id) => {
                     handleEquipOpening(id);
@@ -1283,5 +1342,6 @@ export default function App() {
           )}
         </div>
       </div>
+    </>
   );
 }

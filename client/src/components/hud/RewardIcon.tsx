@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { cn } from '../../lib/cn';
 import type { rewards } from './rewardIconRuntime';
-import './RewardIcon.css';
 
 export interface IconProps {
   className?: string;
@@ -90,7 +90,13 @@ export function RewardIcon({ kind, value, className, celebrate, children }: Icon
   }, [kind, active, celebrate]);
 
   return (
-    <span className={'reward-icon ' + (className ?? '')} aria-hidden="true">
+    <span
+      className={cn(
+        'reward-icon relative inline-block size-[18px] flex-none align-middle [&>canvas]:absolute [&>canvas]:inset-0 [&>canvas]:block [&>canvas]:!size-full [&>svg]:absolute [&>svg]:inset-0 [&>svg]:block [&>svg]:!size-full [&_canvas[data-ready]+svg]:hidden',
+        className,
+      )}
+      aria-hidden="true"
+    >
       <canvas ref={canvas} width="192" height="192" />
       {children}
     </span>

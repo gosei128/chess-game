@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
+import { cn } from '../../lib/cn';
 import { emitRewardClaim, getElementCenter } from '../../lib/rewardFxBus';
 import { sendFriendRequest } from '../../lib/socialClient';
 import { AnimatedEmote } from './AnimatedEmote';
@@ -30,7 +31,6 @@ import { DiamondIcon, WinStreakFlameIcon } from './ArcadeIcons';
 import { Dialog } from './NavOverlays';
 import { RankBadge } from './RankBadge';
 import { LevelBar } from './TopNavBar';
-import './GameOverModal.css';
 
 const REASON_LABELS: Record<GameEndReason, string> = {
   checkmate: 'CHECKMATE',
@@ -207,37 +207,56 @@ export function GameOverModal({
       : profile;
 
   return (
-    <Dialog title={title} onClose={onView} hideHeader className="dialog-trophy">
-      <div className="trophy-card">
+    <Dialog
+      title={title}
+      onClose={onView}
+      hideHeader
+      className="!w-[min(calc(100%-24px),476px)] !max-h-[min(94dvh,560px)] !overflow-visible has-[.shot-offer]:!max-h-[94dvh] has-[.shot-offer]:!overflow-auto [&>.sheet]:!gap-0 [&>.sheet]:!px-[18px] [&>.sheet]:!pt-[18px] [&>.sheet]:!pb-4"
+    >
+      <div className="grid gap-3">
         {/* Compact Horizontal Hero: Mascot + Headline + Close */}
-        <header className="trophy-hero">
-          <span ref={mascotRef} className={'trophy-mascot' + (won ? ' win' : draw ? ' draw' : ' loss')}>
+        <header className="flex items-center gap-3">
+          <span
+            ref={mascotRef}
+            className={cn(
+              'grid size-[66px] shrink-0 place-items-center overflow-hidden rounded-[18px] border-2 [&_.emote-art]:drop-shadow-[0_2px_0_rgba(29,36,50,0.16)] [&_.emote-stage]:!m-0 [&_.emote-stage]:!size-[58px]',
+              !won && !draw ? 'border-crimson bg-crimson-tint' : 'border-amber bg-amber-tint',
+            )}
+          >
             <AnimatedEmote emote={verdictEmote} size="bubble" decorative />
           </span>
-          <div className="trophy-hero-copy">
-            <h2>{title}</h2>
-            <p className="trophy-sub">
+          <div className="grid min-w-0 flex-1 gap-[3px]">
+            <h2 className="m-0 truncate font-display text-2xl leading-[1.08] font-normal tracking-[0.01em] text-ink">
+              {title}
+            </h2>
+            <p className="m-0 font-mono text-[11.5px] leading-[1.25] font-bold tracking-[-0.01em] text-muted tabular-nums">
               {forfeited && !score ? 'Forfeit' : REASON_LABELS[result.reason].toLowerCase().replace(/^./, (s) => s.toUpperCase())}
-              {score && <> · <span className="trophy-series">{score} series</span></>}
+              {score && <> · <span>{score} series</span></>}
               {rated === false && ' · Normal'}
               {rated && !complete && ' · Elo after series'}
               {rated && complete && (eloDelta == null ? ' · No Elo change' : ' · Rated')}
             </p>
           </div>
-          <button type="button" className="sheet-close" onClick={onView} aria-label="Close">
+          <button
+            type="button"
+            className="sheet-close size-[34px] min-h-[34px] shrink-0 self-start p-0"
+            onClick={onView}
+            aria-label="Close"
+          >
             <X />
           </button>
         </header>
 
         {/* Unified Rewards & Level Well */}
-        <div className="trophy-rewards">
-          <div className="trophy-rewards-top">
-            <span className="trophy-mvp-pill">
+        <div className="grid gap-2 rounded-2xl border-2 border-sand bg-surface-2 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-[5px] rounded-[9px] border-2 border-sand bg-surface px-[9px] py-[5px] font-sans text-xs leading-[1.05] font-extrabold tracking-[0.03em] text-ink uppercase">
               {!forfeited && mvpCaps > 0 && (
                 <img
                   src={getPieceAssetPath(player, mvpPiece, pieceSet)}
                   alt=""
                   draggable={false}
+                  className="size-[17px] object-contain"
                 />
               )}
               <b>{forfeited ? (score ? 'Series result' : 'Game result') : mvpCaps ? `MVP · ${pieceNames[mvpPiece]}` : 'Match rewards'}</b>
@@ -277,16 +296,24 @@ export function GameOverModal({
                 </>
               )}
             </span>
-            <span className="trophy-badges">
+            <span className="inline-flex flex-wrap items-center gap-1.5">
               {typeof eloDelta === 'number' && (
                 <b className={'elo-delta ' + (eloDelta === 0 ? '' : eloDelta > 0 ? 'up' : 'down')}>
                   {score && 'Series '}
                   {eloDelta > 0 ? `+${eloDelta}` : eloDelta} Elo
                 </b>
               )}
-              {xp > 0 && <strong className="trophy-xp-pill">+{xp} XP</strong>}
+              {xp > 0 && (
+                <strong className="inline-flex items-center rounded-lg border-2 border-amber bg-amber px-2 py-1 font-mono text-[11.5px] leading-none font-extrabold text-[#291800]">
+                  +{xp} XP
+                </strong>
+              )}
               {xp > 0 && diamondsEarned !== null && diamondsEarned > 0 && (
-                <span className="trophy-diamond-pill" title="Diamonds" data-reward-target="diamonds">
+                <span
+                  className="inline-flex items-center gap-[3px] rounded-lg border-2 border-sand bg-surface px-2 py-1 font-mono text-[11.5px] leading-none font-extrabold text-cobalt-lip [&_.reward-icon]:size-[17px]"
+                  title="Diamonds"
+                  data-reward-target="diamonds"
+                >
                   <DiamondIcon celebrate />+{diamondsEarned}
                 </span>
               )}
@@ -294,7 +321,7 @@ export function GameOverModal({
           </div>
 
           {rankChanged && (
-            <div className="rank-reward trophy-rank-row">
+            <div className="rank-reward rounded-[10px] border-[1.5px] border-sand bg-surface px-[9px] py-1.5">
               <RankBadge rating={ratingAfter} size={42} />
               <div>
                 <small>{eloDelta > 0 ? 'Rank up!' : 'New rank'}</small>
@@ -306,17 +333,22 @@ export function GameOverModal({
           )}
 
           {draw && score && !complete && (
-            <p className="trophy-status-note">Draws score no points. Swap colors and play again.</p>
+            <p className="m-0 text-center font-mono text-xs leading-[1.2] font-bold text-mint-lip">
+              Draws score no points. Swap colors and play again.
+            </p>
           )}
           {won && xp > 0 && streak > 0 && (
-            <div className="trophy-streak" role="status">
+            <div
+              className="flex items-center justify-center gap-1.5 font-sans text-sm leading-[1.15] font-extrabold text-amber-ink [&_.reward-icon]:-my-1 [&_.reward-icon]:size-[39px]"
+              role="status"
+            >
               <WinStreakFlameIcon value={streak} celebrate />
               {streak === 1 ? "Win streak started!" : streak + " wins in a row!"}
             </div>
           )}
           <LevelBar profile={modalProfile} />
 
-          <div className="trophy-stats-line">
+          <div className="font-mono text-[11.5px] leading-[1.15] font-bold text-muted">
             {forfeited
               ? `${won ? rival : name} left before the ${score ? 'series' : 'game'} ended.`
               : `${count} ${count === 1 ? 'move' : 'moves'} · ${captures} ${captures === 1 ? 'capture' : 'captures'}`}
@@ -325,30 +357,45 @@ export function GameOverModal({
 
         {/* Slim 1-Line Gold Guest Save Banner */}
         {isGuest && onSaveAccount && (
-          <button type="button" className="trophy-guest-bar" onClick={onSaveAccount}>
-            <span className="trophy-guest-left">
+          <button
+            type="button"
+            className="flex !min-h-[38px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl border-2 border-amber bg-amber-tint !px-2.5 !py-1.5 text-amber-ink hover:bg-[#FFEFBD]"
+            onClick={onSaveAccount}
+          >
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-sans text-xs leading-none font-extrabold [&_svg]:size-[15px] [&_svg]:shrink-0">
               <ShieldCheck />
-              <span>Save {ratingAfter ?? DEFAULT_RATING} Elo &amp; rewards</span>
+              <span className="truncate">Save {ratingAfter ?? DEFAULT_RATING} Elo &amp; rewards</span>
             </span>
-            <b>Create Free</b>
+            <b className="shrink-0 rounded-lg border-0 bg-amber px-2 py-[5px] font-mono text-[10.5px] leading-none font-extrabold text-[#291800] uppercase">
+              Create Free
+            </b>
           </button>
         )}
 
         {(reconnectMessage || requested) && (
-          <p className="trophy-status-note" role="status">
+          <p className="m-0 text-center font-mono text-xs leading-[1.2] font-bold text-mint-lip" role="status">
             {reconnectMessage || `${rival} is ready to play.`}
           </p>
         )}
 
         {/* Compact 2-Row Action Dock */}
-        <div className="trophy-actions">
+        <div className="grid gap-2">
           {secondShot && (
-            <button type="button" className="shot-offer" onClick={secondShot.show}>
-              <span>Simon · “You had me on move {secondShot.move}.”</span>
+            <button
+              type="button"
+              className="shot-offer grid cursor-pointer gap-[3px] rounded-[14px] border-2 border-amber bg-amber-tint p-2.5 text-sm text-amber-ink hover:border-amber-ink"
+              onClick={secondShot.show}
+            >
+              <span className="text-xs">Simon · “You had me on move {secondShot.move}.”</span>
               <strong>Take another shot →</strong>
             </button>
           )}
-          <div className={'trophy-primary-row' + (!forfeited && hasReview ? ' split' : '')}>
+          <div
+            className={cn(
+              'grid gap-2 [&_button]:!min-h-11 [&_button]:!px-3 [&_button]:!py-2 [&_button]:!text-[13.5px]',
+              !forfeited && hasReview && 'grid-cols-[1.25fr_1fr]',
+            )}
+          >
             {!forfeited && (
               <button
                 type="button"
@@ -379,7 +426,12 @@ export function GameOverModal({
             )}
           </div>
 
-          <div className={'trophy-util-row' + (hasCopy ? ' three' : ' two')}>
+          <div
+            className={cn(
+              'grid gap-2 [&_button]:!min-h-[38px] [&_button]:!gap-[5px] [&_button]:!px-2 [&_button]:!py-1.5 [&_button]:!text-[11.5px] [&_button_svg]:size-3.5',
+              hasCopy ? 'grid-cols-3' : 'grid-cols-2',
+            )}
+          >
             {hasCopy && (
               <button
                 type="button"

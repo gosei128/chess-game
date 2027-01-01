@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simon’s Academy · Roadmap preview</title>
+<link rel="stylesheet" href="learn/travelers.css">
+<style>
+@font-face{font-family:Lilita;src:url(fonts/lilita-one-latin.woff2)}
+@font-face{font-family:Jakarta;src:url(fonts/plus-jakarta-sans-latin.woff2)}
+*{box-sizing:border-box}
+body{margin:0;background:#a3ddff;color:#172f42;font:750 16px Jakarta,sans-serif;overflow:hidden}
+main{position:relative;height:100dvh}
+#window{position:absolute;inset:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;user-select:none;cursor:grab}
+#window:active{cursor:grabbing}
+#map{height:100%;position:relative;width:max(400%,3840px,460vh);background:url(learn/journey.svg) center/100% 100%}
+#map img{pointer-events:none}
+.weather{position:absolute;top:0;width:25%;height:100%;pointer-events:none}
+.weather img{width:100%;height:100%}
+.weather[data-clip="peaks"]:not(:has([data-loaded])){background:url(learn/pennants.svg) center/100% 100% no-repeat}
+#motion{background:#fffdf2;color:#153334;border-radius:24px;padding:10px 16px;font-size:14px}
+.travel-zone{position:absolute;top:0;height:100%;width:25%;pointer-events:none}
+header,section,footer{position:absolute;left:0;right:0;pointer-events:none}
+header,footer{display:flex;align-items:center;gap:14px;padding:3vh 4vw}
+header{top:0;background:linear-gradient(#f2fdffb8,transparent);justify-content:space-between}
+h1,h2,h3{margin:0;font:400 clamp(22px,2.6vw,36px)/1.06 Lilita,sans-serif}
+section{text-align:center;top:15%;font:800 14px monospace;text-transform:uppercase;letter-spacing:.12em}
+h2{text-transform:none;letter-spacing:0;font-size:clamp(34px,min(5.2vw,7.5vh),80px);margin-top:7px}
+.night :is(header,section){color:white;text-shadow:0 2px 5px #262451}
+.night header{background:linear-gradient(#171438dc,transparent)}
+button{cursor:pointer;font:inherit;border:none;color:inherit;pointer-events:auto;touch-action:manipulation}
+button:focus-visible{outline:3px solid #173594;outline-offset:6px}
+.stop{position:absolute;transform:translate(-50%,-50%);width:clamp(62px,min(7.5vw,10vh),104px);aspect-ratio:1.1;border-radius:30%;background:#fff9e3;border:3px solid #405856;box-shadow:0 7px #829180,0 10px #364e43;display:grid;place-items:center}
+.stop img{height:85%;position:absolute}
+.stop[aria-pressed=true]{background:#365bd6;box-shadow:0 7px #2c51c5,0 10px #193b94,0 5px 0 10px #ffdf63,0 8px 0 10px #c58420}
+.stop b{position:absolute;top:calc(100% + 20px);white-space:nowrap;color:#153334;font:400 clamp(16px,1.55vw,22px) Lilita;text-shadow:0 1px #fff8}
+.stop:nth-of-type(n+16) b{color:white;text-shadow:0 2px #272650}
+footer{bottom:0;color:white;background:linear-gradient(transparent,#0b2139e8 56%,#0d2037);padding-top:12vh;padding-bottom:5vh}
+footer p{margin:6px 0 0}
+footer div{margin-right:auto}
+footer button{border-radius:50%;background:#fffdf2;color:#153334;width:46px;height:46px;flex:none;font-size:24px}
+footer button:disabled{opacity:.4;cursor:default}
+output{white-space:nowrap}
+@media(max-width:800px){
+ #map{width:3600px}
+ header{font-size:12px}
+ footer{flex-wrap:wrap;justify-content:center;font-size:14px;padding-bottom:3vh}
+ footer div{width:100%;text-align:center}
+}
+@media(max-width:959px),(max-aspect-ratio:23/20){h2{font-size:clamp(28px,4.5vh,40px)}}
+@media(max-height:630px){
+ footer p{display:none}
+ footer{flex-wrap:nowrap;padding-bottom:8px}
+ footer div{width:auto}
+ .stop{width:46px}
+ h2{font-size:25px}
+}
+@media(max-width:550px){h2{font-size:min(30px,7.5vw)}}
+</style>
+</head>
+<body>
+<main>
+<div id="window" aria-label="Continuous academy roadmap">
+<div id="map"></div>
+</div>
+<header><h1>Simon’s Academy</h1><button id="motion">Pause scenery</button></header>
+<section><span></span><h2></h2></section>
+<footer>
+<div aria-live="polite"><h3></h3><p></p></div>
+<button id="prev" aria-label="Previous stop">←</button>
+<output></output>
+<button id="next" aria-label="Next stop">→</button>
+</footer>
+</main>
+<script>
+const chapters=['Meet the Pieces','Capture & Defend','Special Rules & Openings','Tactics & Checkmates'];
+const labels=['Rook & Queen','Bishop','Knight','Pawn & King','Chapter chest','Free Pieces','Smart Trades','Save Pieces','Check & Escape','Chapter chest','Castling','Promo & EP','Center Control','Mate vs Draw','Chapter chest','Forks','Pins & Skewers','Classic Mates','Final Exam','Chapter chest'];
+const details=['Explore straight lines, diagonals and knight jumps.','Spot targets, exchange pieces and defend your king.','Choose an opening, take the center and race to promotion.','Connect forks, pins and mating patterns in the night sky.'];
+const map=document.querySelector('#map'),track=map.parentElement;
+const prev=document.querySelector('#prev'),next=document.querySelector('#next');
+let selected=0;
+const motion=document.querySelector('#motion');
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+let paused=false;
+const scenery=['meadow','forest','peaks','night'].map((clip,i)=>{
+ const layer=document.createElement('div');
+ layer.className='weather';layer.dataset.clip=clip;layer.style.left=(25*i)+'%';
+ map.append(layer);return layer;
+});
+const observer=new IntersectionObserver(entries=>{
+ for(const entry of entries){
+   const el=entry.target;
+   el.party.dataset.playing=!!entry.intersectionRatio&&!paused&&!reduced.matches&&!document.hidden;
+   if(!entry.intersectionRatio||paused||reduced.matches||document.hidden){el.replaceChildren();continue}
+   if(el.firstChild)continue;
+   const img=new Image();
+   img.alt='';
+   img.onload=()=>img.dataset.loaded='true';
+   img.onerror=()=>img.remove();
+   img.src='learn/'+el.dataset.clip+'.webp';el.append(img);
+ }
+},{threshold:[0,.001]});
+function refreshMotion(){
+ observer.disconnect();
+ motion.hidden=reduced.matches;
+ motion.textContent=paused?'Play scenery':'Pause scenery';
+ for(const layer of scenery){
+   layer.replaceChildren();
+   layer.party.dataset.playing=false;
+   if(!paused&&!reduced.matches&&!document.hidden)observer.observe(layer);
+ }
+}
+motion.onclick=()=>{paused=!paused;refreshMotion()};
+reduced.addEventListener('change',refreshMotion);
+document.addEventListener('visibilitychange',refreshMotion);
+scenery.forEach(layer=>{
+ const zone=document.createElement('div');
+ zone.className='travel-zone';zone.style.left=layer.style.left;
+ const party=document.createElement('div');
+ party.className='trail-party';party.dataset.place=layer.dataset.clip;
+ const king=new Image();
+ king.src='learn/simon-'+layer.dataset.clip+'.webp';king.alt='';
+ party.append(king);zone.append(party);map.append(zone);
+ layer.party=party;
+});
+refreshMotion();
+const stops=labels.map((label,i)=>{
+ const b=document.createElement('button');
+ b.className='stop';b.style.left=(2.5+i*5)+'%';b.style.top=i%5%2?'45.12%':'58.54%';
+ const piece='QBNP-PBRK-RPQK-NBRK-'[i];
+ b.innerHTML='<img alt="" src="'+(piece==='-'?'learn/chest.svg':'pieces/arcade/w'+piece+'.svg')+'"><b>'+label+'</b>';
+ b.onclick=()=>select(i);map.append(b);return b;
+});
+function select(i,move=true){
+ if(!stops[i])return;
+ selected=i;
+ const chapter=Math.floor(i/5);
+ scenery.forEach((layer,j)=>layer.party.dataset.current=j===chapter);
+ document.querySelector('main').classList.toggle('night',chapter===3);
+ document.querySelector('section span').textContent='Chapter '+(chapter+1)+' of 4';
+ document.querySelector('h2').textContent=chapters[chapter];
+ document.querySelector('h3').textContent=labels[i];
+ document.querySelector('p').textContent=details[chapter];
+ document.querySelector('output').textContent=(i+1)+' / '+stops.length;
+ stops.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+ prev.disabled=i===0;next.disabled=i===stops.length-1;
+ const width=map.clientWidth/chapters.length;
+ const left=width<=track.clientWidth+1?chapter*width:stops[i].offsetLeft-track.clientWidth/2;
+ if(move)track.scrollTo({left,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});
+}
+prev.onclick=()=>select(selected-1);
+next.onclick=()=>select(selected+1);
+window.onkeydown=e=>{
+ const i={Home:0,End:19,ArrowRight:selected+1,ArrowLeft:selected-1}[e.key];
+ if(i!==undefined){e.preventDefault();select(i)}
+};
+track.onwheel=e=>{
+ if(e.ctrlKey||Math.abs(e.deltaX)>=Math.abs(e.deltaY))return;
+ e.preventDefault();track.scrollLeft+=e.deltaY;
+};
+let pan;
+track.onpointerdown=e=>{if(e.pointerType==='mouse')pan=[e.clientX,track.scrollLeft]};
+track.onpointermove=e=>{
+ if(!pan||!e.buttons||Math.abs(e.clientX-pan[0])<5)return;
+ track.setPointerCapture(e.pointerId);track.scrollLeft=pan[1]+pan[0]-e.clientX;
+};
+track.onpointerup=track.onpointercancel=()=>pan=null;
+track.onscrollend=()=>{
+ const x=stops[selected].offsetLeft-track.scrollLeft;
+ if(x<56||x>track.clientWidth-56)select(Math.floor((track.scrollLeft+track.clientWidth/2)/map.clientWidth*20),false);
+};
+window.onresize=()=>select(selected);
+select(0);
+</script>
+</body>
+</html>

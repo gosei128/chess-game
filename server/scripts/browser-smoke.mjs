@@ -88,7 +88,7 @@ async function testSecondShot() {
   };
   const before = await savedGame();
   await offer.click();
-  const shot = p.locator('dialog').filter({has:p.locator('.shot-grid')});
+  const shot = p.getByRole('dialog',{name:'Second Shot'});
   await play(shot,'h5','h4');
   await button(shot,/Try again/).click();
   await play(shot,'h5','f7');
@@ -126,6 +126,38 @@ async function testSecondShot() {
   await see(p,'e2','White p');
   console.log('Rematch after blocked worker passed');
 }
+
+async function testAcademyEntrance() {
+  const p = await guest();
+  await p.emulateMedia({ reducedMotion: 'no-preference' });
+  const learn = button(p, /^Learn$/i);
+  const clouds = p.locator('.academy-clouds');
+  const back = button(p, /Back to game/i);
+  const { promise, resolve } = Promise.withResolvers();
+  await p.route('**/learn/journey.svg', async route => {
+    await promise;
+    await route.continue();
+  });
+  try {
+    await learn.click();
+    await p.locator('.academy').waitFor();
+    assert.equal(await clouds.getAttribute('data-phase'), 'covered');
+    assert.equal(await p.locator('.app-shell[inert]').count(), 1);
+  } finally {
+    resolve();
+  }
+  await p.locator('.academy-clouds[data-phase="opening"]').waitFor();
+  await clouds.waitFor({ state: 'detached' });
+  await back.click();
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await learn.click();
+  await back.waitFor();
+  assert.equal(await clouds.count(), 0);
+  assert.equal(await p.locator('.app-shell[inert]').count(), 0);
+  console.log('Academy delayed map reveal and reduced-motion navigation passed');
+}
+
 try {
   await start();
   const a = await guest(), b = await guest();
@@ -163,6 +195,7 @@ try {
   assert.equal(state.moves.length,4);
   for (const id of state.playerIds) assert.equal(store.getRecentMatches(id).length,1);
   await testSecondShot();
+  await testAcademyEntrance();
   assert.deepEqual(errors,[]);
   console.log('Restart, resignation and one result per player passed');
 } catch (error) {

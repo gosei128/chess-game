@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 820" preserveAspectRatio="none">
+  <defs>
+    <g id="fabric">
+      <path d="M3-99q38-19 67 1-18 13-17 35-26-12-50 3Z" fill="#f14d4d"/>
+      <path d="M12-88l10 6 8-12 8 12 10-6-5 15H17Z" fill="#fff0aa"/>
+    </g>
+  </defs>
+  <use xlink:href="#fabric" transform="translate(28 391) scale(.93)"/>
+  <use xlink:href="#fabric" transform="translate(260 336) scale(.91)"/>
+  <use xlink:href="#fabric" transform="translate(702 602) scale(.79)"/>
+  <use xlink:href="#fabric" transform="translate(980 380) scale(.86)"/>
+</svg>

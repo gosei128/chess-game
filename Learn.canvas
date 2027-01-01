@@ -1,0 +1,93 @@
+{
+  "nodes": [
+    {
+      "id": "academy0",
+      "type": "text",
+      "text": "# Simon’s Academy\nOne continuous, full-screen landscape. Travel by scrolling, dragging, swiping or using the arrow keys. Lesson details appear directly on the landscape.",
+      "x": 0,
+      "y": -330,
+      "width": 780,
+      "height": 172,
+      "color": "5"
+    },
+    {
+      "id": "academy1",
+      "type": "text",
+      "text": "## Meet the Pieces\nPawn topiary and dotted movement lines trace straight, diagonal and L-shaped moves through a meadow.\n\nRook & Queen → Bishop → Knight → Pawn & King → Chest",
+      "x": 0,
+      "y": 0,
+      "width": 345,
+      "height": 255,
+      "color": "4"
+    },
+    {
+      "id": "academy2",
+      "type": "text",
+      "text": "## Capture & Defend\nA bridge across the river connects targets and shields in an autumn wood.\n\nFree Pieces → Smart Trades → Save Pieces → Check & Escape → Chest",
+      "x": 425,
+      "y": 0,
+      "width": 345,
+      "height": 255,
+      "color": "2"
+    },
+    {
+      "id": "academy3",
+      "type": "text",
+      "text": "## Special Rules & Openings\nCrossing tracks on icy peaks show choices of opening. Crown flags mark the race to promote.\n\nCastling → Promo & EP → Center Control → Mate vs Draw → Chest",
+      "x": 850,
+      "y": 0,
+      "width": 345,
+      "height": 255,
+      "color": "5"
+    },
+    {
+      "id": "academy4",
+      "type": "text",
+      "text": "## Tactics & Checkmates\nForks, pins and crossing lines form constellations above the final exam.\n\nForks → Pins & Skewers → Classic Mates → Final Exam → Chest",
+      "x": 1275,
+      "y": 0,
+      "width": 345,
+      "height": 255,
+      "color": "6"
+    },
+    {
+      "id": "preview",
+      "type": "file",
+      "file": "client/public/learn-plan-canvas.html",
+      "x": 0,
+      "y": 360,
+      "width": 1620,
+      "height": 900
+    }
+  ],
+  "edges": [
+    {
+      "id": "flow0",
+      "fromNode": "academy0",
+      "toNode": "academy1",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "flow1",
+      "fromNode": "academy1",
+      "toNode": "academy2",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "flow2",
+      "fromNode": "academy2",
+      "toNode": "academy3",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "flow3",
+      "fromNode": "academy3",
+      "toNode": "academy4",
+      "fromSide": "right",
+      "toSide": "left"
+    }
+  ]
+}

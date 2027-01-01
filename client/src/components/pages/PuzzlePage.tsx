@@ -54,6 +54,7 @@ interface PuzzlePageProps {
   equippedOpeningId?: string | null;
   onEquipOpening?: (id: string | null) => void;
   onTryOpeningInNormalPlay?: (id: string) => void;
+  onOpenLearn?: () => void;
   initialMode?: PuzzleMode;
 }
 
@@ -87,6 +88,7 @@ export function PuzzlePage({
   equippedOpeningId = null,
   onEquipOpening,
   onTryOpeningInNormalPlay,
+  onOpenLearn,
   initialMode = 'practice',
 }: PuzzlePageProps) {
   const daily = dailyPuzzle(progression.questDate);
@@ -1227,7 +1229,36 @@ export function PuzzlePage({
                     <h2>{puzzle === daily ? 'Daily · ' : ''}{puzzle.title}</h2>
                     <span className="dash-ready-pill">{puzzle.theme}</span>
                   </div>
-                  <p className="puzzle-prompt">{puzzle.prompt}</p>
+
+                  {/* King Simon Mini-Coach Strip */}
+                  <div className="mb-2.5 flex items-center gap-2.5 rounded-2xl border-2 border-sand bg-surface-2 px-3 py-2">
+                    <img
+                      src={
+                        preferences.reducedFx
+                          ? '/king/portrait.webp'
+                          : status === 'solved'
+                            ? '/king/laugh.webp'
+                            : status === 'wrong'
+                              ? '/king/check.webp'
+                              : '/king/portrait.webp'
+                      }
+                      alt="King Simon"
+                      draggable={false}
+                      className="size-10 shrink-0 object-contain"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-mono text-[10px] font-extrabold tracking-wider text-muted uppercase">
+                        King Simon’s Tip
+                      </div>
+                      <p className="m-0 text-xs leading-snug font-bold text-ink">
+                        {status === 'solved'
+                          ? 'Spot-on tactic! Ready for the next puzzle?'
+                          : status === 'wrong'
+                            ? `Look closer around ${puzzle.hintSquare.toUpperCase()} — checks and captures first!`
+                            : puzzle.prompt}
+                      </p>
+                    </div>
+                  </div>
 
                   <div className="quest-rewards-row">
                     {alreadySolved || !accountId || status === 'solved' ? (
@@ -1386,6 +1417,27 @@ export function PuzzlePage({
                     </nav>
                   )}
                 </section>
+
+                {onOpenLearn && (
+                  <button
+                    type="button"
+                    onClick={onOpenLearn}
+                    className="flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-cobalt bg-cobalt-tint px-4 py-3 text-left text-ink shadow-lip-cobalt-sm transition-transform hover:brightness-[0.98] active:translate-y-0.5 active:shadow-none"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <GraduationCap className="size-5 shrink-0 text-cobalt" />
+                      <span className="min-w-0">
+                        <strong className="block font-display text-sm leading-tight text-cobalt-lip">
+                          Need a refresher on fundamentals?
+                        </strong>
+                        <small className="block text-xs font-semibold text-muted">
+                          Train step-by-step with King Simon in Learn
+                        </small>
+                      </span>
+                    </span>
+                    <ArrowRight className="size-4 shrink-0 text-cobalt-lip" />
+                  </button>
+                )}
               </>
             )}
           </div>

@@ -580,6 +580,24 @@
   border: 2px solid var(--border);
 }
 
+.hud-pill.diamonds {
+  color: var(--pri-lip);
+}
+.hud-pill.streak {
+  color: var(--amber-text);
+}
+.hud-pill .reward-icon {
+  width: 25px;
+  height: 25px;
+  margin: -2px;
+}
+@media (max-width: 680px) {
+  .hud-pill .reward-icon {
+    width: 21px;
+    height: 21px;
+  }
+}
+
 /* 6. Settings Page Controls, Toggles, Champion/Piece/Cursor Grids */
 .toggles button,
 .crest-choices button,

@@ -778,9 +778,9 @@ export function ReviewReplayDialog({
     const finish = shot.finish;
     return (
       <Dialog title="Second Shot" className="dialog-wide" onClose={onClose}>
-        <div className="review-studio-grid shot-grid">
+        <div className="review-studio-grid items-center max-[860px]:gap-2 max-[860px]:[&_.studio-board-row]:mx-auto max-[860px]:[&_.studio-board-row]:w-[min(100%,46dvh)]">
           <div className="studio-board-row"><div className="studio-board-frame">{board}</div></div>
-          <section className="shot-coach">
+          <section className="grid gap-3.5 p-2 max-[860px]:gap-2 [&_b]:font-mono [&_b]:text-mint-lip [&_h2]:mt-0 [&_h2]:mb-2 [&_p]:m-0 [&_p]:leading-normal [&>strong]:font-mono [&>strong]:text-sm [&>strong]:font-bold [&>strong]:text-mint-lip">
             <strong>Move {shot.moveNumber} · {orientation === 'w' ? 'White' : 'Black'} to play</strong>
             <div role="status">
               <h2>{revealed ? 'The finish' : solved ? 'Checkmate!' : isExploring ? 'Simon can escape' : 'Find mate in one'}</h2>

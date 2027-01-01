@@ -6,3 +6,4 @@ export * from './quests.js';
 export * from './puzzles.js';
 export * from './openingLessons.js';
 export * from './mateLessons.js';
+export * from './learnCurriculum.js';
