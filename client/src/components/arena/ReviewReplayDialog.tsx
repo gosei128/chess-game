@@ -1,7 +1,9 @@
 import type { SecondShot } from '../../lib/secondShot';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Chess } from 'chess.js';
 import {
+  ArrowLeft,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -17,7 +19,6 @@ import {
   SkipBack,
   SkipForward,
   Undo2,
-  X,
 } from 'lucide-react';
 import {
   findKingSquare,
@@ -50,11 +51,14 @@ import {
 import { soundEngine } from '../../lib/sfx';
 import { ChessBoard } from '../board/ChessBoard';
 import { MoveHistory } from '../hud/MoveHistory';
-import { Dialog } from '../hud/NavOverlays';
+import { ChunkyButton, IvoryCard, PillBadge } from '../ui';
 import { EvalBar } from './EvalBar';
 import { EvalGraph } from './EvalGraph';
+import { KingTutorOnBoard, type TutorBubbleTone } from './KingTutorOnBoard';
+import type { KingClip } from '../../lib/kingReactions';
+import { cn } from '../../lib/cn';
 import { buildSimonHighlights, solvesHighlight, type Highlight } from '../../lib/simonReview';
-import { SimonReview } from './SimonReview';
+import { getSimonReviewDisplay, SimonReview } from './SimonReview';
 
 const noGrades: Record<number, MoveQuality> = {};
 
@@ -117,7 +121,7 @@ export function ReviewReplayDialog({
   const [retry, setRetry] = useState(false);
   const coaching = guided && canCoach;
   const moment = coaching ? moments?.[index] : undefined;
-  const ply = moment ? moment.ply - (retry ? 1 : 0) : replayPly;
+  const ply = moment ? moment.ply - (retry ? 1 : 0) : coaching ? match.moves.length : replayPly;
   const [orientation, setOrientation] = useState<PieceColor>(match.playerColor);
   const [autoPlay, setAutoPlay] = useState(false);
   const [evals, setEvals] = useState<PositionEval[]>([]);
@@ -291,6 +295,18 @@ export function ReviewReplayDialog({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [jumpTo, match.moves.length, ply, variationMoves.length, secondShot, coaching]);
+
+  // Escape key exits the dedicated Game Review page cleanly
+  useEffect(() => {
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [onClose]);
 
   const baseFen = useMemo(() => {
     const target = ply > 0 ? match.moves[ply - 1] : null;
@@ -777,6 +793,157 @@ export function ReviewReplayDialog({
   }
 
   const solved = Boolean(moment && activeVarMove && solvesHighlight(moment, activeVarMove));
+  const simonDisplay = coaching
+    ? getSimonReviewDisplay({
+        moments,
+        index,
+        retry,
+        solved,
+        revealed,
+        attempted: activeVarMove?.san,
+        reduced: preferences.reducedFx,
+      })
+    : null;
+
+  const fullReplaySimon = useMemo((): {
+    pose: KingClip | 'portrait';
+    tone: TutorBubbleTone;
+    badge: string;
+    headline: string;
+    meta: string;
+    message: string;
+    poseKey: string;
+  } => {
+    const isMate = Boolean(activeVarMove?.isCheckmate || activeMove?.isCheckmate);
+    const pose: KingClip | 'portrait' = isMate
+      ? 'mate'
+      : isExploring
+        ? 'thinking'
+        : activeTag === 'brilliant'
+          ? 'streak'
+          : activeTag === 'blunder'
+            ? 'pawn'
+            : activeTag === 'inaccuracy'
+              ? 'thinking'
+              : activeTag === 'great'
+                ? 'laugh'
+                : ply === 0
+                  ? 'idle'
+                  : 'portrait';
+
+    const tone: TutorBubbleTone = isMate
+      ? 'mint'
+      : coachVerdict.tone === 'blunder'
+        ? 'crimson'
+        : coachVerdict.tone === 'inaccuracy'
+          ? 'amber'
+          : coachVerdict.tone === 'brilliant'
+            ? 'cobalt'
+            : coachVerdict.tone === 'best'
+              ? 'mint'
+              : 'neutral';
+
+    const cleanBadge = coachVerdict.badge.replace(/^[^A-Za-z0-9#!?★]+\s*/u, '').trim() || 'REVIEW';
+    const meta = !fairPlayLock
+      ? `${formatEvalLabel(activeEval)} · ${ply}/${match.moves.length}`
+      : `${ply}/${match.moves.length}`;
+
+    return {
+      pose,
+      tone,
+      badge: cleanBadge,
+      headline: coachVerdict.headline,
+      meta,
+      message: coachVerdict.detail,
+      poseKey: isExploring
+        ? `var-${variationMoves.length}-${activeVarMove?.san ?? ''}`
+        : `ply-${ply}-${activeTag ?? 'n'}-${showBestArrow ? 1 : 0}`,
+    };
+  }, [
+    activeEval,
+    activeMove?.isCheckmate,
+    activeTag,
+    activeVarMove?.isCheckmate,
+    activeVarMove?.san,
+    coachVerdict.badge,
+    coachVerdict.detail,
+    coachVerdict.headline,
+    coachVerdict.tone,
+    fairPlayLock,
+    isExploring,
+    match.moves.length,
+    ply,
+    showBestArrow,
+    variationMoves.length,
+  ]);
+
+  const boardTopSlot = (() => {
+    if (coaching) {
+      if (!moments || !simonDisplay) return null;
+      return (
+        <KingTutorOnBoard
+          pose={simonDisplay.pose}
+          poseKey={`${index}-${retry ? 1 : 0}-${activeVarMove?.san ?? ''}-${solved ? 1 : 0}-${revealed ? 1 : 0}`}
+          reduced={preferences.reducedFx}
+          badge={simonDisplay.badge}
+          tone={simonDisplay.toneMeta?.pillTone ?? 'cobalt'}
+          headline={simonDisplay.heading}
+          meta={simonDisplay.meta}
+          message={simonDisplay.message}
+        />
+      );
+    }
+    if (secondShot) {
+      const secondShotSolved = snapshot.isCheckmate;
+      return (
+        <KingTutorOnBoard
+          pose={secondShotSolved ? 'mate' : isExploring ? 'pawn' : 'thinking'}
+          poseKey={`ss-${secondShotSolved ? 1 : 0}-${revealed ? 1 : 0}-${activeVarMove?.san ?? ''}`}
+          reduced={preferences.reducedFx}
+          badge={
+            revealed
+              ? 'FINISH'
+              : secondShotSolved
+                ? 'CHECKMATE!'
+                : isExploring
+                  ? 'NOT MATE'
+                  : 'MATE IN 1'
+          }
+          tone={secondShotSolved ? 'mint' : isExploring ? 'crimson' : 'amber'}
+          headline={
+            revealed
+              ? 'The winning finish'
+              : secondShotSolved
+                ? 'Checkmate!'
+                : isExploring
+                  ? 'Simon can escape'
+                  : 'Find mate in one'
+          }
+          meta={`Move ${secondShot.shot.moveNumber}`}
+          message={
+            secondShotSolved
+              ? `You played ${secondShot.shot.original} in the game — ${activeVarMove?.san} finishes immediately!`
+              : isExploring
+                ? `${activeVarMove?.san} doesn’t give mate. Try another move!`
+                : 'One move ends the game right now. Spot the checkmate!'
+          }
+        />
+      );
+    }
+    return (
+      <KingTutorOnBoard
+        pose={fullReplaySimon.pose}
+        poseKey={fullReplaySimon.poseKey}
+        reduced={preferences.reducedFx}
+        badge={fullReplaySimon.badge}
+        tone={fullReplaySimon.tone}
+        headline={fullReplaySimon.headline}
+        meta={fullReplaySimon.meta}
+        message={fullReplaySimon.message}
+      />
+    );
+  })();
+
   const board = (
     <ChessBoard
       boardPieces={snapshot.pieces}
@@ -793,7 +960,8 @@ export function ReviewReplayDialog({
       pendingPromotion={pendingPromotion}
       activePopup={null}
       shakeKey={0}
-      pov3d={!coaching}
+      pov3d
+      topEdgeSlot={boardTopSlot}
       leftEdgeSlot={
         !fairPlayLock && !secondShot && !coaching ? (
           <EvalBar
@@ -804,7 +972,13 @@ export function ReviewReplayDialog({
         ) : null
       }
       reducedFx={preferences.reducedFx || !isExploring}
-      disabled={(coaching && (!retry || isExploring)) || Boolean(secondShot && isExploring) || !canExplore || snapshot.isCheckmate || snapshot.isDraw}
+      disabled={
+        (coaching && (!retry || isExploring)) ||
+        Boolean(secondShot && isExploring) ||
+        !canExplore ||
+        snapshot.isCheckmate ||
+        snapshot.isDraw
+      }
       allowedColors={canExplore ? ['w', 'b'] : []}
       onSelectSquare={handleSelectSquare}
       onAttemptMove={(from, to) => applyExploreMove(from, to)}
@@ -817,12 +991,135 @@ export function ReviewReplayDialog({
     />
   );
 
+  const pageHeader = (
+    <header className="sticky top-0 z-20 border-b-2 border-sand bg-surface/95 backdrop-blur-xs">
+      <div className="mx-auto flex w-full max-w-[1220px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="flex items-center gap-3">
+          <ChunkyButton variant="secondary" size="sm" onClick={onClose}>
+            <ArrowLeft className="size-4" />
+            {secondShot ? 'Back to result' : 'Back'}
+          </ChunkyButton>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="m-0 truncate font-display text-lg leading-tight font-normal text-ink sm:text-xl">
+                {secondShot
+                  ? 'Second Shot'
+                  : `${match.whiteName} vs ${match.blackName}`}
+              </h1>
+              {!fairPlayLock && !secondShot && engineLabel === 'SF19' && (
+                <PillBadge tone="amber" title="Analyzed with Stockfish 19 WASM">
+                  SF 19
+                </PillBadge>
+              )}
+              {!coaching && !secondShot && canExplore && (
+                <PillBadge
+                  tone={isExploring ? 'mint' : 'cobalt'}
+                  className="gap-1"
+                  title="Click or drag any piece on the board to test alternate moves & counters"
+                >
+                  <FlaskConical className="size-3" />
+                  {isExploring ? 'Exploring' : 'Explore On'}
+                </PillBadge>
+              )}
+            </div>
+            {!secondShot &&
+              (match.opening ? (
+                <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] font-bold text-muted">
+                  <span className="rounded bg-surface-2 px-1.5 py-0.5 text-ink">
+                    {match.eco ?? 'ECO'}
+                  </span>
+                  <span className="truncate">{match.opening}</span>
+                </div>
+              ) : (
+                <div className="mt-0.5 font-mono text-[11px] font-bold text-muted">
+                  {title} · {Math.ceil(match.moves.length / 2)} moves ·{' '}
+                  {match.result?.reason ?? 'In progress'}
+                </div>
+              ))}
+          </div>
+        </div>
+
+        {canCoach && (
+          <div
+            className="inline-flex items-center gap-1.5 rounded-2xl border-2 border-sand bg-surface-2 p-1"
+            role="tablist"
+            aria-label="Game review mode"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={coaching}
+              onClick={() => {
+                visit(0);
+                setGuided(true);
+              }}
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 font-sans text-xs font-extrabold uppercase transition-colors',
+                coaching
+                  ? 'border-cobalt bg-cobalt text-white shadow-lip-cobalt-sm'
+                  : 'border-transparent bg-transparent text-muted hover:text-ink',
+              )}
+            >
+              <Crown className="size-3.5" />
+              Simon’s Review
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!coaching}
+              onClick={() => {
+                jumpTo(moment?.ply ?? replayPly);
+                setGuided(false);
+                setMoments(null);
+                setRetry(false);
+              }}
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 font-sans text-xs font-extrabold uppercase transition-colors',
+                !coaching
+                  ? 'border-cobalt bg-cobalt text-white shadow-lip-cobalt-sm'
+                  : 'border-transparent bg-transparent text-muted hover:text-ink',
+              )}
+            >
+              <Play className="size-3.5" />
+              Full Replay
+            </button>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+
+  let pageBody;
+
   if (coaching) {
-    return (
+    pageBody = (
       <SimonReview
-        board={board} moments={moments} index={index} retry={retry} solved={solved}
-        attempted={activeVarMove?.san} revealed={revealed} reduced={preferences.reducedFx}
-        visit={visit} onClose={onClose} onBoardReview={onBoardReview}
+        board={board}
+        moments={moments}
+        index={index}
+        retry={retry}
+        solved={solved}
+        attempted={activeVarMove?.san}
+        revealed={revealed}
+        reduced={preferences.reducedFx}
+        moves={match.moves}
+        grades={fairPlayLock ? {} : mergedGrades}
+        pieceSet={preferences.pieceSet}
+        currentPly={ply}
+        columns={{ white: match.whiteName, black: match.blackName }}
+        onSelectPly={(targetPly) => {
+          const hitIdx = moments?.findIndex((m) => m.ply === targetPly) ?? -1;
+          if (hitIdx >= 0) {
+            visit(hitIdx);
+          } else {
+            jumpTo(targetPly);
+            setGuided(false);
+            setMoments(null);
+            setRetry(false);
+          }
+        }}
+        visit={visit}
+        onBoardReview={onBoardReview}
         onReveal={() => {
           const answer = moment?.solution;
           if (answer) applyExploreMove(answer.from, answer.to, answer.promotion, true);
@@ -835,418 +1132,436 @@ export function ReviewReplayDialog({
         }}
       />
     );
-  }
-
-  if (secondShot) {
+  } else if (secondShot) {
     const { shot, rematch } = secondShot;
-    const solved = snapshot.isCheckmate;
+    const secondShotSolved = snapshot.isCheckmate;
     const finish = shot.finish;
-    return (
-      <Dialog title="Second Shot" className="dialog-wide" onClose={onClose}>
-        <div className="review-studio-grid items-center max-[860px]:gap-2 max-[860px]:[&_.studio-board-row]:mx-auto max-[860px]:[&_.studio-board-row]:w-[min(100%,46dvh)]">
-          <div className="studio-board-row"><div className="studio-board-frame">{board}</div></div>
-          <section className="grid gap-3.5 p-2 max-[860px]:gap-2 [&_b]:font-mono [&_b]:text-mint-lip [&_h2]:mt-0 [&_h2]:mb-2 [&_p]:m-0 [&_p]:leading-normal [&>strong]:font-mono [&>strong]:text-sm [&>strong]:font-bold [&>strong]:text-mint-lip">
-            <strong>Move {shot.moveNumber} · {orientation === 'w' ? 'White' : 'Black'} to play</strong>
-            <div role="status">
-              <h2>{revealed ? 'The finish' : solved ? 'Checkmate!' : isExploring ? 'Simon can escape' : 'Find mate in one'}</h2>
-              {solved ? (
-                <p>You played <b>{shot.original}</b> in the game. {revealed ? 'One winning move is ' : 'You found '}
-                  <b>{activeVarMove?.san}</b>.</p>
+    pageBody = (
+      <div className="mx-auto flex w-full max-w-[1060px] flex-1 items-center justify-center px-4 py-6 sm:px-6">
+        <div className="grid w-full grid-cols-1 items-center gap-7 lg:grid-cols-[minmax(0,1.08fr)_minmax(340px,0.92fr)]">
+          <div className="mx-auto w-full max-w-[min(520px,54dvh)]" data-king-tutor="">
+            {board}
+          </div>
+          <IvoryCard className="grid gap-4 p-6">
+            <PillBadge tone="mint" className="w-max">
+              Move {shot.moveNumber} · {orientation === 'w' ? 'White' : 'Black'} to play
+            </PillBadge>
+            <div role="status" className="grid gap-1.5">
+              <h2 className="m-0 font-display text-2xl font-normal text-ink">
+                {revealed
+                  ? 'The finish'
+                  : secondShotSolved
+                    ? 'Checkmate!'
+                    : isExploring
+                      ? 'Simon can escape'
+                      : 'Find mate in one'}
+              </h2>
+              {secondShotSolved ? (
+                <p className="m-0 text-sm leading-relaxed font-semibold text-muted">
+                  You played <b className="font-mono text-mint-ink">{shot.original}</b> in the
+                  game. {revealed ? 'One winning move is ' : 'You found '}
+                  <b className="font-mono text-mint-ink">{activeVarMove?.san}</b>.
+                </p>
               ) : isExploring ? (
-                <p>{activeVarMove?.san} doesn’t give mate. Try a different move.</p>
-              ) : <p>One move ends the game. Can you find it?</p>}
+                <p className="m-0 text-sm leading-relaxed font-semibold text-muted">
+                  {activeVarMove?.san} doesn’t give mate. Try a different move.
+                </p>
+              ) : (
+                <p className="m-0 text-sm leading-relaxed font-semibold text-muted">
+                  One move ends the game. Can you find it?
+                </p>
+              )}
             </div>
-            {solved ? (
-              <button className="primary" onClick={rematch}><RotateCw /> Rematch</button>
-            ) : (
-              <>
-                {isExploring && <button className="primary" onClick={clearVariation}><RotateCcw /> Try again</button>}
-                <button className="soft" onClick={() => applyExploreMove(finish.from, finish.to, finish.promotion, true)}>
-                  <Lightbulb /> Show finish
-                </button>
-              </>
-            )}
-            <button className="soft" onClick={onClose}>Back to result</button>
-            <small>Practice only · Your result and rewards stay the same.</small>
-          </section>
+            <div className="grid gap-2.5">
+              {secondShotSolved ? (
+                <ChunkyButton variant="primary" size="lg" className="w-full" onClick={rematch}>
+                  <RotateCw className="size-4" />
+                  Rematch
+                </ChunkyButton>
+              ) : (
+                <>
+                  {isExploring && (
+                    <ChunkyButton
+                      variant="primary"
+                      size="md"
+                      className="w-full"
+                      onClick={clearVariation}
+                    >
+                      <RotateCcw className="size-4" />
+                      Try again
+                    </ChunkyButton>
+                  )}
+                  <ChunkyButton
+                    variant="tangerine"
+                    size="md"
+                    className="w-full"
+                    onClick={() =>
+                      applyExploreMove(finish.from, finish.to, finish.promotion, true)
+                    }
+                  >
+                    <Lightbulb className="size-4" />
+                    Show finish
+                  </ChunkyButton>
+                </>
+              )}
+              <ChunkyButton variant="secondary" size="md" className="w-full" onClick={onClose}>
+                Back to result
+              </ChunkyButton>
+            </div>
+            <small className="font-mono text-xs font-bold text-muted">
+              Practice only · Your result and rewards stay the same.
+            </small>
+          </IvoryCard>
         </div>
-      </Dialog>
+      </div>
+    );
+  } else {
+    pageBody = (
+      <div className="mx-auto flex w-full max-w-[1220px] flex-1 flex-col justify-center px-4 py-4 sm:px-6">
+        <div className="grid w-full grid-cols-1 items-stretch gap-6 lg:grid-cols-[minmax(380px,560px)_minmax(340px,1fr)]">
+          {/* Left Column: Player Strips + Eval Bar + Perched King Simon + Interactive 3D POV Explore Chessboard */}
+          <div className="grid content-center gap-2">
+            {renderPlayerStrip(topColor)}
+            <div className={'studio-board-row' + (!fairPlayLock ? ' has-eval' : '')}>
+              <div
+                className="studio-board-frame mx-auto w-full max-w-[min(510px,50dvh)]"
+                data-king-tutor=""
+              >
+                {board}
+              </div>
+            </div>
+            {renderPlayerStrip(bottomColor)}
+          </div>
+
+          {/* Right Column: Eval Graph, Coach Callout, Explore Strip, Crisp Zebra Moves, Playback & Export */}
+          <IvoryCard className="review-studio-right !max-h-[min(680px,calc(100dvh-110px))] p-4 sm:p-5">
+            {!fairPlayLock &&
+              (evals.length > 1 ? (
+                <EvalGraph
+                  evals={evals}
+                  swingTags={summary?.swingTags}
+                  activePly={ply}
+                  onSelectPly={jumpTo}
+                />
+              ) : (
+                <div className="studio-graph-placeholder">Analyzing match in Web Worker…</div>
+              ))}
+
+            {/* Move Coach Callout with Piece Visual & Counter Action */}
+            <div className={'studio-coach-card tone-' + coachVerdict.tone} role="status">
+              <span className="studio-coach-piece" aria-hidden="true">
+                <img
+                  src={getPieceAssetPath(coachPieceColor, coachPieceType, preferences.pieceSet)}
+                  alt=""
+                  draggable={false}
+                />
+              </span>
+              <div className="studio-coach-copy">
+                <div className="studio-coach-top-row">
+                  <span className={'studio-coach-badge ' + coachVerdict.tone}>
+                    {coachVerdict.badge}
+                  </span>
+                  <strong title={coachVerdict.headline}>{coachVerdict.headline}</strong>
+                </div>
+                <small className="studio-coach-detail">
+                  {bestMoveHint && bestMovePiece ? (
+                    <>
+                      <img
+                        className="inline-piece-mini"
+                        src={getPieceAssetPath(
+                          bestMovePiece.color,
+                          bestMovePiece.type,
+                          preferences.pieceSet,
+                        )}
+                        alt=""
+                        draggable={false}
+                      />
+                      <span>{coachVerdict.detail}</span>
+                    </>
+                  ) : activeVarMove?.captured || activeMove?.captured ? (
+                    <>
+                      <span>Captures</span>
+                      <img
+                        className="inline-piece-mini"
+                        src={getPieceAssetPath(
+                          coachPieceColor === 'w' ? 'b' : 'w',
+                          (activeVarMove?.captured ?? activeMove?.captured)!,
+                          preferences.pieceSet,
+                        )}
+                        alt=""
+                        draggable={false}
+                      />
+                      <span>
+                        {PIECE_DISPLAY_NAMES[(activeVarMove?.captured ?? activeMove?.captured)!]} ·{' '}
+                        {coachVerdict.detail}
+                      </span>
+                    </>
+                  ) : (
+                    <span>{coachVerdict.detail}</span>
+                  )}
+                </small>
+              </div>
+              {canExplore && !isExploring && snapshot.isCheckmate && ply > 0 ? (
+                <button
+                  type="button"
+                  className="primary studio-try-counter-btn"
+                  onClick={() => {
+                    jumpTo(Math.max(0, ply - 1));
+                    setShowBestArrow(true);
+                  }}
+                  title="Step 1 move back before checkmate and test defensive counters"
+                >
+                  <FlaskConical />
+                  Try Counter
+                </button>
+              ) : !fairPlayLock ? (
+                <span className="review-eval-pill">{formatEvalLabel(activeEval)}</span>
+              ) : null}
+            </div>
+
+            {/* Active What-If Variation Bar (when experimenting with moves/counters) */}
+            {isExploring && (
+              <div className="studio-variation-bar" aria-label="What-If variation explorer">
+                <div className="studio-variation-pills">
+                  {variationMoves.map((vm, i) => (
+                    <span key={`${vm.from}-${vm.to}-${i}`} className="opening-step-pill done">
+                      {vm.color === 'w' && <em className="opening-step-num">{vm.moveNumber}.</em>}
+                      <img
+                        className="opening-step-piece"
+                        src={getPieceAssetPath(vm.color, vm.piece, preferences.pieceSet)}
+                        alt=""
+                        draggable={false}
+                      />
+                      <b>{vm.san}</b>
+                    </span>
+                  ))}
+                </div>
+                <div className="studio-variation-actions">
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={!playableCounter || varAnalyzing}
+                    onClick={handlePlayBestCounter}
+                    title="Play the engine's best counter-move on the board"
+                  >
+                    Play Counter
+                  </button>
+                  <button
+                    type="button"
+                    className="soft"
+                    onClick={() => {
+                      setVariationMoves((prev) => prev.slice(0, -1));
+                      setSelectedSquare(null);
+                    }}
+                    title="Undo last exploratory move"
+                    aria-label="Undo variation move"
+                  >
+                    <Undo2 />
+                  </button>
+                  <button
+                    type="button"
+                    className="soft"
+                    onClick={clearVariation}
+                    title="Return to the actual match line"
+                  >
+                    <RotateCcw />
+                    Back
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Move Quality Tally Strip */}
+            {hasQualityTally && !isExploring && (
+              <div className="studio-tally-strip" aria-label="Move quality summary">
+                {qualityCounts.brilliant > 0 && (
+                  <span className="studio-tally-item">
+                    <i className="tally-dot brilliant">!!</i> {qualityCounts.brilliant}
+                  </span>
+                )}
+                <span className="studio-tally-item">
+                  <i className="tally-dot best">★</i> {qualityCounts.best} Best
+                </span>
+                <span className="studio-tally-item">
+                  <i className="tally-dot great">!</i> {qualityCounts.great} Great
+                </span>
+                <span className="studio-tally-item">
+                  <i className="tally-dot blunder">??</i> {qualityCounts.blunder} Blunder
+                </span>
+              </div>
+            )}
+
+            {/* Scrollable Zebra Move Ledger */}
+            <div className="studio-moves-well">
+              <MoveHistory
+                moves={match.moves}
+                grades={fairPlayLock ? {} : mergedGrades}
+                pieceSet={preferences.pieceSet}
+                reviewPly={ply === match.moves.length ? null : ply}
+                onSelectPly={(p) => jumpTo(p === null ? match.moves.length : p)}
+                columns={{ white: match.whiteName, black: match.blackName }}
+              />
+            </div>
+
+            {/* Playback Controls with Auto-Play */}
+            <div className="studio-playback-bar" role="group" aria-label="Replay playback controls">
+              <button
+                type="button"
+                className="soft"
+                disabled={ply <= 0 && !isExploring}
+                onClick={() => jumpTo(0)}
+                title="Start (Home)"
+                aria-label="Jump to start"
+              >
+                <SkipBack />
+              </button>
+              <button
+                type="button"
+                className="soft"
+                disabled={ply <= 0 && !isExploring}
+                onClick={() => {
+                  if (isExploring) {
+                    setVariationMoves((prev) => prev.slice(0, -1));
+                    setSelectedSquare(null);
+                  } else {
+                    jumpTo(ply - 1);
+                  }
+                }}
+                title="Previous move (Left arrow)"
+                aria-label="Previous move"
+              >
+                <ChevronLeft />
+              </button>
+              <button
+                type="button"
+                className={autoPlay ? 'danger studio-play-btn' : 'primary studio-play-btn'}
+                onClick={() => {
+                  if (isExploring) {
+                    clearVariation();
+                    return;
+                  }
+                  if (!autoPlay && ply >= match.moves.length) setPly(0);
+                  setAutoPlay((p) => !p);
+                }}
+                title={isExploring ? 'Return to match line' : 'Auto-Play replay (Space)'}
+              >
+                {isExploring ? (
+                  <>
+                    <RotateCcw /> Back to Game
+                  </>
+                ) : autoPlay ? (
+                  <>
+                    <Pause /> Pause
+                  </>
+                ) : (
+                  <>
+                    <Play /> Play
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                className="soft"
+                disabled={isExploring || ply >= match.moves.length}
+                onClick={() => jumpTo(ply + 1)}
+                title="Next move (Right arrow)"
+                aria-label="Next move"
+              >
+                <ChevronRight />
+              </button>
+              <button
+                type="button"
+                className="soft"
+                disabled={isExploring || ply >= match.moves.length}
+                onClick={() => jumpTo(match.moves.length)}
+                title="End (End)"
+                aria-label="Jump to end"
+              >
+                <SkipForward />
+              </button>
+            </div>
+
+            {/* Utility Row: Best Hint Arrow, Key Move, Flip, Copy PGN, Copy FEN */}
+            <div className="studio-util-bar">
+              {canExplore && (
+                <button
+                  type="button"
+                  className={'soft' + (showBestArrow ? ' studio-hint-on' : '')}
+                  aria-pressed={showBestArrow}
+                  onClick={() => setShowBestArrow((v) => !v)}
+                  title="Show emerald best-move arrow for the current position"
+                >
+                  <Lightbulb /> Best
+                </button>
+              )}
+              {!fairPlayLock && summary && (
+                <button
+                  type="button"
+                  className="soft studio-key-btn"
+                  onClick={() => {
+                    const next = findNextKeyMoment(match.moves.length, summary.swingTags, ply);
+                    if (next !== null) jumpTo(next);
+                  }}
+                  title="Jump to next blunder, inaccuracy, or brilliant move"
+                >
+                  <FastForward /> Key
+                </button>
+              )}
+              <button
+                type="button"
+                className="soft"
+                onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
+                title="Flip board"
+              >
+                <RotateCw /> Flip
+              </button>
+              <button
+                type="button"
+                className="soft"
+                onClick={() =>
+                  void copyText(
+                    buildPgn({
+                      white: match.whiteName,
+                      black: match.blackName,
+                      moves: match.moves,
+                      result: match.result,
+                      opening: match.opening,
+                      eco: match.eco,
+                      date: new Date(match.finishedAt),
+                    }),
+                    'pgn',
+                  )
+                }
+              >
+                {copied === 'pgn' ? <Check /> : <Copy />}
+                {copied === 'pgn' ? 'Copied' : 'PGN'}
+              </button>
+              <button
+                type="button"
+                className="soft"
+                onClick={() => void copyText(snapshot.fen, 'fen')}
+              >
+                {copied === 'fen' ? <Check /> : <Copy />}
+                {copied === 'fen' ? 'Copied' : 'FEN'}
+              </button>
+            </div>
+          </IvoryCard>
+        </div>
+      </div>
     );
   }
 
-  return (
-    <Dialog
-      title={`${title} · ${match.whiteName} vs ${match.blackName}`}
-      onClose={onClose}
-      className="dialog-wide"
-      hideHeader
+  const page = (
+    <main
+      className="fixed inset-0 z-[75] flex flex-col overflow-y-auto bg-ivory text-ink"
+      aria-label={`${title} · ${match.whiteName} vs ${match.blackName}`}
     >
-      <div className="review-studio-grid">
-        {/* Left Column: Player Strips + Eval Bar + Interactive Explore Chessboard */}
-        <div className="review-studio-left">
-          {renderPlayerStrip(topColor)}
-          <div className={'studio-board-row' + (!fairPlayLock ? ' has-eval' : '')}>
-            <div className="studio-board-frame">
-              {board}
-            </div>
-          </div>
-          {renderPlayerStrip(bottomColor)}
-        </div>
-
-        {/* Right Column: Header, Eval Graph, Coach Callout, Explore Strip, Crisp Zebra Moves, Playback & Export */}
-        <div className="review-studio-right">
-          <div className="studio-head">
-            <div className="studio-head-title">
-              <div className="studio-title-row">
-                <h2>{title}</h2>
-                {canCoach && (
-                  <button type="button" className="soft" onClick={() => { visit(0); setGuided(true); }}>
-                    <Crown /> Simon’s highlights
-                  </button>
-                )}
-                {!fairPlayLock && engineLabel === 'SF19' && (
-                  <span className="studio-sf-badge" title="Analyzed with Stockfish 19 WASM">
-                    SF 19
-                  </span>
-                )}
-                {canExplore && (
-                  <span
-                    className={'studio-explore-badge' + (isExploring ? ' live' : '')}
-                    title="Click or drag any piece on the board to test alternate moves & counters"
-                  >
-                    <FlaskConical />
-                    {isExploring ? 'Exploring' : 'Explore On'}
-                  </span>
-                )}
-              </div>
-              {match.opening ? (
-                <span className="opening-pill">
-                  <b>{match.eco ?? 'ECO'}</b>
-                  <span>{match.opening}</span>
-                </span>
-              ) : (
-                <small className="studio-subtitle">
-                  {Math.ceil(match.moves.length / 2)} moves · {match.result?.reason ?? 'In progress'}
-                </small>
-              )}
-            </div>
-            <button type="button" className="sheet-close" onClick={onClose} aria-label="Close">
-              <X />
-            </button>
-          </div>
-
-          {!fairPlayLock &&
-            (evals.length > 1 ? (
-              <EvalGraph
-                evals={evals}
-                swingTags={summary?.swingTags}
-                activePly={ply}
-                onSelectPly={jumpTo}
-              />
-            ) : (
-              <div className="studio-graph-placeholder">Analyzing match in Web Worker…</div>
-            ))}
-
-          {/* Move Coach Callout with Piece Visual & Counter Action */}
-          <div className={'studio-coach-card tone-' + coachVerdict.tone} role="status">
-            <span className="studio-coach-piece" aria-hidden="true">
-              <img
-                src={getPieceAssetPath(coachPieceColor, coachPieceType, preferences.pieceSet)}
-                alt=""
-                draggable={false}
-              />
-            </span>
-            <div className="studio-coach-copy">
-              <div className="studio-coach-top-row">
-                <span className={'studio-coach-badge ' + coachVerdict.tone}>
-                  {coachVerdict.badge}
-                </span>
-                <strong title={coachVerdict.headline}>{coachVerdict.headline}</strong>
-              </div>
-              <small className="studio-coach-detail">
-                {bestMoveHint && bestMovePiece ? (
-                  <>
-                    <img
-                      className="inline-piece-mini"
-                      src={getPieceAssetPath(
-                        bestMovePiece.color,
-                        bestMovePiece.type,
-                        preferences.pieceSet,
-                      )}
-                      alt=""
-                      draggable={false}
-                    />
-                    <span>{coachVerdict.detail}</span>
-                  </>
-                ) : activeVarMove?.captured || activeMove?.captured ? (
-                  <>
-                    <span>Captures</span>
-                    <img
-                      className="inline-piece-mini"
-                      src={getPieceAssetPath(
-                        coachPieceColor === 'w' ? 'b' : 'w',
-                        (activeVarMove?.captured ?? activeMove?.captured)!,
-                        preferences.pieceSet,
-                      )}
-                      alt=""
-                      draggable={false}
-                    />
-                    <span>
-                      {PIECE_DISPLAY_NAMES[(activeVarMove?.captured ?? activeMove?.captured)!]} ·{' '}
-                      {coachVerdict.detail}
-                    </span>
-                  </>
-                ) : (
-                  <span>{coachVerdict.detail}</span>
-                )}
-              </small>
-            </div>
-            {canExplore && !isExploring && snapshot.isCheckmate && ply > 0 ? (
-              <button
-                type="button"
-                className="primary studio-try-counter-btn"
-                onClick={() => {
-                  jumpTo(Math.max(0, ply - 1));
-                  setShowBestArrow(true);
-                }}
-                title="Step 1 move back before checkmate and test defensive counters"
-              >
-                <FlaskConical />
-                Try Counter
-              </button>
-            ) : !fairPlayLock ? (
-              <span className="review-eval-pill">{formatEvalLabel(activeEval)}</span>
-            ) : null}
-          </div>
-
-          {/* Active What-If Variation Bar (when experimenting with moves/counters) */}
-          {isExploring && (
-            <div className="studio-variation-bar" aria-label="What-If variation explorer">
-              <div className="studio-variation-pills">
-                {variationMoves.map((vm, i) => (
-                  <span key={`${vm.from}-${vm.to}-${i}`} className="opening-step-pill done">
-                    {vm.color === 'w' && <em className="opening-step-num">{vm.moveNumber}.</em>}
-                    <img
-                      className="opening-step-piece"
-                      src={getPieceAssetPath(vm.color, vm.piece, preferences.pieceSet)}
-                      alt=""
-                      draggable={false}
-                    />
-                    <b>{vm.san}</b>
-                  </span>
-                ))}
-              </div>
-              <div className="studio-variation-actions">
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={!playableCounter || varAnalyzing}
-                  onClick={handlePlayBestCounter}
-                  title="Play the engine's best counter-move on the board"
-                >
-                  Play Counter
-                </button>
-                <button
-                  type="button"
-                  className="soft"
-                  onClick={() => {
-                    setVariationMoves((prev) => prev.slice(0, -1));
-                    setSelectedSquare(null);
-                  }}
-                  title="Undo last exploratory move"
-                  aria-label="Undo variation move"
-                >
-                  <Undo2 />
-                </button>
-                <button
-                  type="button"
-                  className="soft"
-                  onClick={clearVariation}
-                  title="Return to the actual match line"
-                >
-                  <RotateCcw />
-                  Back
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Move Quality Tally Strip */}
-          {hasQualityTally && !isExploring && (
-            <div className="studio-tally-strip" aria-label="Move quality summary">
-              {qualityCounts.brilliant > 0 && (
-                <span className="studio-tally-item">
-                  <i className="tally-dot brilliant">!!</i> {qualityCounts.brilliant}
-                </span>
-              )}
-              <span className="studio-tally-item">
-                <i className="tally-dot best">★</i> {qualityCounts.best} Best
-              </span>
-              <span className="studio-tally-item">
-                <i className="tally-dot great">!</i> {qualityCounts.great} Great
-              </span>
-              <span className="studio-tally-item">
-                <i className="tally-dot blunder">??</i> {qualityCounts.blunder} Blunder
-              </span>
-            </div>
-          )}
-
-          {/* Scrollable Zebra Move Ledger */}
-          <div className="studio-moves-well">
-            <MoveHistory
-              moves={match.moves}
-              grades={fairPlayLock ? {} : mergedGrades}
-              pieceSet={preferences.pieceSet}
-              reviewPly={ply === match.moves.length ? null : ply}
-              onSelectPly={(p) => jumpTo(p === null ? match.moves.length : p)}
-              columns={{ white: match.whiteName, black: match.blackName }}
-            />
-          </div>
-
-          {/* Playback Controls with Auto-Play */}
-          <div className="studio-playback-bar" role="group" aria-label="Replay playback controls">
-            <button
-              type="button"
-              className="soft"
-              disabled={ply <= 0 && !isExploring}
-              onClick={() => jumpTo(0)}
-              title="Start (Home)"
-              aria-label="Jump to start"
-            >
-              <SkipBack />
-            </button>
-            <button
-              type="button"
-              className="soft"
-              disabled={ply <= 0 && !isExploring}
-              onClick={() => {
-                if (isExploring) {
-                  setVariationMoves((prev) => prev.slice(0, -1));
-                  setSelectedSquare(null);
-                } else {
-                  jumpTo(ply - 1);
-                }
-              }}
-              title="Previous move (Left arrow)"
-              aria-label="Previous move"
-            >
-              <ChevronLeft />
-            </button>
-            <button
-              type="button"
-              className={autoPlay ? 'danger studio-play-btn' : 'primary studio-play-btn'}
-              onClick={() => {
-                if (isExploring) {
-                  clearVariation();
-                  return;
-                }
-                if (!autoPlay && ply >= match.moves.length) setPly(0);
-                setAutoPlay((p) => !p);
-              }}
-              title={isExploring ? 'Return to match line' : 'Auto-Play replay (Space)'}
-            >
-              {isExploring ? (
-                <>
-                  <RotateCcw /> Back to Game
-                </>
-              ) : autoPlay ? (
-                <>
-                  <Pause /> Pause
-                </>
-              ) : (
-                <>
-                  <Play /> Play
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              className="soft"
-              disabled={isExploring || ply >= match.moves.length}
-              onClick={() => jumpTo(ply + 1)}
-              title="Next move (Right arrow)"
-              aria-label="Next move"
-            >
-              <ChevronRight />
-            </button>
-            <button
-              type="button"
-              className="soft"
-              disabled={isExploring || ply >= match.moves.length}
-              onClick={() => jumpTo(match.moves.length)}
-              title="End (End)"
-              aria-label="Jump to end"
-            >
-              <SkipForward />
-            </button>
-          </div>
-
-          {/* Utility Row: Best Hint Arrow, Key Move, Flip, Copy PGN, Copy FEN */}
-          <div className="studio-util-bar">
-            {canExplore && (
-              <button
-                type="button"
-                className={'soft' + (showBestArrow ? ' studio-hint-on' : '')}
-                aria-pressed={showBestArrow}
-                onClick={() => setShowBestArrow((v) => !v)}
-                title="Show emerald best-move arrow for the current position"
-              >
-                <Lightbulb /> Best
-              </button>
-            )}
-            {!fairPlayLock && summary && (
-              <button
-                type="button"
-                className="soft studio-key-btn"
-                onClick={() => {
-                  const next = findNextKeyMoment(match.moves.length, summary.swingTags, ply);
-                  if (next !== null) jumpTo(next);
-                }}
-                title="Jump to next blunder, inaccuracy, or brilliant move"
-              >
-                <FastForward /> Key
-              </button>
-            )}
-            <button
-              type="button"
-              className="soft"
-              onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
-              title="Flip board"
-            >
-              <RotateCw /> Flip
-            </button>
-            <button
-              type="button"
-              className="soft"
-              onClick={() =>
-                void copyText(
-                  buildPgn({
-                    white: match.whiteName,
-                    black: match.blackName,
-                    moves: match.moves,
-                    result: match.result,
-                    opening: match.opening,
-                    eco: match.eco,
-                    date: new Date(match.finishedAt),
-                  }),
-                  'pgn',
-                )
-              }
-            >
-              {copied === 'pgn' ? <Check /> : <Copy />}
-              {copied === 'pgn' ? 'Copied' : 'PGN'}
-            </button>
-            <button
-              type="button"
-              className="soft"
-              onClick={() => void copyText(snapshot.fen, 'fen')}
-            >
-              {copied === 'fen' ? <Check /> : <Copy />}
-              {copied === 'fen' ? 'Copied' : 'FEN'}
-            </button>
-          </div>
-        </div>
-      </div>
-    </Dialog>
+      {pageHeader}
+      {pageBody}
+    </main>
   );
+
+  return typeof document !== 'undefined' ? createPortal(page, document.body) : page;
 }
+
+export const GameReviewPage = ReviewReplayDialog;

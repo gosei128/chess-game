@@ -1,11 +1,13 @@
 import { memo, useEffect, useState, type ReactNode } from 'react';
-import { frames, type KingClip } from '../../lib/kingReactions';
+import { frames, type KingClip, type SimonTutorPose } from '../../lib/kingReactions';
+import { SimonCanvas } from '../hud/SimonCanvas';
+import { createTutorAnimator } from './reviewReaction';
 import '../../styles/king.css';
 
 export type TutorBubbleTone = 'neutral' | 'cobalt' | 'mint' | 'amber' | 'crimson';
 
 interface KingTutorOnBoardProps {
-  pose: KingClip | 'portrait';
+  pose: SimonTutorPose;
   poseKey: number | string;
   reduced: boolean;
   badge?: string;
@@ -33,22 +35,24 @@ export const KingTutorOnBoard = memo(function KingTutorOnBoard({
   footer,
   messageKey,
 }: KingTutorOnBoardProps) {
+  const [drawTutor] = useState(createTutorAnimator);
+  const reaction = pose === 'mistake' || pose === 'missed' || pose === 'good' || pose === 'idle';
   const [activeClip, setActiveClip] = useState<{ clip: KingClip; id: number } | null>(() =>
-    !reduced && pose !== 'portrait' ? { clip: pose, id: 0 } : null,
+    !reaction && !reduced && pose !== 'portrait' ? { clip: pose, id: 0 } : null,
   );
 
   // Play each triggered tutor reaction for its exact frame duration
   useEffect(() => {
-    if (reduced || pose === 'portrait') {
+    if (reaction || reduced || pose === 'portrait') {
       setActiveClip(null);
       return;
     }
     setActiveClip((prev) => ({ clip: pose, id: (prev?.id ?? 0) + 1 }));
-  }, [pose, poseKey, reduced]);
+  }, [pose, poseKey, reduced, reaction]);
 
   // Return to portrait when a reaction finishes, then periodically blink with idle
   useEffect(() => {
-    if (reduced) return;
+    if (reduced || reaction) return;
     if (activeClip) {
       const durationMs = (frames[activeClip.clip] * 1000) / 60;
       const timer = window.setTimeout(() => setActiveClip(null), durationMs);
@@ -59,19 +63,26 @@ export const KingTutorOnBoard = memo(function KingTutorOnBoard({
       4200,
     );
     return () => window.clearTimeout(blink);
-  }, [activeClip, reduced]);
+  }, [activeClip, reduced, reaction]);
 
   const art = !reduced && activeClip ? activeClip.clip : 'portrait';
   const imgKey = activeClip ? `${art}-${activeClip.id}` : 'portrait';
 
   return (
-    <div className="king-opponent is-tutor" data-reaction={art}>
-      <img
-        key={imgKey}
-        src={`/king/${art}.webp`}
-        alt="King Simon"
-        draggable={false}
-      />
+    <div className="king-opponent is-tutor" data-reaction={reaction ? pose : art}>
+      {reaction ? (
+        <SimonCanvas
+          playKey={poseKey}
+          scene={pose}
+          draw={drawTutor}
+          reduced={reduced}
+          width={448}
+          height={420}
+          label="King Simon"
+        />
+      ) : (
+        <img key={imgKey} src={`/king/${art}.webp`} alt="King Simon" draggable={false} />
+      )}
       <div
         key={messageKey !== undefined ? String(messageKey) : undefined}
         className="king-speech is-tutor"

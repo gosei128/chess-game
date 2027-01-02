@@ -38,7 +38,7 @@ import type { ProgressionState } from '../../lib/progression';
 import { getPuzzleElo, getPuzzleTeaser } from '../../lib/puzzleJudge';
 import { TACTICAL_PUZZLES, type TacticalPuzzle } from '../../lib/puzzles';
 import { soundEngine } from '../../lib/sfx';
-import type { KingClip } from '../../lib/kingReactions';
+import type { SimonTutorPose } from '../../lib/kingReactions';
 import { KingTutorOnBoard, type TutorBubbleTone } from '../arena/KingTutorOnBoard';
 import { ChessBoard, type CheckmateFxState } from '../board/ChessBoard';
 import { DiamondIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
@@ -135,7 +135,7 @@ export function PuzzlePage({
   const [showHint, setShowHint] = useState(false);
   const [shakeKey, setShakeKey] = useState(0);
   const [checkmateFx, setCheckmateFx] = useState<CheckmateFxState | null>(null);
-  const [openingPose, setOpeningPose] = useState<KingClip | 'portrait'>('thinking');
+  const [openingPose, setOpeningPose] = useState<SimonTutorPose>('thinking');
   const [openingPoseTick, setOpeningPoseTick] = useState(0);
 
   const reducedMotion =
@@ -143,7 +143,7 @@ export function PuzzlePage({
     (typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-  const triggerOpeningPose = useCallback((pose: KingClip | 'portrait') => {
+  const triggerOpeningPose = useCallback((pose: SimonTutorPose) => {
     setOpeningPose(pose);
     setOpeningPoseTick((n) => n + 1);
   }, []);
@@ -300,7 +300,7 @@ export function PuzzlePage({
         setShakeKey((k) => k + 1);
         setSelectedSquare(null);
         setStatus('wrong');
-        triggerOpeningPose('pawn');
+        triggerOpeningPose('mistake');
         return false;
       }
 
@@ -372,13 +372,13 @@ export function PuzzlePage({
         }
         const line = chessRef.current.history({ verbose: true }).map((m) => m.lan);
         onPuzzleSolved(`opening-${opening.id}`, line);
-        triggerOpeningPose(chessRef.current.isCheckmate() ? 'mate' : 'streak');
+        triggerOpeningPose(chessRef.current.isCheckmate() ? 'mate' : 'good');
       } else if (applied.captured) {
         soundEngine.playCapture(preferences.soundEnabled);
-        triggerOpeningPose('check');
+        triggerOpeningPose('good');
       } else {
         soundEngine.playMove(preferences.soundEnabled);
-        triggerOpeningPose(chessRef.current.inCheck() ? 'check' : 'thinking');
+        triggerOpeningPose('good');
       }
       return true;
     },
@@ -1178,7 +1178,7 @@ export function PuzzlePage({
                       className="soft"
                       onClick={() => {
                         setShowHint(true);
-                        triggerOpeningPose('thinking');
+                        triggerOpeningPose('missed');
                       }}
                       disabled={drillMode === 'guided' || currentStep?.color !== opening.side}
                     >

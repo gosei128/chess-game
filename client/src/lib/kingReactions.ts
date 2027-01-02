@@ -1,4 +1,5 @@
 import type { GameResult, MoveRecord, PieceColor } from '@arcade-chess/shared';
+import type { HighlightKind } from './simonReview';
 
 // Frame boundaries in design/king-match at 60 fps.
 export const frames = {
@@ -6,6 +7,8 @@ export const frames = {
   queen: 109, rook: 113, streak: 141, mate: 239,
 } as const;
 export type KingClip = keyof typeof frames;
+export type TutorReaction = 'idle' | HighlightKind;
+export type SimonTutorPose = KingClip | 'portrait' | TutorReaction;
 // Each sheet is sampled at 30 fps in design/king-match/speech.mjs.
 export const performances = {
   start: ['Your move.', 63], open: ['I’ll open.', 63], think: ['Hmm…', 45],

@@ -1,8 +1,7 @@
 import { Chess } from 'chess.js';
 import type { PieceType, PromotionPiece, Square, TacticalPuzzle } from '@arcade-chess/shared';
+import type { SimonTutorPose } from './kingReactions';
 import type { MoveQuality } from './moveQuality';
-
-export type SimonTutorPose = 'idle' | 'portrait' | 'thinking' | 'laugh' | 'check' | 'pawn' | 'mate';
 
 export interface TutorVerdict {
   kind: 'intro' | 'wrong' | 'step-good' | 'solved';
@@ -113,7 +112,7 @@ export function judgeWrongPuzzleMove(
       badge: '?! Try Again',
       headline: 'Not the winning move',
       explanation: `Look closer at your ${expectedPieceName} on ${expectedFrom.toUpperCase() || puzzle.hintSquare.toUpperCase()}.`,
-      pose: 'thinking',
+      pose: 'mistake',
       boardGrade: 'mistake',
     };
   }
@@ -129,7 +128,7 @@ export function judgeWrongPuzzleMove(
       badge: '?? Blunder',
       headline: `${tried.san} walks into mate!`,
       explanation: `Watch out — after ${tried.san}, your opponent immediately checkmates with ${mateReply.san}! Look for a forcing move with your ${expectedPieceName}.`,
-      pose: 'check',
+      pose: 'mistake',
       boardGrade: 'blunder',
     };
   }
@@ -144,7 +143,7 @@ export function judgeWrongPuzzleMove(
       badge: '?? Hangs Piece',
       headline: `${tried.san} drops your ${movedName}!`,
       explanation: `Their ${PIECE_NAME[captureBack.piece as PieceType]} simply captures your ${movedName} on ${to} (${captureBack.san}). Try a forcing tactic instead!`,
-      pose: 'pawn',
+      pose: 'mistake',
       boardGrade: 'blunder',
     };
   }
@@ -156,7 +155,7 @@ export function judgeWrongPuzzleMove(
       badge: '?! So Close',
       headline: `Right ${movedName} — wrong square!`,
       explanation: `Your ${movedName} on ${from.toUpperCase()} IS the star piece for this ${puzzle.theme}, but ${tried.san} lets them escape. Find the deadlier target!`,
-      pose: 'thinking',
+      pose: 'missed',
       boardGrade: 'inaccuracy',
     };
   }
@@ -168,7 +167,7 @@ export function judgeWrongPuzzleMove(
       badge: '?! Escapes',
       headline: `They slip away from ${tried.san}`,
       explanation: `${tried.san} gives check, but it doesn’t seal the ${puzzle.theme}. Check what your ${expectedPieceName} on ${expectedFrom.toUpperCase()} can do!`,
-      pose: 'thinking',
+      pose: 'missed',
       boardGrade: 'inaccuracy',
     };
   }
@@ -179,7 +178,7 @@ export function judgeWrongPuzzleMove(
     badge: '?! Too Slow',
     headline: `${tried.san} loses the initiative`,
     explanation: `${tried.san} gives your opponent time to defend. In a ${puzzle.theme}, look for a forcing check, capture, or double attack from ${expectedFrom.toUpperCase()}!`,
-    pose: 'thinking',
+    pose: 'mistake',
     boardGrade: 'mistake',
   };
 }
@@ -219,7 +218,7 @@ export function judgeCorrectPuzzleMove(
         badge: '!! Brilliant Sac',
         headline: `Brilliant ${san}!`,
         explanation: `Offering your ${movedName} on ${toSquare} drags the defender off its post — finish them after they take!`,
-        pose: 'laugh',
+        pose: 'good',
         boardGrade: 'brilliant',
       };
     }
@@ -229,7 +228,7 @@ export function judgeCorrectPuzzleMove(
       badge: '! Sharp Move',
       headline: `Spot-on ${san}!`,
       explanation: `That forces their hand in this ${puzzle.theme}. Watch their reply and deliver the follow-up!`,
-      pose: 'laugh',
+      pose: 'good',
       boardGrade: 'best',
     };
   }
@@ -239,7 +238,7 @@ export function judgeCorrectPuzzleMove(
     badge: '★ Solved!',
     headline: `Clinical ${san}!`,
     explanation: `Textbook ${puzzle.theme} — you locked in a decisive material win cleanly.`,
-    pose: 'laugh',
+    pose: 'good',
     boardGrade: 'best',
   };
 }

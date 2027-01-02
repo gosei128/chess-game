@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
-import { ArrowRight, Check, Lock, Unlock, Star, Swords, Target, ChevronRight, ChevronLeft, Trophy, Shield, Zap, Sparkles, ArrowLeft, Crown, Pause, Play } from 'lucide-react';
+import { ArrowRight, Check, Lock, Unlock, Star, Swords, Target, ChevronRight, ChevronLeft, Trophy, ArrowLeft, Pause, Play } from 'lucide-react';
 import { ALL_LEARN_LESSONS, LEARN_UNITS, getBoardSquares, getPieceAssetPath, isLightSquare,
   type LearnChest, type LearnLesson, type UserPreferences } from '@arcade-chess/shared';
 import {
@@ -52,20 +52,6 @@ export function LearnPage(props: LearnPageProps) {
     return () => { mounted = false; };
   }, [onMapReady]);
   return <Academy key={props.accountId} {...props} />;
-}
-
-const symbols = {
-  crown: Crown, fork: Swords, target: Target, shield: Shield,
-  spark: Sparkles, trophy: Trophy, bolt: Zap,
-};
-const pieces = { castle: 'r', queen: 'q', rook: 'r', bishop: 'b', knight: 'n', pawn: 'p' } as const;
-
-function LessonMark({ icon }: Pick<LearnLesson, 'icon'>) {
-  if (icon in pieces) {
-    return <img src={getPieceAssetPath('w', pieces[icon as keyof typeof pieces], 'arcade')} alt="" />;
-  }
-  const Icon = symbols[icon as keyof typeof symbols];
-  return <Icon aria-hidden="true" />;
 }
 
 const route = LEARN_UNITS.flatMap(unit => [
@@ -319,14 +305,16 @@ function Academy({
             const complete = item ? completedSet.has(id) : claimedChestSet.has(id);
             const locked = item ? !isLessonUnlocked(id) : !chapter.lessons.every(l => completedSet.has(l.id));
             const label = item ? item.shortTitle : complete ? 'Claimed' : locked ? 'Chapter chest' : 'Claim chest';
+            const figure = item?.icon === 'castle' ? 'rook' : item?.icon ?? 'chest';
             return (
               <button key={id} className="trail-stop" aria-pressed={index === i} tabIndex={index === i ? 0 : -1}
                 aria-label={chapter.title + ', ' + label + (complete ? ', completed' : locked ? ', locked' : '')}
                 data-state={complete ? 'complete' : locked ? 'locked' : 'open'}
                 onClick={() => selectStop(i)}>
                 {nextLesson === item && !complete && <span className="trail-flag">Up next</span>}
-                <span className="trail-stone">
-                  {item ? <LessonMark icon={item.icon} /> : <img src="/learn/chest.svg" alt="" />}
+                <span className="trail-stone" aria-hidden="true">
+                  <span className="trail-platform" />
+                  <img className={item ? 'trail-figure' : 'trail-chest'} src={`/learn/figures/${figure}.webp`} alt="" />
                   {complete && <i><Check /></i>}
                   {locked && <i><Lock /></i>}
                 </span>

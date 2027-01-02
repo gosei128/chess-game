@@ -2,7 +2,7 @@
 .app-content:has(.academy) { padding:0; }
 .academy {
   --ink-map:#172f42;
-  --marker:clamp(64px,min(7.5vw,10vh),104px);
+  --marker:clamp(78px,min(9vw,12.5vh),124px);
   position:relative;
   isolation:isolate;
   height:100dvh;
@@ -107,71 +107,137 @@
   position:relative;
   top:58.54%;
   width:var(--marker);
-  height:calc(var(--marker) * .9);
+  height:calc(var(--marker) * 1.14);
+  border-radius:38% / 24%;
   margin-left:50%;
-  transform:translate(-50%,-50%);
+  /* Anchor the platform to the path, leaving room for the figure above it. */
+  transform:translate(-50%,-70%);
   overflow:visible;
 }
 .trail-stop:is(:nth-of-type(5n+2),:nth-of-type(5n+4)) { top:45.12%; }
 .trail-stone {
-  position:relative;
-  display:grid;
-  place-items:center;
-  background:#f8f5de;
-  width:100%;
-  height:100%;
-  border:3px solid #455f5b;
-  border-radius:32% / 34%;
-  box-shadow:inset 0 -5px #d7d9ba,0 7px #718574,0 10px #435e51,0 13px #5e993e69;
-  transition:transform .18s ease-out;
+  --face:#427df3;
+  --edge:#fff4cb;
+  --base:#1c489f;
+  position:absolute;
+  inset:0;
+  transition:transform .16s ease-out;
+  transform-origin:50% 70%;
 }
-.trail-stone img { width:85%; height:85%; position:absolute; }
-.academy .trail-stone > svg { width:55%; height:55%; color:#455f5b; }
+.trail-stop[data-state="locked"] .trail-stone {
+  --face:#7494b7;
+  --edge:#edf4ff;
+  --base:#465d7a;
+}
+.trail-stop[data-state="complete"] .trail-stone {
+  --face:#00bc7c;
+  --base:#008450;
+}
+.trail-stop[aria-pressed=true] .trail-stone {
+  --face:#3064ff;
+  --edge:#ffda4a;
+  --base:#d58b06;
+  scale:1.06;
+}
+
+/* A cylindrical plinth with a beveled rim and an inset playing surface. */
+.trail-platform {
+  position:absolute;
+  inset:auto 0 0;
+  height:46%;
+  border-radius:50% / 36%;
+  background:linear-gradient(100deg,#29130059,transparent 14%,#fff4 27%,transparent 55%,#1a0e004d 92%),var(--base);
+  box-shadow:inset 0 -2px 2px #26160445,0 2px 1px #23170855,2px 5px 6px #291d0c55;
+}
+.trail-platform::before,.trail-platform::after {
+  content:"";
+  position:absolute;
+  border-radius:50%;
+}
+.trail-platform::before {
+  inset:0 0 25%;
+  background:linear-gradient(95deg,#fff8,transparent 40%,#97561231 80%,#fff6),var(--edge);
+  box-shadow:inset 0 1px 1px #fff9,0 1px 1px #3c210955;
+}
+.trail-platform::after {
+  inset:4% 4% 32%;
+  background:
+    radial-gradient(ellipse 36% 38% at 53% 55%,#160e0af0 34%,#160e0a6b 67%,transparent),
+    linear-gradient(120deg,#fff2,transparent 40%,#00163e36),var(--face);
+  box-shadow:inset 0 1px 2px #001b4538,0 1px 1px #fffc;
+}
+.trail-stone img {
+  position:absolute;
+  width:97%;
+  left:1.5%;
+  bottom:22%;
+  filter:drop-shadow(1px 2px 1px #25160d57);
+}
+.trail-stone .trail-chest { width:88%; left:6%; bottom:16%; }
 .trail-stone i {
   position:absolute;
   display:grid;
   place-items:center;
-  bottom:-8px;
-  right:-8px;
-  width:28px;
-  height:28px;
-  background:#394c58;
+  bottom:2%;
+  right:1%;
+  width:clamp(19px,calc(var(--marker) * .3),34px);
+  aspect-ratio:1;
+  background:#193454;
   color:white;
-  border:2px solid white;
+  border:2px solid #f7faff;
   border-radius:50%;
+  box-shadow:0 2px 2px #152b4b66;
 }
-.academy .trail-stone i svg { width:15px; stroke-width:3; }
-.trail-stop[data-state="locked"] .trail-stone img { filter:grayscale(1); opacity:.8; }
-.trail-stop[data-state="complete"] .trail-stone i { background:#067557; }
-.trail-stop[data-state="complete"] .trail-stone { background:#9ceac3; }
-.trail-stop[aria-pressed=true] .trail-stone {
-  background:#436efd;
-  border-color:#2144ad;
-  box-shadow:inset 0 5px #7497ff,0 7px #2c51c5,0 10px #193b94,0 5px 0 10px #ffdf63,0 8px 0 10px #c58420;
+.academy .trail-stone i svg { width:60%; height:60%; stroke-width:3; }
+.trail-stop[data-state="complete"] .trail-stone i { background:#00804a; border-color:#fff5d7; }
+.academy .trail-stop[data-state="complete"] i svg { width:76%; height:76%; stroke-width:4; }
+
+.trail-stop[aria-pressed=true] .trail-stone::before,
+.trail-stop[aria-pressed=true] .trail-stone::after {
+  content:"";
+  position:absolute;
+  top:12%;
+  right:8%;
+  width:16%;
+  aspect-ratio:1;
+  background:radial-gradient(#fffbd3 10%,#ffd431 42%,#e38b00 70%);
+  clip-path:polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%);
 }
-.academy .trail-stop[aria-pressed=true] .trail-stone > svg { color:white; }
-.trail-stop:hover .trail-stone { transform:translateY(-4px); }
-.trail-stop:active .trail-stone { transform:translateY(2px); }
+.trail-stop[aria-pressed=true] .trail-stone::after { top:28%; right:3%; width:10%; }
+.academy .trail-stop:focus-visible { outline-color:var(--ink-map); outline-offset:6px; }
+@media(hover:hover) {
+  .trail-stop:hover .trail-stone { transform:translateY(-3px); }
+}
+.trail-stop:active .trail-stone { transform:translateY(3px); }
 
 .trail-label,.trail-flag {
   position:absolute;
   white-space:nowrap;
   font:400 clamp(16px,1.55vw,22px)/1.2 var(--font-display);
-  color:#153334;
-  text-shadow:0 1px #fff8;
 }
-.trail-label { top:calc(100% + 21px); }
-.trail-stop:nth-of-type(n+16) .trail-label { color:white; text-shadow:0 2px #262552; }
+.trail-label {
+  top:calc(100% + 8px);
+  color:var(--ink-map);
+  -webkit-text-stroke:4px #fff9e6;
+  paint-order:stroke fill;
+  text-shadow:0 2px 2px #142c4352;
+}
 .trail-flag {
-  bottom:calc(100% + 18px);
+  bottom:calc(100% + 12px);
   background:#1e3884;
   color:white;
   padding:5px 12px;
-  text-shadow:none;
   border-radius:10px;
   font-size:16px;
 }
 .trail-flag::after { content:""; position:absolute; top:98%; left:calc(50% - 7px); border:7px solid transparent; border-top-color:#1e3884; }
+/* Keep the middle lesson's callout beside Simon's feet. */
+.trail-stop:nth-of-type(5n+3) .trail-flag { bottom:auto; left:calc(100% + 12px); }
+.trail-stop:nth-of-type(5n+3) .trail-flag::after {
+  top:calc(50% - 7px);
+  left:-13px;
+  border-color:transparent #1e3884 transparent transparent;
+}
 .study-board { display:grid; grid-template-columns:repeat(8,1fr); width:100px; flex:none; aspect-ratio:1; border:3px solid #17554c; border-radius:10px; overflow:hidden; box-shadow:0 2px #143735; }
 .study-board span { position:relative; background:#70ab92; }
 .study-board .light { background:#fff4d4; }
@@ -251,15 +317,21 @@
   .study-progress progress { width:54px; }
 }
 @media(max-height:710px) {
-  .academy { --marker:56px; }
+  .academy { --marker:clamp(64px,12vh,82px); }
   .trail-detail { padding-bottom:12px; gap:9px; }
   .trail-detail p { font-size:12px; }
-  .trail-label { top:calc(100% + 16px); }
-  .trail-flag { font-size:13px; bottom:calc(100% + 12px); }
+  .trail-flag { font-size:13px; }
   .academy .trail-heading h2 { font-size:30px; }
 }
 @media(max-width:959px), (max-aspect-ratio:23/20) {
   .academy .trail-heading h2 { font-size:clamp(28px,4.5vh,40px); }
+  /* Simon stays centered on narrow screens, above the tallest figure. */
+  @media(min-height:551px) {
+    .academy .trail-party {
+      --foot:calc(45.12dvh - var(--marker) * .86 - 8px);
+      --height:clamp(0px,calc(var(--foot) - max(23dvh,165px)),min(16dvh,155px));
+    }
+  }
   .trail-stop:is(:nth-of-type(5n+2),:nth-of-type(5n+4)) .trail-flag {
     bottom:auto;
     left:calc(100% + 18px);
@@ -271,13 +343,12 @@
   }
 }
 @media(max-height:640px) and (max-width:550px) {
-  .trail-stop[aria-pressed=true] .trail-label { display:none; }
   .academy .trail-detail h2 { font-size:20px; }
   .academy .trail-detail > button { font-size:16px; padding:10px; }
   .trail-stepper { gap:4px; font-size:12px; }
 }
 @media(max-height:550px) {
-  .academy { --marker:46px; }
+  .academy { --marker:clamp(48px,13vh,64px); }
   .academy header { padding-block:4px; }
   .academy h1 { font-size:20px; }
   .academy .trail-heading { top:15%; }

@@ -9,19 +9,22 @@ import {
   RotateCw,
   Volume2,
 } from 'lucide-react';
-import { getBoardSquares, getPieceAssetPath, isLightSquare, type BoardThemeId } from '@arcade-chess/shared';
-import { RankPill } from '../hud/RankBadge';
-import { MoveGradeBadge } from '../hud/MoveGradeBadge';
-import { VoltBurst } from '../board/VoltBurst';
+import {
+  getBoardSquares,
+  getPieceAssetPath,
+  isLightSquare,
+  type BoardThemeId,
+} from '@arcade-chess/shared';
 import { ARCADE_EMOTES, type ArcadeProfile } from '../../lib/arcadeState';
 import { PIECE_SETS } from '../../lib/preferences';
 import { soundEngine } from '../../lib/sfx';
-import {
-  DiamondIcon,
-  WinStreakFlameIcon,
-} from '../hud/ArcadeIcons';
+import { VoltBurst } from '../board/VoltBurst';
+import { DiamondIcon, WinStreakFlameIcon } from '../hud/ArcadeIcons';
+import { MoveGradeBadge } from '../hud/MoveGradeBadge';
 import { Dialog, Nickname } from '../hud/NavOverlays';
+import { RankPill } from '../hud/RankBadge';
 import { LevelBar, type PreferencesProps } from '../hud/TopNavBar';
+import { ChunkyButton, IvoryCard } from '../ui';
 
 interface SettingsPageProps extends PreferencesProps {
   profile: ArcadeProfile;
@@ -58,34 +61,46 @@ export function SettingsPage({
   }, [onBack, preview]);
 
   return (
-    <main className="settings-page" aria-label="Profile and settings">
-      <div className="settings-shell">
-        <div className="settings-header">
-          <button type="button" className="soft settings-back" onClick={onBack}>
-            <ArrowLeft />
+    <main
+      className="flex flex-1 justify-center px-[clamp(16px,3vw,40px)] pt-[clamp(20px,3.2vh,36px)] pb-11"
+      aria-label="Profile and settings"
+    >
+      <div className="grid w-full max-w-[1020px] content-start gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-3.5">
+          <ChunkyButton variant="secondary" size="md" className="min-w-[140px]" onClick={onBack}>
+            <ArrowLeft className="size-4" />
             {inMatch ? 'Back to match' : 'Back to play hub'}
-          </button>
-          <div className="settings-title">
-            <h1>Profile &amp; Settings</h1>
-            <p>
+          </ChunkyButton>
+          <div className="min-w-[220px] flex-1 text-center">
+            <h1 className="m-0 font-display text-[clamp(28px,2.9vw,40px)] leading-[1.06] font-normal tracking-[0.015em] text-ink">
+              Profile &amp; Settings
+            </h1>
+            <p className="mt-1.5 mb-0 text-[14.5px] leading-snug font-medium text-muted">
               {inMatch
                 ? 'Your match is paused locally while you customize your setup.'
                 : 'Customize your duelist profile, piece style, audio, and gameplay.'}
             </p>
           </div>
-          <button type="button" className="primary settings-done" onClick={onBack}>
+          <ChunkyButton variant="primary" size="md" className="min-w-[140px]" onClick={onBack}>
             Done
-          </button>
+          </ChunkyButton>
         </div>
 
-        <div className="settings-grid">
+        <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
           {/* Left column: Profile summary + Identity & Pennant */}
-          <div className="settings-col">
-            <section className="settings-card" aria-label="Duelist profile">
-              <div className="profile-hero">
-                <img src="/assets/avatar-sam.webp" alt="" className="profile-avatar" decoding="async" />
-                <div className="profile-meta">
-                  <h2>{displayName}</h2>
+          <div className="grid min-w-0 gap-5">
+            <IvoryCard className="grid min-w-0 gap-4 p-[clamp(20px,2.2vw,26px)]" aria-label="Duelist profile">
+              <div className="flex items-center gap-4">
+                <img
+                  src="/assets/avatar-sam.webp"
+                  alt=""
+                  className="size-[68px] flex-none rounded-[18px] border-[3px] border-amber shadow-[0_4px_0_#1D2432]"
+                  decoding="async"
+                />
+                <div className="grid min-w-0 gap-1.5">
+                  <h2 className="m-0 truncate font-display text-2xl leading-[1.1] font-normal text-ink">
+                    {displayName}
+                  </h2>
                   <RankPill rating={profile.rating} />
                 </div>
               </div>
@@ -103,14 +118,18 @@ export function SettingsPage({
                   </span>
                 </div>
               </div>
-            </section>
+            </IvoryCard>
 
-            <section className="settings-card" aria-label="Identity and pennant">
-              <h3>Duelist identity</h3>
+            <IvoryCard className="grid min-w-0 gap-4 p-[clamp(20px,2.2vw,26px)]" aria-label="Identity and pennant">
+              <h3 className="m-0 font-display text-xl leading-[1.1] font-normal text-ink">
+                Duelist identity
+              </h3>
               {inRoom ? (
-                <div className="room-lock-note">
-                  <LockKeyhole />
-                  <span>Nickname and pennant are locked while you are in an online friend room.</span>
+                <div className="flex items-center gap-2.5 rounded-[13px] border-2 border-amber bg-amber-tint px-3.5 py-3 text-[13.5px] font-semibold text-ink">
+                  <LockKeyhole className="size-4 flex-none text-amber-ink" />
+                  <span>
+                    Nickname and pennant are locked while you are in an online friend room.
+                  </span>
                 </div>
               ) : (
                 <>
@@ -131,14 +150,16 @@ export function SettingsPage({
                   </fieldset>
                 </>
               )}
-            </section>
+            </IvoryCard>
           </div>
 
           {/* Right column: Board pieces + Audio & Gameplay */}
-          <div className="settings-col">
-            <section className="settings-card" aria-label="Chess piece style">
-              <h3>Board &amp; pieces</h3>
-              <fieldset className="piece-choices settings-pieces">
+          <div className="grid min-w-0 gap-5">
+            <IvoryCard className="grid min-w-0 gap-4 p-[clamp(20px,2.2vw,26px)]" aria-label="Chess piece style">
+              <h3 className="m-0 font-display text-xl leading-[1.1] font-normal text-ink">
+                Board &amp; pieces
+              </h3>
+              <fieldset className="piece-choices [&_button]:gap-1.5 [&_button]:px-1.5 [&_button]:py-3 [&_button]:text-[13px]">
                 <legend>Chess piece set</legend>
                 {PIECE_SETS.map((set) => (
                   <button
@@ -147,7 +168,7 @@ export function SettingsPage({
                     aria-pressed={p.pieceSet === set.id}
                     onClick={() => update({ pieceSet: set.id })}
                   >
-                    <span className="piece-preview">
+                    <span className="piece-preview [&_img]:size-[42px]">
                       <img alt="" src={getPieceAssetPath('w', 'n', set.id)} />
                       <img alt="" src={getPieceAssetPath('b', 'k', set.id)} />
                     </span>
@@ -155,10 +176,15 @@ export function SettingsPage({
                   </button>
                 ))}
               </fieldset>
-            </section>
+            </IvoryCard>
 
-            <section className="settings-card" aria-label="Audio and gameplay preferences">
-              <h3>Audio, FX &amp; gameplay</h3>
+            <IvoryCard
+              className="grid min-w-0 gap-4 p-[clamp(20px,2.2vw,26px)]"
+              aria-label="Audio and gameplay preferences"
+            >
+              <h3 className="m-0 font-display text-xl leading-[1.1] font-normal text-ink">
+                Audio, FX &amp; gameplay
+              </h3>
               <div className="toggles">
                 {(
                   [
@@ -201,9 +227,11 @@ export function SettingsPage({
                 ).map(([text, desc, Icon, on, click]) => (
                   <button key={text} type="button" role="switch" aria-checked={on} onClick={click}>
                     <Icon />
-                    <span className="toggle-copy">
-                      <b>{text}</b>
-                      <small>{desc}</small>
+                    <span className="grid min-w-0 gap-0.5 text-left">
+                      <b className="font-sans text-[14.5px] leading-[1.15] font-bold">{text}</b>
+                      <small className="font-sans text-xs leading-[1.3] font-medium text-muted">
+                        {desc}
+                      </small>
                     </span>
                     <i />
                   </button>
@@ -227,10 +255,15 @@ export function SettingsPage({
                   }}
                 />
               </label>
-              <button className="soft volt-preview-button" type="button" onClick={() => setPreview(true)}>
+              <ChunkyButton
+                variant="secondary"
+                size="sm"
+                className="w-full"
+                onClick={() => setPreview(true)}
+              >
                 Preview Volt
-              </button>
-            </section>
+              </ChunkyButton>
+            </IvoryCard>
           </div>
         </div>
       </div>
@@ -324,10 +357,21 @@ function VoltPreview({
         </div>
         {playing && <VoltBurst square="f7" piece="n" pieceSet={pieceSet} onFinish={finish} />}
       </div>
-      <p>{still ? 'Motion is reduced. Brilliant moves show !!' : 'Only Brilliant moves trigger Volt. Blunders show a static ??'}</p>
-      {!still && <button className="soft" type="button" onClick={playing ? finish : () => setPlaying(true)}>
-        {playing ? 'Skip' : 'Replay Volt'}
-      </button>}
+      <p>
+        {still
+          ? 'Motion is reduced. Brilliant moves show !!'
+          : 'Only Brilliant moves trigger Volt. Blunders show a static ??'}
+      </p>
+      {!still && (
+        <ChunkyButton
+          variant="secondary"
+          size="sm"
+          className="w-full"
+          onClick={playing ? finish : () => setPlaying(true)}
+        >
+          {playing ? 'Skip' : 'Replay Volt'}
+        </ChunkyButton>
+      )}
     </Dialog>
   );
 }

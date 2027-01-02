@@ -9,12 +9,20 @@ import {
 
 describe('King Simon Smart Tutor & Move Judge', () => {
   it('detects hanging-piece mistakes and explains why the move drops material', () => {
-    const forkPuzzle = TACTICAL_PUZZLES.find((p) => p.id === 'royal-knight-fork')!;
-    // Moving White Knight b5 -> d6 hangs it to Black's bishop/pawn
-    const verdict = judgeWrongPuzzleMove(forkPuzzle.fen, forkPuzzle, 0, 'b5', 'd6');
+    const puzzle = TACTICAL_PUZZLES.find((p) => p.id === 'scholars-strike')!;
+    // Ba6 leaves the bishop exposed to bxa6.
+    const verdict = judgeWrongPuzzleMove(puzzle.fen, puzzle, 0, 'c4', 'a6');
     expect(verdict.kind).toBe('wrong');
-    expect(verdict.badge).toMatch(/Hangs Piece|So Close/);
+    expect(verdict.badge).toBe('?? Hangs Piece');
+    expect(verdict.pose).toBe('mistake');
     expect(verdict.explanation.length).toBeGreaterThan(20);
+  });
+
+  it('shows the thinking pose for a missed knight fork', () => {
+    const puzzle = TACTICAL_PUZZLES.find((p) => p.id === 'royal-knight-fork')!;
+    const verdict = judgeWrongPuzzleMove(puzzle.fen, puzzle, 0, 'b5', 'd6');
+    expect(verdict.kind).toBe('wrong');
+    expect(verdict.pose).toBe('missed');
   });
 
   it('praises right piece on wrong square as So Close', () => {
@@ -22,6 +30,7 @@ describe('King Simon Smart Tutor & Move Judge', () => {
     // Moving Rook d1 -> d5 is the right piece (d1) on a safe non-mating square
     const verdict = judgeWrongPuzzleMove(backRank.fen, backRank, 0, 'd1', 'd5');
     expect(verdict.badge).toBe('?! So Close');
+    expect(verdict.pose).toBe('missed');
     expect(verdict.explanation).toContain('Rook');
   });
 
@@ -38,6 +47,7 @@ describe('King Simon Smart Tutor & Move Judge', () => {
       false,
     );
     expect(verdict.kind).toBe('step-good');
+    expect(verdict.pose).toBe('good');
     expect(verdict.badge).toBe('!! Brilliant Sac');
     expect(verdict.boardGrade).toBe('brilliant');
   });

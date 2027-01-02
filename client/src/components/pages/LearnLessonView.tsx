@@ -29,6 +29,7 @@ import type { BoardPieceCell, LastMoveInfo, LegalTargetInfo } from '../../hooks/
 import { cn } from '../../lib/cn';
 import { soundEngine } from '../../lib/sfx';
 import { KingTutorOnBoard, type TutorBubbleTone } from '../arena/KingTutorOnBoard';
+import type { TutorReaction } from '../../lib/kingReactions';
 import { ChessBoard, type CheckmateFxState } from '../board/ChessBoard';
 import { DiamondIcon } from '../hud/ArcadeIcons';
 import { ChunkyButton, PillBadge } from '../ui';
@@ -100,7 +101,7 @@ export function LearnLessonView({
   const [lastMove, setLastMove] = useState<LastMoveInfo | null>(null);
   const [shakeKey, setShakeKey] = useState(0);
   const [checkmateFx, setCheckmateFx] = useState<CheckmateFxState | null>(null);
-  const [simonPose, setSimonPose] = useState<'portrait' | 'idle' | 'laugh' | 'check' | 'thinking'>('idle');
+  const [simonPose, setSimonPose] = useState<TutorReaction>('idle');
   const [poseTick, setPoseTick] = useState(0);
   const plyCounterRef = useRef(0);
 
@@ -121,7 +122,7 @@ export function LearnLessonView({
   const replyTimerRef = useRef<number | null>(null);
 
   const triggerSimonPose = useCallback(
-    (pose: 'portrait' | 'idle' | 'laugh' | 'check' | 'thinking') => {
+    (pose: TutorReaction) => {
       setSimonPose(pose);
       setPoseTick((n) => n + 1);
     },
@@ -312,10 +313,10 @@ export function LearnLessonView({
           soundEngine.playBrilliant(preferences.soundEnabled);
           setStatus('solved');
           setFeedbackText(exercise.successLine);
-          triggerSimonPose('laugh');
+          triggerSimonPose('good');
         } else if (applied.collectedStar) {
           soundEngine.playCapture(preferences.soundEnabled);
-          triggerSimonPose('idle');
+          triggerSimonPose('good');
         } else {
           soundEngine.playMove(preferences.soundEnabled);
         }
@@ -340,7 +341,7 @@ export function LearnLessonView({
         setHearts((h) => Math.max(0, h - 1));
         setStatus('wrong');
         setFeedbackText(exercise.wrongHint);
-        triggerSimonPose('check');
+        triggerSimonPose('mistake');
         return false;
       }
 
@@ -370,6 +371,7 @@ export function LearnLessonView({
       });
 
       const nextStep = tacticStep + 1;
+      triggerSimonPose('good');
 
       if (next.isCheckmate()) {
         soundEngine.playCheckmate(preferences.soundEnabled);
@@ -391,7 +393,6 @@ export function LearnLessonView({
         }
         setStatus('solved');
         setFeedbackText(exercise.successLine);
-        triggerSimonPose('laugh');
         return true;
       }
 
@@ -399,7 +400,6 @@ export function LearnLessonView({
         soundEngine.playBrilliant(preferences.soundEnabled);
         setStatus('solved');
         setFeedbackText(exercise.successLine);
-        triggerSimonPose('laugh');
         return true;
       }
 
@@ -785,7 +785,7 @@ export function LearnLessonView({
                   onClick={() => {
                     setShowHint(true);
                     setStatus('playing');
-                    triggerSimonPose('thinking');
+                    triggerSimonPose('missed');
                   }}
                 >
                   <Lightbulb className="size-4" />
@@ -797,6 +797,7 @@ export function LearnLessonView({
                   onClick={() => {
                     setStatus('playing');
                     setFeedbackText('');
+                    triggerSimonPose('idle');
                   }}
                 >
                   Try Again
@@ -818,7 +819,7 @@ export function LearnLessonView({
                 size="sm"
                 onClick={() => {
                   setShowHint(true);
-                  triggerSimonPose('thinking');
+                  triggerSimonPose('missed');
                 }}
               >
                 <Lightbulb className="size-4" />

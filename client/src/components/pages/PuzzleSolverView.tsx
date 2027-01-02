@@ -363,7 +363,7 @@ export function PuzzleSolverView({
         badge: 'TUTOR HINT',
         headline: `Focus on ${targetFrom.toUpperCase()}`,
         explanation: `Your piece on ${targetFrom.toUpperCase()} holds the winning tactic. Click Hint again if you want me to draw the exact move!`,
-        pose: 'thinking',
+        pose: 'missed',
       });
       setPoseTick((n) => n + 1);
     } else {
@@ -374,7 +374,7 @@ export function PuzzleSolverView({
         badge: 'SOLUTION ARROW',
         headline: `Play ${targetFrom.toUpperCase()} → ${expectedUci.slice(2, 4).toUpperCase()}`,
         explanation: 'Follow the emerald arrow on the board to execute the tactic!',
-        pose: 'thinking',
+        pose: 'missed',
       });
       setPoseTick((n) => n + 1);
     }

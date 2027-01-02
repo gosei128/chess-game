@@ -643,59 +643,10 @@
   color: var(--text);
 }
 
-/* 7. Shop, Leaderboards (Top-3 Podium + Rows) & Emotes Pages */
-.shop-preview,
+/* 7. Emotes Stage Well */
 .emote-stage-well {
   background: var(--surface-2);
   border: 2px solid var(--border);
-}
-.shop-card.equipped {
-  border-color: var(--acc);
-  box-shadow: 0 4px 0 var(--acc-lip);
-}
-.shop-price-pill {
-  background: var(--pri-tint);
-  border: 2px solid var(--pri);
-  color: var(--pri-lip);
-}
-.shop-toast {
-  background: var(--acc);
-  border: 2px solid var(--acc-lip);
-  color: var(--acc-ink);
-  box-shadow: 0 4px 0 var(--acc-lip);
-}
-
-.lb-podium-card {
-  background: var(--surface);
-  border: 2px solid var(--border);
-  box-shadow: 0 4px 0 var(--card-lip);
-  color: var(--text);
-}
-.lb-podium-card.first {
-  background: var(--amber-tint);
-  border-color: var(--amber);
-  box-shadow: 0 5px 0 var(--amber-lip);
-}
-.lb-podium-card.mine,
-.standing.mine {
-  background: var(--pri-tint);
-  border-color: var(--pri);
-  box-shadow: 0 4px 0 var(--pri-lip);
-}
-.lb-podium-elo,
-.standing-right strong {
-  color: var(--pri-lip);
-}
-.standing {
-  background: var(--surface-2);
-  border: 2px solid var(--border);
-  color: var(--text);
-  box-shadow: none;
-}
-.you-tag {
-  background: var(--pri);
-  color: #FFFFFF;
-  border: 0;
 }
 
 /* 8. Puzzles, Rush & Interactive Opening Handbook */
@@ -721,10 +672,7 @@
 }
 .puzzle-feedback,
 .opening-coach-note,
-.opening-equip-bar,
-.rush-score-box,
-.rush-timer:not(.danger),
-.rush-summary {
+.opening-equip-bar {
   background: var(--surface-2);
   border: 2px solid var(--border);
   color: var(--text);
@@ -785,16 +733,13 @@
   color: var(--text);
   text-shadow: none;
 }
-.profile-guest-strip,
-.guest-nudge-card,
-.auth-guest-banner {
+.profile-guest-strip {
   background: var(--amber-tint);
   border: 2px solid var(--amber);
   color: var(--amber-text);
 }
 .profile-review-btn,
 .trophy-add-friend,
-.lb-add-friend-btn,
 .social-action-btn {
   background: var(--surface);
   border: 2px solid var(--border);
@@ -844,14 +789,11 @@ dialog::backdrop {
 .sheet article,
 .rewards,
 .shortcut-row,
-.auth-stat,
-.auth-match-row,
 .social-summary-strip,
 .social-match-row,
 .social-friend-row,
 .social-empty,
-.social-guest-gate,
-.import-sandbox-textarea {
+.social-guest-gate {
   background: var(--surface-2);
   border: 2px solid var(--border);
   color: var(--text);
@@ -883,8 +825,7 @@ dialog::backdrop {
 .studio-player-left strong,
 .studio-coach-copy strong,
 .social-friend-info b,
-.social-match-side b,
-.auth-stat strong {
+.social-match-side b {
   color: var(--text);
 }
 .studio-coach-card.tone-blunder {

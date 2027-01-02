@@ -18,6 +18,7 @@ import type {
 } from '@arcade-chess/shared';
 import { type Section } from './components/hud/TopNavBar';
 import { SidebarNav } from './components/hud/SidebarNav';
+import { SimonLoading } from './components/hud/SimonBoard';
 import { useAcademyClouds } from './components/pages/AcademyClouds';
 import type { AuthModalMode } from './components/hud/AuthModal';
 import { Dialog } from './components/hud/NavOverlays';
@@ -1023,7 +1024,7 @@ export default function App() {
 
   if (!enteredHub && !online) {
     return (
-      <Suspense fallback={<div className="subpage-loading">Loading Chess Larpers…</div>}>
+      <Suspense fallback={<SimonLoading reduced={preferences.reducedFx}>Loading Chess Larpers…</SimonLoading>}>
         <LandingPage
           defaultNickname={preferences.nickname}
           champion={preferences.champion ?? 4}
@@ -1092,7 +1093,7 @@ export default function App() {
         <div className="app-content">
           <div className="page-slot" hidden={showingSubpage}>
             {match ? (
-              <Suspense fallback={<div className="subpage-loading">Preparing chess arena…</div>}>
+              <Suspense fallback={<SimonLoading reduced={preferences.reducedFx}>Preparing chess arena…</SimonLoading>}>
                 <SoloArena
                   key={online ? room.code + '-' + room.matchId : seriesId + '-' + round}
                   {...common}
@@ -1124,7 +1125,7 @@ export default function App() {
                 />
               </Suspense>
             ) : (
-              <Suspense fallback={<div className="subpage-loading">Loading hub…</div>}>
+              <Suspense fallback={<SimonLoading reduced={preferences.reducedFx}>Loading hub…</SimonLoading>}>
                 <HomeHub
                   key={JSON.stringify([seriesId, accountId])}
                   {...common}
@@ -1161,7 +1162,7 @@ export default function App() {
           </div>
 
           {showingSubpage && (
-            <Suspense key={accountId} fallback={<div className="subpage-loading">Loading arena…</div>}>
+            <Suspense key={accountId} fallback={<SimonLoading reduced={preferences.reducedFx}>Loading arena…</SimonLoading>}>
               {section === 'Settings' && (
                 <SettingsPage
                   {...common}

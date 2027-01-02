@@ -1,0 +1,18 @@
+<Rive version="1" kind="fragment">
+  <ScriptAsset name="Simon" file="Simon.luau" id="0:1"/>
+  <Artboard name="Arranging" width="736" height="864" id="0:2" styleId="0:3">
+    <LayoutComponentStyle id="0:3"/>
+    <ScriptedDrawable name="Simon" scriptAssetId="0:1">
+      <ScriptInputBoolean name="review" propertyValue="false"/>
+      <ScriptInputNumber name="cue" propertyValue="-1"/>
+    </ScriptedDrawable>
+  </Artboard>
+  <Artboard name="Review" isComponent="true" width="736" height="864" id="0:4" styleId="0:5">
+    <LayoutComponentStyle id="0:5"/>
+    <ScriptedDrawable name="Simon" scriptAssetId="0:1">
+      <ScriptInputBoolean name="review" propertyValue="true"/>
+      <ScriptInputNumber name="cue" propertyValue="-1"/>
+    </ScriptedDrawable>
+  </Artboard>
+</Rive>
+

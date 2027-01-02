@@ -163,7 +163,7 @@
   align-items: flex-end;
   gap: 8px;
 }
-.king-opponent.is-tutor > img {
+.king-opponent.is-tutor > :is(img, canvas) {
   margin-left: -10px;
   margin-right: -8px;
 }
