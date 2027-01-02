@@ -643,104 +643,12 @@
   color: var(--text);
 }
 
-/* 7. Emotes Stage Well */
-.emote-stage-well {
-  background: var(--surface-2);
-  border: 2px solid var(--border);
-}
+/* 7. Legacy Emotes Well removed (migrated to Tailwind) */
 
-/* 8. Puzzles, Rush & Interactive Opening Handbook */
-.puzzle-pack-btn {
-  background: var(--surface-2);
-  border: 2px solid var(--border);
-  color: var(--text);
-  box-shadow: 0 4px 0 var(--card-lip);
-}
-.puzzle-pack-btn:hover:not(:disabled) {
-  background: #E8E4D6;
-}
-.puzzle-pack-btn.active {
-  background: var(--pri-tint);
-  border-color: var(--pri);
-  box-shadow: 0 4px 0 var(--pri-lip);
-}
-.puzzle-pack-btn b {
-  color: var(--text);
-}
-.puzzle-pack-btn.active b {
-  color: var(--pri-lip);
-}
-.puzzle-feedback,
-.opening-coach-note,
-.opening-equip-bar {
-  background: var(--surface-2);
-  border: 2px solid var(--border);
-  color: var(--text);
-  box-shadow: none;
-}
-.puzzle-feedback.solved,
-.opening-coach-note.solved {
-  background: var(--acc-tint);
-  border-color: var(--acc);
-  color: var(--acc-text);
-}
-.puzzle-feedback.wrong,
-.opening-coach-note.wrong {
-  background: var(--danger-tint);
-  border-color: var(--danger-solid);
-  color: var(--danger-lip);
-}
-.opening-coach-note b,
-.opening-coach-text {
-  color: var(--text);
-}
-.opening-step-pill {
-  background: var(--surface-2);
-  border: 2px solid var(--border);
-  color: var(--text);
-}
-.opening-step-pill.done {
-  background: var(--acc-tint);
-  border-color: var(--acc);
-  color: var(--acc-text);
-}
-.opening-step-pill.current {
-  background: var(--pri-tint);
-  border-color: var(--pri);
-  color: var(--pri-lip);
-  box-shadow: 0 4px 0 var(--pri-lip);
-}
+/* 8. Puzzles & Openings (migrated to Tailwind) */
 
-/* 9. Profile Page */
-.profile-pennant-frame,
-.profile-kpi-row > div,
-.profile-match-item,
-.profile-loadout-row,
-.profile-archive-row,
-.profile-champ-btn,
-.profile-editor,
-.profile-empty-state {
-  background: var(--surface-2);
-  border: 2px solid var(--border);
-  color: var(--text);
-  box-shadow: none;
-}
-.profile-elo-big strong,
-.profile-pool-elo strong,
-.profile-kpi-row strong,
-.profile-loadout-row strong,
-.profile-match-main strong {
-  color: var(--text);
-  text-shadow: none;
-}
-.profile-guest-strip {
-  background: var(--amber-tint);
-  border: 2px solid var(--amber);
-  color: var(--amber-text);
-}
-.profile-review-btn,
-.trophy-add-friend,
-.social-action-btn {
+/* 9. Trophy Friend Action */
+.trophy-add-friend {
   background: var(--surface);
   border: 2px solid var(--border);
   color: var(--pri-lip);
@@ -748,11 +656,6 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   box-shadow: 0 4px 0 var(--card-lip);
-}
-.profile-review-btn:hover,
-.social-action-btn:hover:not(:disabled) {
-  background: var(--pri-tint);
-  border-color: var(--pri);
 }
 
 /* 10. Modals, Dialogs, Wide Split Review Studio, Auth & Social Arena */
@@ -788,12 +691,7 @@ dialog::backdrop {
 
 .sheet article,
 .rewards,
-.shortcut-row,
-.social-summary-strip,
-.social-match-row,
-.social-friend-row,
-.social-empty,
-.social-guest-gate {
+.shortcut-row {
   background: var(--surface-2);
   border: 2px solid var(--border);
   color: var(--text);
@@ -806,40 +704,7 @@ dialog::backdrop {
   box-shadow: 0 2px 0 var(--card-lip);
 }
 
-/* Wide Split Review Studio (.studio-*) */
-.studio-player-strip,
-.studio-coach-card,
-.studio-tally-strip,
-.studio-moves-well,
-.studio-variation-bar,
-.studio-graph-placeholder {
-  background: var(--surface-2);
-  border: 2px solid var(--border);
-  color: var(--text);
-  box-shadow: none;
-}
-.studio-player-strip.winner {
-  background: var(--acc-tint);
-  border-color: var(--acc);
-}
-.studio-player-left strong,
-.studio-coach-copy strong,
-.social-friend-info b,
-.social-match-side b {
-  color: var(--text);
-}
-.studio-coach-card.tone-blunder {
-  background: var(--danger-tint);
-  border-color: var(--danger-solid);
-}
-.studio-coach-card.tone-brilliant {
-  background: var(--acc-tint);
-  border-color: var(--acc);
-}
-.studio-coach-card.tone-inaccuracy {
-  background: var(--amber-tint);
-  border-color: var(--amber);
-}
+/* Move Ledger zebra stripes (MoveHistory.tsx) */
 .notation-wrap.ledger-mode .notation-head {
   background: var(--surface);
   border-bottom: 2px solid var(--border);
@@ -847,28 +712,6 @@ dialog::backdrop {
 }
 .notation-wrap.ledger-mode .notation-row:nth-child(even) {
   background: rgba(29, 36, 50, 0.035);
-}
-.studio-playback-bar button,
-.studio-util-bar button {
-  background: var(--surface);
-  border: 2px solid var(--border);
-  color: var(--text);
-  font: 800 11.5px / 1 var(--font-sans);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  box-shadow: 0 4px 0 var(--card-lip);
-}
-.studio-playback-bar .studio-play-btn,
-.studio-try-counter-btn {
-  background: var(--pri);
-  border-color: var(--pri);
-  color: #FFFFFF;
-  box-shadow: 0 4px 0 var(--pri-lip);
-}
-.studio-hint-on {
-  background: var(--acc-tint);
-  border-color: var(--acc);
-  color: var(--acc-text);
 }
 
 /* Clash Split-Slash Match Entrance (Flat Tactile Plates) */

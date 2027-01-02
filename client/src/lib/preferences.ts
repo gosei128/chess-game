@@ -129,10 +129,7 @@ export function loadPreferences(owner: Owner = null): UserPreferences {
       cursorStyle: VALID_CURSORS.includes(parsed.cursorStyle as CursorStyleId)
         ? (parsed.cursorStyle as CursorStyleId)
         : 'arcade-glove',
-      soundEnabled:
-        typeof parsed.soundEnabled === 'boolean'
-          ? parsed.soundEnabled
-          : DEFAULT_PREFERENCES.soundEnabled,
+      soundEnabled: true,
       volume:
         typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
           ? Math.max(0, Math.min(1, parsed.volume))
@@ -155,9 +152,10 @@ export function loadPreferences(owner: Owner = null): UserPreferences {
 
 export function savePreferences(prefs: UserPreferences, owner: Owner = null): void {
   try {
-    const { soundEnabled, volume, reducedFx } = prefs;
+    const normalized: UserPreferences = { ...prefs, soundEnabled: true };
+    const { soundEnabled, volume, reducedFx } = normalized;
     window.localStorage.setItem('arcade-chess:accessibility', JSON.stringify({ soundEnabled, volume, reducedFx }));
-    window.localStorage.setItem(playerKey(STORAGE_KEY, owner), JSON.stringify(prefs));
+    window.localStorage.setItem(playerKey(STORAGE_KEY, owner), JSON.stringify(normalized));
   } catch {
     // Ignore storage quota or private browsing errors
   }

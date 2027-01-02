@@ -1,4 +1,5 @@
 import type { TutorReaction } from '../../lib/kingReactions';
+import { acting, drawPrank } from './simonMischief';
 
 type Ctx = CanvasRenderingContext2D;
 const skin = '#fa978f',
@@ -369,7 +370,7 @@ function arms(c: Ctx, f: Frame) {
   }
 }
 
-function paint(c: Ctx, f: Frame) {
+function paint(c: Ctx, f: Frame, prank?: ReturnType<typeof acting>) {
   c.save();
   c.resetTransform();
   c.clearRect(0, 0, c.canvas.width, c.canvas.height);
@@ -378,6 +379,11 @@ function paint(c: Ctx, f: Frame) {
   c.translate(-32, -32);
   c.lineCap = 'round';
   c.lineJoin = 'round';
+  if (prank) {
+    drawPrank(c, prank, true);
+    c.restore();
+    return;
+  }
   fill(c, robe, 'M251 624 Q431 532 613 624 V800 H251 Z');
   fill(c, sleeve, 'M316 698 L432 814 L549 698 L495 682 L432 765 L366 682 Z');
   fill(c, skin, 'M379 702 L432 766 L487 702 Z');
@@ -387,24 +393,49 @@ function paint(c: Ctx, f: Frame) {
   c.restore();
 }
 
+function between<T extends Record<string, number>>(from: T, next: T, progress: number) {
+  const blend = ease(progress);
+  const frame: Record<string, number> = {};
+  for (const key in next) frame[key] = from[key] + (next[key] - from[key]) * blend;
+  return frame as T;
+}
+
 // Keep the actual last drawn joints, including mid-gesture interruptions.
 // A new move (even another of the same kind) restarts only the performance.
 export function createTutorAnimator() {
   let current: Frame | undefined;
   let from: Frame | undefined;
+  let lastPrank: ReturnType<typeof acting> | undefined;
+  let interrupted: typeof lastPrank;
   return (c: Ctx, pose: TutorReaction, seconds: number, still: boolean) => {
-    if (seconds === 0) from = current;
-    const next = sample(pose, seconds);
+    if (seconds === 0) {
+      from = current;
+      interrupted = lastPrank;
+    }
+    const prank = pose === 'tease' || pose === 'bellyLaugh';
+    let next = sample(pose, seconds);
+    lastPrank = undefined;
     if (still) {
       next.marks = next.yes * 0.8;
       from = undefined;
+      if (prank) lastPrank = acting(pose, 0.74);
+    } else if (interrupted && seconds < 0.15) {
+      // Retract a pointing arm before switching to a hint or a solved pose.
+      lastPrank = between(interrupted, acting('tease', 0), seconds / 0.15);
+      next = sample('idle', 0);
+    } else if (prank && seconds >= 0.15 && seconds < 2.03) {
+      lastPrank = acting(pose, seconds);
+    } else if (prank && seconds >= 2.03) {
+      // Match the returning blink before settling into Simon's usual idle.
+      next = sample('idle', seconds - 2.03);
+      next.blink = Math.max(next.blink, 1 - ease((seconds - 2.03) / .12));
+      next.y += 9 * (1 - ease((seconds - 2.03) / .24));
     } else if (from && seconds < 0.3) {
-      const blend = ease(seconds / 0.3);
-      for (const key of Object.keys(next) as (keyof Frame)[]) {
-        next[key] = from[key] + (next[key] - from[key]) * blend;
-      }
+      const progress = interrupted ? (seconds - .15) / .15 : seconds / (prank ? .15 : .3);
+      if (prank) next.y += 17 * ease(seconds / .15);
+      next = between(from, next, progress);
     }
     current = next;
-    paint(c, next);
+    paint(c, next, lastPrank);
   };
 }

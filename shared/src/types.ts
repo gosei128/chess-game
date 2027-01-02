@@ -502,3 +502,26 @@ export interface PublicPlayerProfile {
   recentMatches: MatchSummary[];
   achievements: PlayerAchievement[];
 }
+
+export type PuzzleGoal =
+  | {
+      kind: 'capture';
+      /** Target opponent piece type to win (e.g. 'q' for Queen, 'r' for Rook, 'b'/'n' for Minor). */
+      targetPiece: 'q' | 'r' | 'b' | 'n';
+      /** Minimum net material gain (in pawn units, e.g. Q=9, R=5, B/N=3, P=1) so equal trades don't cheese the goal. */
+      minNetGain: number;
+      /** Maximum number of player moves allowed to achieve the objective. */
+      maxMoves: number;
+    }
+  | {
+      kind: 'checkmate';
+      maxMoves: number;
+    }
+  | {
+      kind: 'promote';
+      /** Require the promoted piece to survive (not immediately lost for nothing on the next ply). */
+      mustSurvive?: boolean;
+      maxMoves: number;
+    };
+
+export type PuzzleGoalStatus = 'in_progress' | 'solved' | 'out_of_moves' | 'failed';

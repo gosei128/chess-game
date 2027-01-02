@@ -1,5 +1,11 @@
 import { Chess } from 'chess.js';
-import type { PieceType, PromotionPiece, Square, TacticalPuzzle } from '@arcade-chess/shared';
+import type {
+  PieceType,
+  PromotionPiece,
+  PuzzleGoal,
+  Square,
+  TacticalPuzzle,
+} from '@arcade-chess/shared';
 import type { SimonTutorPose } from './kingReactions';
 import type { MoveQuality } from './moveQuality';
 
@@ -10,6 +16,16 @@ export interface TutorVerdict {
   explanation: string;
   pose: SimonTutorPose;
   boardGrade?: MoveQuality;
+}
+
+// Count actual missed moves only. Keep the first coaching cue and let the
+// player concentrate again after the two playful responses.
+export function puzzleReaction(verdict: TutorVerdict, misses: number): SimonTutorPose {
+  if (verdict.kind === 'wrong') {
+    if (misses === 2) return 'tease';
+    if (misses === 3) return 'bellyLaugh';
+  }
+  return verdict.pose;
 }
 
 const PIECE_NAME: Record<PieceType, string> = {
@@ -36,48 +52,23 @@ export function getPuzzleElo(puzzle: TacticalPuzzle): number {
 }
 
 export function getPuzzleTeaser(puzzle: TacticalPuzzle): string {
-  const theme = puzzle.theme.toLowerCase();
-  if (theme.includes('mate in 3')) {
-    return 'Three forcing moves lock the King in — calculate every check to the final blow!';
-  }
-  if (theme.includes('mate in 2')) {
-    return 'Two surgical moves end the game — look for a forcing sacrifice or deflection!';
-  }
-  if (theme.includes('double check')) {
-    return 'Hit the King with two pieces at once — no block or capture can save them!';
-  }
-  if (theme.includes('discovered')) {
-    return 'Uncover a hidden check while your moving piece snipes an unprotected target!';
-  }
-  if (theme.includes('underpromotion')) {
-    return 'Don’t auto-queen! A sneaky Knight promotion flips the entire board.';
-  }
-  if (theme.includes('remove defender') || theme.includes('deflection')) {
-    return 'Overload or eliminate the key defender, then cash in on the collapsing square!';
-  }
-  if (theme.includes('hanging')) {
-    return 'Spot the unprotected piece sitting out in the open and claim it cleanly!';
-  }
-  if (theme.includes('smothered')) {
-    return 'Their own pieces are trapping the King. Find the unstoppable Knight leap!';
-  }
-  if (theme.includes('mate')) {
-    return 'One killer move delivers checkmate. Scan every check before you blink!';
-  }
-  if (theme.includes('fork')) {
-    return 'Spot the double attack! Hit two high-value targets on a single turn.';
-  }
-  if (theme.includes('skewer')) {
-    return 'Line up the King and the heavy piece behind it — pierce straight through!';
-  }
-  if (theme.includes('pin')) {
-    return 'Freeze a defender right in front of the King so it cannot move a muscle.';
+  if (puzzle.goal) {
+    return `${puzzle.prompt} Solve it any legal way you like — King Simon will defend dynamically!`;
   }
   return puzzle.prompt;
 }
 
 export function createIntroVerdict(puzzle: TacticalPuzzle): TutorVerdict {
   const sideLabel = puzzle.orientation === 'w' ? 'White' : 'Black';
+  if (puzzle.goal) {
+    return {
+      kind: 'intro',
+      badge: `SOLVE IN ${puzzle.goal.maxMoves} MOVES`,
+      headline: `${sideLabel} to move · Solve your way`,
+      explanation: puzzle.prompt,
+      pose: 'idle',
+    };
+  }
   return {
     kind: 'intro',
     badge: puzzle.theme.toUpperCase(),
@@ -102,8 +93,6 @@ export function judgeWrongPuzzleMove(
   const sim = new Chess(fenBefore);
   const expectedUci = puzzle.line[stepIndex] ?? '';
   const expectedFrom = expectedUci.slice(0, 2) as Square;
-  const expectedPieceCell = expectedFrom ? sim.get(expectedFrom) : null;
-  const expectedPieceName = expectedPieceCell ? PIECE_NAME[expectedPieceCell.type as PieceType] : 'key piece';
 
   const tried = sim.move({ from, to, promotion: promotion ?? 'q' });
   if (!tried) {
@@ -111,7 +100,7 @@ export function judgeWrongPuzzleMove(
       kind: 'wrong',
       badge: '?! Try Again',
       headline: 'Not the winning move',
-      explanation: `Look closer at your ${expectedPieceName} on ${expectedFrom.toUpperCase() || puzzle.hintSquare.toUpperCase()}.`,
+      explanation: 'That move doesn’t solve it — take another look at the board!',
       pose: 'mistake',
       boardGrade: 'mistake',
     };
@@ -127,7 +116,7 @@ export function judgeWrongPuzzleMove(
       kind: 'wrong',
       badge: '?? Blunder',
       headline: `${tried.san} walks into mate!`,
-      explanation: `Watch out — after ${tried.san}, your opponent immediately checkmates with ${mateReply.san}! Look for a forcing move with your ${expectedPieceName}.`,
+      explanation: `Watch out — after ${tried.san}, I immediately checkmate you with ${mateReply.san}! Look for a stronger move.`,
       pose: 'mistake',
       boardGrade: 'blunder',
     };
@@ -142,19 +131,19 @@ export function judgeWrongPuzzleMove(
       kind: 'wrong',
       badge: '?? Hangs Piece',
       headline: `${tried.san} drops your ${movedName}!`,
-      explanation: `Their ${PIECE_NAME[captureBack.piece as PieceType]} simply captures your ${movedName} on ${to} (${captureBack.san}). Try a forcing tactic instead!`,
+      explanation: `My ${PIECE_NAME[captureBack.piece as PieceType]} simply captures your ${movedName} on ${to} (${captureBack.san}). Try a sharper move!`,
       pose: 'mistake',
       boardGrade: 'blunder',
     };
   }
 
-  // 3. Moved the right piece, just to the wrong square
+  // 3. Moved the right piece, just to the wrong square (does not spoil any other piece)
   if (expectedFrom && from === expectedFrom) {
     return {
       kind: 'wrong',
       badge: '?! So Close',
       headline: `Right ${movedName} — wrong square!`,
-      explanation: `Your ${movedName} on ${from.toUpperCase()} IS the star piece for this ${puzzle.theme}, but ${tried.san} lets them escape. Find the deadlier target!`,
+      explanation: `${tried.san} lets me escape. There is a deadlier square for your ${movedName}!`,
       pose: 'missed',
       boardGrade: 'inaccuracy',
     };
@@ -165,8 +154,8 @@ export function judgeWrongPuzzleMove(
     return {
       kind: 'wrong',
       badge: '?! Escapes',
-      headline: `They slip away from ${tried.san}`,
-      explanation: `${tried.san} gives check, but it doesn’t seal the ${puzzle.theme}. Check what your ${expectedPieceName} on ${expectedFrom.toUpperCase()} can do!`,
+      headline: `I slip away from ${tried.san}`,
+      explanation: `${tried.san} gives check, but I escape cleanly. Keep calculating!`,
       pose: 'missed',
       boardGrade: 'inaccuracy',
     };
@@ -177,7 +166,7 @@ export function judgeWrongPuzzleMove(
     kind: 'wrong',
     badge: '?! Too Slow',
     headline: `${tried.san} loses the initiative`,
-    explanation: `${tried.san} gives your opponent time to defend. In a ${puzzle.theme}, look for a forcing check, capture, or double attack from ${expectedFrom.toUpperCase()}!`,
+    explanation: `${tried.san} gives me time to defend. Look for a sharper forcing move!`,
     pose: 'mistake',
     boardGrade: 'mistake',
   };
@@ -240,5 +229,140 @@ export function judgeCorrectPuzzleMove(
     explanation: `Textbook ${puzzle.theme} — you locked in a decisive material win cleanly.`,
     pose: 'good',
     boardGrade: 'best',
+  };
+}
+
+function goalTargetLabel(goal: PuzzleGoal): string {
+  if (goal.kind === 'checkmate') return 'my king';
+  if (goal.kind === 'promote') return 'a promotion';
+  const names: Record<'q' | 'r' | 'b' | 'n', string> = {
+    q: 'my queen',
+    r: 'my rook',
+    b: 'my bishop',
+    n: 'my knight',
+  };
+  return names[goal.targetPiece];
+}
+
+export function judgeOpenGoalStep(
+  playerSan: string,
+  wasCapture: boolean,
+  movesLeft: number,
+  goal: PuzzleGoal,
+): TutorVerdict {
+  const unit = movesLeft === 1 ? 'move' : 'moves';
+  if (playerSan.includes('+')) {
+    return {
+      kind: 'step-good',
+      badge: `CHECK · ${movesLeft} LEFT`,
+      headline: `Sharp check with ${playerSan}!`,
+      explanation: `King Simon is responding… you have ${movesLeft} ${unit} left to finish the job.`,
+      pose: 'good',
+      boardGrade: 'best',
+    };
+  }
+  if (wasCapture) {
+    return {
+      kind: 'step-good',
+      badge: `${movesLeft} ${unit.toUpperCase()} LEFT`,
+      headline: `Played ${playerSan}`,
+      explanation: `Interesting trade! Watch how I defend ${goalTargetLabel(goal)} — ${movesLeft} ${unit} remaining.`,
+      pose: 'thinking',
+    };
+  }
+  return {
+    kind: 'intro',
+    badge: `${movesLeft} ${unit.toUpperCase()} LEFT`,
+    headline: `Played ${playerSan}`,
+    explanation: `Let’s see what you’re cooking — I’m defending now (${movesLeft} ${unit} left).`,
+    pose: 'thinking',
+  };
+}
+
+export function judgeOpenGoalSimonReply(
+  replySan: string,
+  movesLeft: number,
+  goal: PuzzleGoal,
+): TutorVerdict {
+  const unit = movesLeft === 1 ? 'move' : 'moves';
+  const verb = goal.kind === 'checkmate'
+    ? 'checkmate me'
+    : goal.kind === 'promote'
+      ? 'promote a pawn'
+      : `win ${goalTargetLabel(goal)}`;
+  return {
+    kind: 'intro',
+    badge: `${movesLeft} ${unit.toUpperCase()} LEFT`,
+    headline: `Simon played ${replySan}`,
+    explanation: `Your move — ${movesLeft} ${unit} left to ${verb}!`,
+    pose: 'idle',
+  };
+}
+
+export function judgeOpenGoalSolved(
+  puzzle: TacticalPuzzle,
+  san: string,
+  playerMovesUsed: number,
+  isCreativeLine: boolean,
+): TutorVerdict {
+  const goal = puzzle.goal;
+  const underBudget = goal ? playerMovesUsed < goal.maxMoves : false;
+  const moveWord = playerMovesUsed === 1 ? 'move' : 'moves';
+  const target = goal ? goalTargetLabel(goal) : 'the goal';
+  const actionText =
+    goal?.kind === 'checkmate'
+      ? `Checkmate in ${playerMovesUsed} ${moveWord}!`
+      : goal?.kind === 'promote'
+        ? `Pawn promoted in ${playerMovesUsed} ${moveWord}!`
+        : `You won ${target} in ${playerMovesUsed} ${moveWord}!`;
+
+  const flair = isCreativeLine
+    ? ' Creative alternate line — you solved it your own way!'
+    : underBudget
+      ? ' Even faster than the move budget!'
+      : ' King Simon tips his crown.';
+
+  return {
+    kind: 'solved',
+    badge: goal?.kind === 'checkmate' ? '!! CHECKMATE' : isCreativeLine ? '★ CREATIVE SOLVE' : '★ GOAL CLEARED',
+    headline: `${san} — ${actionText}`,
+    explanation: `Surgical calculation!${flair}`,
+    pose: goal?.kind === 'checkmate' ? 'mate' : 'good',
+    boardGrade: isCreativeLine || underBudget ? 'brilliant' : 'best',
+  };
+}
+
+export function judgeOpenGoalFailed(
+  puzzle: TacticalPuzzle,
+  status: 'out_of_moves' | 'failed',
+  reason?: string,
+): TutorVerdict {
+  const goal = puzzle.goal;
+  if (status === 'failed') {
+    const isMate = reason === 'Checkmated';
+    return {
+      kind: 'wrong',
+      badge: isMate ? '?? CHECKMATED' : '?! STALEMATE',
+      headline: isMate ? 'Walked into checkmate!' : 'That’s a draw!',
+      explanation: 'Undo your last move to pivot, or tap Try Again for a fresh shot.',
+      pose: 'mistake',
+      boardGrade: 'blunder',
+    };
+  }
+
+  const escapeLine =
+    goal?.kind === 'checkmate'
+      ? 'My king slipped away!'
+      : goal?.kind === 'promote'
+        ? 'No promotion in time!'
+        : `My ${goal ? goalTargetLabel(goal).replace('my ', '') : 'piece'} escaped!`;
+
+  return {
+    kind: 'wrong',
+    badge: 'OUT OF MOVES',
+    headline: escapeLine,
+    explanation: `You used all ${goal?.maxMoves ?? 0} moves without reaching the goal. Undo a move to try another plan, or restart!`,
+    pose: 'laugh',
+    boardGrade: 'mistake',
   };
 }

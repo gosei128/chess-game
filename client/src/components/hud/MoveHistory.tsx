@@ -12,6 +12,7 @@ interface MoveHistoryProps {
   reviewPly?: number | null;
   onSelectPly?: (ply: number | null) => void;
   columns?: { white: string; black: string };
+  hideScrubBar?: boolean;
 }
 
 export const MoveHistory = memo(function MoveHistory({
@@ -21,6 +22,7 @@ export const MoveHistory = memo(function MoveHistory({
   reviewPly = null,
   onSelectPly,
   columns,
+  hideScrubBar = false,
 }: MoveHistoryProps) {
   const log = useRef<HTMLDivElement>(null);
   const totalPlies = moves.length;
@@ -99,7 +101,7 @@ export const MoveHistory = memo(function MoveHistory({
           ))}
       </div>
 
-      {onSelectPly && totalPlies > 0 && (
+      {onSelectPly && !hideScrubBar && totalPlies > 0 && (
         <div className="scrub-bar" role="group" aria-label="Move history navigation">
           <button
             type="button"

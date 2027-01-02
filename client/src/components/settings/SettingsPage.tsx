@@ -7,7 +7,6 @@ import {
   LockKeyhole,
   MessageCircle,
   RotateCw,
-  Volume2,
 } from 'lucide-react';
 import {
   getBoardSquares,
@@ -189,13 +188,6 @@ export function SettingsPage({
                 {(
                   [
                     [
-                      'Sound effects',
-                      'Move, capture, check, and emote audio',
-                      Volume2,
-                      p.soundEnabled,
-                      () => update({ soundEnabled: !p.soundEnabled }),
-                    ],
-                    [
                       'Reduced FX',
                       'Disable cartoon smoke dashes, screen shake, and motion',
                       EyeOff,
@@ -247,11 +239,10 @@ export function SettingsPage({
                   min={0}
                   max={100}
                   step={5}
-                  disabled={!p.soundEnabled}
                   value={Math.round((p.volume ?? 0.75) * 100)}
                   onChange={(e) => update({ volume: Number(e.target.value) / 100 })}
                   onPointerUp={() => {
-                    if (p.soundEnabled) soundEngine.playUiClick(true);
+                    soundEngine.playUiClick(true);
                   }}
                 />
               </label>

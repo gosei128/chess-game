@@ -36,7 +36,7 @@ import {
 } from '../../lib/openingLessons';
 import type { ProgressionState } from '../../lib/progression';
 import { getPuzzleElo, getPuzzleTeaser } from '../../lib/puzzleJudge';
-import { TACTICAL_PUZZLES, type TacticalPuzzle } from '../../lib/puzzles';
+import { ALL_PUZZLES, type TacticalPuzzle } from '../../lib/puzzles';
 import { soundEngine } from '../../lib/sfx';
 import type { SimonTutorPose } from '../../lib/kingReactions';
 import { KingTutorOnBoard, type TutorBubbleTone } from '../arena/KingTutorOnBoard';
@@ -67,11 +67,26 @@ type DrillMode = 'guided' | 'drill';
 
 const OPENINGS_PER_PAGE = 4;
 const VAULT_PAGE_SIZE = 20;
-const VAULT_STAGE_META = [
-  { label: 'Stage 1 · Warmup', eloRange: '450–950 ELO' },
-  { label: 'Stage 2 · Tactical', eloRange: '1000–1500 ELO' },
-  { label: 'Stage 3 · Master', eloRange: '1550–2050 ELO' },
+const VAULT_STAGE_LABELS = [
+  'Stage 1 · Foundations',
+  'Stage 2 · Tactician',
+  'Stage 3 · Strategist',
+  'Stage 4 · Grandmaster',
 ] as const;
+
+function shortOpenGoalTag(puzzle: TacticalPuzzle): string {
+  const g = puzzle.goal;
+  if (!g) return puzzle.theme.split(' ')[0] ?? '';
+  if (g.kind === 'checkmate') return `${g.maxMoves}M · MATE`;
+  if (g.kind === 'promote') return `${g.maxMoves}M · PROMO`;
+  const pieceCode: Record<'q' | 'r' | 'b' | 'n', string> = {
+    q: 'QUEEN',
+    r: 'ROOK',
+    b: 'BISHOP',
+    n: 'KNIGHT',
+  };
+  return `${g.maxMoves}M · ${pieceCode[g.targetPiece]}`;
+}
 
 export function PuzzlePage({
   accountId,
@@ -91,16 +106,17 @@ export function PuzzlePage({
     Boolean(progression.questProgress['daily-puzzle']) ||
     progression.solvedPuzzles.includes(daily.id);
 
-  // Sequential path frontier: first unsolved challenge along #01 → #60
+  // Unified sequential path frontier across all 80 challenges (#01 → #80)
   const frontierIdx = useMemo(() => {
-    const idx = TACTICAL_PUZZLES.findIndex((p) => !progression.solvedPuzzles.includes(p.id));
-    return idx >= 0 ? idx : TACTICAL_PUZZLES.length - 1;
+    const idx = ALL_PUZZLES.findIndex((p) => !progression.solvedPuzzles.includes(p.id));
+    return idx >= 0 ? idx : ALL_PUZZLES.length - 1;
   }, [progression.solvedPuzzles]);
 
   const isChallengeUnlocked = useCallback(
     (idx: number) =>
+      import.meta.env.DEV ||
       idx <= frontierIdx ||
-      progression.solvedPuzzles.includes(TACTICAL_PUZZLES[idx]?.id ?? '') ||
+      progression.solvedPuzzles.includes(ALL_PUZZLES[idx]?.id ?? '') ||
       idx === dailyInfo.index,
     [dailyInfo.index, frontierIdx, progression.solvedPuzzles],
   );
@@ -508,11 +524,11 @@ export function PuzzlePage({
 
   // Dedicated Focused Theater Solver Page (when a Challenge tile is launched)
   if (activeChallengeIdx !== null) {
-    const activePuzzle = TACTICAL_PUZZLES[activeChallengeIdx] ?? TACTICAL_PUZZLES[0];
+    const activePuzzle = ALL_PUZZLES[activeChallengeIdx] ?? ALL_PUZZLES[0];
     const prevUnlocked = activeChallengeIdx > 0 && isChallengeUnlocked(activeChallengeIdx - 1);
     const nextSequentialIdx = activeChallengeIdx + 1;
     const nextDirectlyUnlocked =
-      nextSequentialIdx < TACTICAL_PUZZLES.length && isChallengeUnlocked(nextSequentialIdx);
+      nextSequentialIdx < ALL_PUZZLES.length && isChallengeUnlocked(nextSequentialIdx);
     const nextTargetIdx = nextDirectlyUnlocked ? nextSequentialIdx : frontierIdx;
     const nextLabel = nextDirectlyUnlocked
       ? 'Next Challenge'
@@ -522,7 +538,7 @@ export function PuzzlePage({
       <PuzzleSolverView
         puzzle={activePuzzle}
         challengeNumber={activeChallengeIdx + 1}
-        totalChallenges={TACTICAL_PUZZLES.length}
+        totalChallenges={ALL_PUZZLES.length}
         isDaily={activePuzzle === daily}
         alreadySolved={progression.solvedPuzzles.includes(activePuzzle.id)}
         accountId={accountId}
@@ -552,23 +568,28 @@ export function PuzzlePage({
     );
   }
 
-  const vaultTotalPages = Math.max(1, Math.ceil(TACTICAL_PUZZLES.length / VAULT_PAGE_SIZE));
+  const vaultTotalPages = Math.max(1, Math.ceil(ALL_PUZZLES.length / VAULT_PAGE_SIZE));
   const safeVaultPage = Math.min(vaultPage, vaultTotalPages - 1);
   const vaultStart = safeVaultPage * VAULT_PAGE_SIZE;
   const visibleVaultIndices = Array.from(
-    { length: Math.min(VAULT_PAGE_SIZE, TACTICAL_PUZZLES.length - vaultStart) },
+    { length: Math.min(VAULT_PAGE_SIZE, ALL_PUZZLES.length - vaultStart) },
     (_, offset) => vaultStart + offset,
   );
-  const stageMeta = VAULT_STAGE_META[safeVaultPage] ?? {
-    label: `Stage ${safeVaultPage + 1}`,
-    eloRange: '',
+  const firstPagePuzzle = ALL_PUZZLES[vaultStart];
+  const lastPagePuzzle = ALL_PUZZLES[Math.min(ALL_PUZZLES.length - 1, vaultStart + VAULT_PAGE_SIZE - 1)];
+  const stageMeta = {
+    label: VAULT_STAGE_LABELS[safeVaultPage] ?? `Stage ${safeVaultPage + 1}`,
+    eloRange:
+      firstPagePuzzle && lastPagePuzzle
+        ? `${getPuzzleElo(firstPagePuzzle)}–${getPuzzleElo(lastPagePuzzle)} ELO`
+        : '',
   };
 
   const jumpToVaultPage = (nextPage: number) => {
     const clamped = Math.max(0, Math.min(vaultTotalPages - 1, nextPage));
     setVaultPage(clamped);
     const start = clamped * VAULT_PAGE_SIZE;
-    const end = Math.min(TACTICAL_PUZZLES.length, start + VAULT_PAGE_SIZE);
+    const end = Math.min(ALL_PUZZLES.length, start + VAULT_PAGE_SIZE);
     if (puzzleIdx < start || puzzleIdx >= end) {
       setPuzzleIdx(start);
     }
@@ -585,13 +606,14 @@ export function PuzzlePage({
     setPuzzleIdx(frontierIdx);
   };
 
-  const solvedVaultCount = TACTICAL_PUZZLES.filter((p) =>
+  const solvedVaultCount = ALL_PUZZLES.filter((p) =>
     progression.solvedPuzzles.includes(p.id),
   ).length;
-  const selectedVaultPuzzle = TACTICAL_PUZZLES[puzzleIdx] ?? TACTICAL_PUZZLES[0];
+  const safePuzzleIdx = Math.min(puzzleIdx, ALL_PUZZLES.length - 1);
+  const selectedVaultPuzzle = ALL_PUZZLES[safePuzzleIdx] ?? ALL_PUZZLES[0];
   const selectedVaultElo = getPuzzleElo(selectedVaultPuzzle);
   const selectedVaultSolved = progression.solvedPuzzles.includes(selectedVaultPuzzle.id);
-  const selectedVaultUnlocked = isChallengeUnlocked(puzzleIdx);
+  const selectedVaultUnlocked = isChallengeUnlocked(safePuzzleIdx);
 
   const title = inOpenings ? 'Openings & Traps' : 'King Simon’s Challenges';
   const description = inOpenings
@@ -607,7 +629,11 @@ export function PuzzlePage({
             <p>{description}</p>
           </div>
           <div className="dash-balances">
-            <div className="subpage-tabs training-tabs" role="tablist" aria-label="Training mode">
+            <div
+              className="subpage-tabs !max-w-none grid-cols-2 sm:grid-cols-[repeat(2,max-content)]"
+              role="tablist"
+              aria-label="Training mode"
+            >
               <button
                 type="button"
                 role="tab"
@@ -642,7 +668,7 @@ export function PuzzlePage({
         {mode === 'practice' ? (
           /* Direction A: Tactical Vault Grid (5x4 Numbered Challenge Matrix + King Simon Briefing Rail — NO Board on Hub) */
           <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.85fr)]">
-            {/* Left/Center: 5x4 Chunky Sequential Path Matrix */}
+            {/* Left/Center: 5x4 Unified Sequential Path Matrix (All 80 Challenges) */}
             <IvoryCard className="grid gap-4 p-5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -654,7 +680,7 @@ export function PuzzlePage({
                   )}
                   <PillBadge tone="mint" className="gap-1">
                     <Star className="size-3 fill-current" />
-                    {solvedVaultCount}/{TACTICAL_PUZZLES.length}
+                    {solvedVaultCount}/{ALL_PUZZLES.length}
                     <span className="opacity-75">
                       · {safeVaultPage + 1}/{vaultTotalPages}
                     </span>
@@ -692,11 +718,11 @@ export function PuzzlePage({
                 aria-label="Tactical challenge grid"
               >
                 {visibleVaultIndices.map((idx) => {
-                  const item = TACTICAL_PUZZLES[idx];
+                  const item = ALL_PUZZLES[idx];
                   const done = progression.solvedPuzzles.includes(item.id);
                   const unlocked = isChallengeUnlocked(idx);
                   const isFrontier = idx === frontierIdx && !done;
-                  const isSelected = idx === puzzleIdx;
+                  const isSelected = idx === safePuzzleIdx;
                   const isDailyTile = item === daily;
                   const numLabel = String(idx + 1).padStart(2, '0');
                   const tierDotClass =
@@ -714,7 +740,7 @@ export function PuzzlePage({
                       aria-disabled={!unlocked}
                       title={
                         unlocked
-                          ? `#${numLabel} ${item.title} · ${item.theme} (${getPuzzleElo(item)} Elo) — Double-click to start`
+                          ? `#${numLabel} ${item.title} · ${item.goal ? `Solve in ${item.goal.maxMoves} moves` : item.theme} (${getPuzzleElo(item)} Elo) — Double-click to start`
                           : `#${numLabel} Locked · Clear Challenge #${String(frontierIdx + 1).padStart(2, '0')} to progress along the path`
                       }
                       onClick={() => setPuzzleIdx(idx)}
@@ -773,7 +799,11 @@ export function PuzzlePage({
                                 : 'text-muted',
                         )}
                       >
-                        {done || !unlocked ? `#${numLabel}` : item.theme.split(' ')[0]}
+                        {done || !unlocked
+                          ? `#${numLabel}`
+                          : item.goal
+                            ? shortOpenGoalTag(item)
+                            : item.theme.split(' ')[0]}
                       </span>
                     </button>
                   );
@@ -786,15 +816,17 @@ export function PuzzlePage({
                   variant={selectedVaultSolved ? 'mint' : 'primary'}
                   size="lg"
                   className="w-full justify-center"
-                  onClick={() => setActiveChallengeIdx(puzzleIdx)}
+                  onClick={() => setActiveChallengeIdx(safePuzzleIdx)}
                 >
                   <Play className="size-4 fill-current" />
                   <span>
                     {selectedVaultSolved ? 'Replay' : 'Solve'} Challenge #
-                    {String(puzzleIdx + 1).padStart(2, '0')}
+                    {String(safePuzzleIdx + 1).padStart(2, '0')}
                   </span>
                   <span className="rounded-lg bg-black/15 px-2 py-1 font-mono text-[11px] leading-none font-extrabold">
-                    {selectedVaultElo} ELO
+                    {selectedVaultPuzzle.goal
+                      ? `${selectedVaultPuzzle.goal.maxMoves} MOVES · ${selectedVaultElo} ELO`
+                      : `${selectedVaultElo} ELO`}
                   </span>
                 </ChunkyButton>
               ) : (
@@ -866,13 +898,20 @@ export function PuzzlePage({
                   />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                      {selectedVaultPuzzle.goal && (
+                        <PillBadge tone="amber">
+                          Solve in {selectedVaultPuzzle.goal.maxMoves} moves
+                        </PillBadge>
+                      )}
                       <PillBadge tone={selectedVaultSolved ? 'mint' : 'cobalt'}>
                         {selectedVaultPuzzle.theme}
                       </PillBadge>
-                      {selectedVaultPuzzle === daily && <PillBadge tone="amber">Daily</PillBadge>}
+                      {selectedVaultPuzzle === daily && (
+                        <PillBadge tone="amber">Daily</PillBadge>
+                      )}
                     </div>
                     <h2 className="m-0 truncate font-display text-lg leading-tight text-ink">
-                      #{String(puzzleIdx + 1).padStart(2, '0')} · {selectedVaultPuzzle.title}
+                      #{String(safePuzzleIdx + 1).padStart(2, '0')} · {selectedVaultPuzzle.title}
                     </h2>
                   </div>
                 </div>
@@ -883,7 +922,7 @@ export function PuzzlePage({
                   </div>
                   {selectedVaultUnlocked
                     ? `“${getPuzzleTeaser(selectedVaultPuzzle)}”`
-                    : `“Not so fast! Clear Challenge #${String(frontierIdx + 1).padStart(2, '0')} (${TACTICAL_PUZZLES[frontierIdx].title}) first to unlock the next steps on the path.”`}
+                    : `“Not so fast! Clear Challenge #${String(frontierIdx + 1).padStart(2, '0')} (${ALL_PUZZLES[frontierIdx].title}) first to unlock the next steps on the path.”`}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -921,7 +960,7 @@ export function PuzzlePage({
                     variant="primary"
                     size="md"
                     className="w-full"
-                    onClick={() => setActiveChallengeIdx(puzzleIdx)}
+                    onClick={() => setActiveChallengeIdx(safePuzzleIdx)}
                   >
                     Solve with King Simon
                     <ArrowRight className="size-4" />
@@ -984,8 +1023,8 @@ export function PuzzlePage({
           </div>
         ) : (
           /* Combined Openings, Gambits & Traps Handbook */
-          <div className="puzzle-layout">
-            <div className="puzzle-board-col" data-king-tutor="">
+          <div className="grid grid-cols-1 items-start gap-[22px] lg:grid-cols-[minmax(0,min(47%,500px))_minmax(0,1fr)]">
+            <div className="mx-auto w-full max-w-[540px]" data-king-tutor="">
               <ChessBoard
                 boardPieces={boardPieces}
                 turn={chess.turn() as PieceColor}
@@ -1031,45 +1070,64 @@ export function PuzzlePage({
               />
             </div>
 
-            <div className="puzzle-side-col">
-              <section className="dash-card opening-lesson-card" aria-label="Active opening or trap lesson">
-                <div className="dash-card-head">
-                  <div className="dash-quests-title inline-flex items-baseline gap-2">
-                    <h2>{opening.name}</h2>
-                    <small>{opening.eco}</small>
+            <div className="grid gap-4">
+              <IvoryCard className="grid gap-3.5 p-5" aria-label="Active opening or trap lesson">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex items-baseline gap-2">
+                    <h2 className="m-0 font-display text-xl leading-tight font-normal text-ink">
+                      {opening.name}
+                    </h2>
+                    <small className="font-mono text-xs font-extrabold text-muted">
+                      {opening.eco}
+                    </small>
                   </div>
-                  <span className="dash-ready-pill">
+                  <PillBadge tone={opening.style === 'Trap' ? 'amber' : 'mint'}>
                     {opening.side === 'w' ? 'White' : 'Black'} · {opening.style}
                     {(trapMastery[opening.id] ?? 0) > 0
                       ? ` · Sprung ${trapMastery[opening.id]}×`
                       : ''}
-                  </span>
+                  </PillBadge>
                 </div>
 
                 {/* Guided vs Memory Drill Mode Switch */}
-                <div className="opening-mode-toggle" role="group" aria-label="Learning mode">
+                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Learning mode">
                   <button
                     type="button"
-                    className="puzzle-filter-chip"
                     aria-pressed={drillMode === 'guided'}
                     onClick={() => loadOpening(opening, 'guided')}
+                    className={cn(
+                      'inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 px-3 py-1.5 font-sans text-xs font-extrabold uppercase transition-transform active:translate-y-0.5 active:shadow-none',
+                      drillMode === 'guided'
+                        ? 'border-cobalt bg-cobalt-tint text-cobalt-lip shadow-lip-cobalt-sm'
+                        : 'border-sand bg-surface-2 text-muted shadow-lip-sm hover:bg-surface hover:text-ink',
+                    )}
                   >
-                    <BookOpen /> Guided (Arrows)
+                    <BookOpen className="size-4" /> Guided (Arrows)
                   </button>
                   <button
                     type="button"
-                    className="puzzle-filter-chip"
                     aria-pressed={drillMode === 'drill'}
                     onClick={() => loadOpening(opening, 'drill')}
+                    className={cn(
+                      'inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 px-3 py-1.5 font-sans text-xs font-extrabold uppercase transition-transform active:translate-y-0.5 active:shadow-none',
+                      drillMode === 'drill'
+                        ? 'border-cobalt bg-cobalt-tint text-cobalt-lip shadow-lip-cobalt-sm'
+                        : 'border-sand bg-surface-2 text-muted shadow-lip-sm hover:bg-surface hover:text-ink',
+                    )}
                   >
-                    <GraduationCap /> Memory Drill
+                    <GraduationCap className="size-4" /> Memory Drill
                   </button>
                 </div>
 
-                <p className="puzzle-prompt">{opening.summary}</p>
+                <p className="m-0 text-[14.5px] leading-snug font-medium text-ink">
+                  {opening.summary}
+                </p>
 
                 {/* Visual Lesson Line Strip */}
-                <div className="opening-move-strip" aria-label="Opening move sequence">
+                <div
+                  className="flex flex-wrap items-center gap-1.5 rounded-xl border-2 border-sand bg-surface-2 px-2.5 py-2"
+                  aria-label="Opening move sequence"
+                >
                   {lessonSteps.map((step, idx) => {
                     const isDone = lessonComplete || idx < lessonStepIdx;
                     const isCurrent = !lessonComplete && idx === lessonStepIdx;
@@ -1078,10 +1136,14 @@ export function PuzzlePage({
                     return (
                       <span
                         key={`${opening.id}-${idx}`}
-                        className={
-                          'opening-step-pill' +
-                          (isDone ? ' done' : isCurrent ? ' current' : ' upcoming')
-                        }
+                        className={cn(
+                          'inline-flex items-center gap-1 rounded-lg border px-1.5 py-1 font-mono text-[11.5px] leading-none font-bold',
+                          isDone
+                            ? 'border-mint bg-mint-tint text-mint-ink'
+                            : isCurrent
+                              ? 'border-cobalt bg-cobalt-tint text-cobalt-lip shadow-lip-cobalt-sm'
+                              : 'border-transparent bg-surface text-muted opacity-65',
+                        )}
                         title={
                           revealPill
                             ? `${step.moveNumber}${step.color === 'w' ? '.' : '...'} ${step.san} · ${step.note}`
@@ -1089,7 +1151,7 @@ export function PuzzlePage({
                         }
                       >
                         {(step.color === 'w' || idx === 0) && (
-                          <em className="opening-step-num">
+                          <em className="mr-0.5 not-italic opacity-70">
                             {step.moveNumber}
                             {step.color === 'w' ? '.' : '…'}
                           </em>
@@ -1097,7 +1159,7 @@ export function PuzzlePage({
                         {revealPill ? (
                           <>
                             <img
-                              className="opening-step-piece"
+                              className="size-4 shrink-0 object-contain"
                               src={getPieceAssetPath(step.color, step.piece, preferences.pieceSet)}
                               alt={PIECE_DISPLAY_NAMES[step.piece]}
                               draggable={false}
@@ -1105,7 +1167,7 @@ export function PuzzlePage({
                             <b>{step.san}</b>
                           </>
                         ) : (
-                          <b className="opening-step-hidden">?</b>
+                          <b className="px-1 text-muted">?</b>
                         )}
                       </span>
                     );
@@ -1114,22 +1176,31 @@ export function PuzzlePage({
 
                 {/* Live Move-by-Move Coach Explanation */}
                 <div
-                  className={
-                    'opening-coach-note' +
-                    (lessonComplete ? ' solved' : status === 'wrong' ? ' wrong' : '')
-                  }
+                  className={cn(
+                    'rounded-xl border-2 px-3 py-2.5',
+                    lessonComplete
+                      ? 'border-mint bg-mint-tint'
+                      : status === 'wrong'
+                        ? 'border-crimson bg-crimson-tint'
+                        : 'border-sand bg-surface-2',
+                  )}
                   role="status"
                 >
-                  <div className="opening-coach-head">
-                    <span className="opening-coach-piece" aria-hidden="true">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="grid size-9 shrink-0 place-items-center rounded-lg border border-sand bg-surface"
+                      aria-hidden="true"
+                    >
                       {lessonComplete ? (
                         <img
+                          className="size-7 object-contain"
                           src={getPieceAssetPath(opening.side, 'k', preferences.pieceSet)}
                           alt=""
                           draggable={false}
                         />
                       ) : currentStep && revealStep ? (
                         <img
+                          className="size-7 object-contain"
                           src={getPieceAssetPath(
                             currentStep.color,
                             currentStep.piece,
@@ -1139,12 +1210,23 @@ export function PuzzlePage({
                           draggable={false}
                         />
                       ) : (
-                        <span className="opening-coach-q">?</span>
+                        <span className="font-mono text-base font-extrabold text-muted">?</span>
                       )}
                     </span>
-                    <div className="opening-coach-text">
-                      <b>{coachHeading()}</b>
-                      <span>
+                    <div className="grid min-w-0 gap-0.5">
+                      <b
+                        className={cn(
+                          'font-mono text-[11.5px] leading-tight font-extrabold uppercase',
+                          lessonComplete
+                            ? 'text-mint-ink'
+                            : status === 'wrong'
+                              ? 'text-crimson-lip'
+                              : 'text-ink',
+                        )}
+                      >
+                        {coachHeading()}
+                      </b>
+                      <span className="text-[13px] leading-snug font-medium text-ink">
                         {lessonComplete
                           ? opening.keyIdea
                           : revealStep || currentStep?.color !== opening.side
@@ -1155,161 +1237,190 @@ export function PuzzlePage({
                   </div>
                 </div>
 
-                <div className="puzzle-actions">
+                <div className="grid grid-cols-2 gap-2.5">
                   {lessonComplete ? (
                     drillMode === 'guided' ? (
-                      <button
-                        type="button"
-                        className="primary"
+                      <ChunkyButton
+                        variant="primary"
+                        size="sm"
                         onClick={() => loadOpening(opening, 'drill')}
                       >
-                        <GraduationCap />
+                        <GraduationCap className="size-4" />
                         Drill from Memory
-                      </button>
+                      </ChunkyButton>
                     ) : (
-                      <button type="button" className="primary" onClick={nextOpening}>
+                      <ChunkyButton variant="primary" size="sm" onClick={nextOpening}>
                         Next Line
-                        <ArrowRight />
-                      </button>
+                        <ArrowRight className="size-4" />
+                      </ChunkyButton>
                     )
                   ) : (
-                    <button
-                      type="button"
-                      className="soft"
+                    <ChunkyButton
+                      variant="secondary"
+                      size="sm"
                       onClick={() => {
                         setShowHint(true);
                         triggerOpeningPose('missed');
                       }}
                       disabled={drillMode === 'guided' || currentStep?.color !== opening.side}
                     >
-                      <Lightbulb />
+                      <Lightbulb className="size-4" />
                       Show Move
-                    </button>
+                    </ChunkyButton>
                   )}
-                  <button
-                    type="button"
-                    className="soft"
+                  <ChunkyButton
+                    variant="secondary"
+                    size="sm"
                     onClick={() => loadOpening(opening, drillMode)}
                   >
-                    <RotateCcw />
+                    <RotateCcw className="size-4" />
                     Restart Line
-                  </button>
+                  </ChunkyButton>
                 </div>
 
                 {/* Equip Trap / Opening for Normal Play (Strictly Disabled in Rated) */}
                 {(onEquipOpening || onTryOpeningInNormalPlay) && (
-                  <div className="opening-equip-bar">
-                    <div className="opening-equip-meta">
-                      <span>
-                        {equippedOpeningId === opening.id
-                          ? 'Equipped for Normal Play · Disabled in Rated games'
-                          : 'Equip to practice this opening or trap in Normal Play · Off in Rated'}
-                      </span>
-                    </div>
-                    <div className="puzzle-actions">
+                  <div className="grid gap-2 rounded-xl border-2 border-amber/70 bg-amber-tint/50 p-3">
+                    <span className="font-mono text-[11px] leading-snug font-extrabold text-amber-ink">
+                      {equippedOpeningId === opening.id
+                        ? 'Equipped for Normal Play · Disabled in Rated games'
+                        : 'Equip to practice this opening or trap in Normal Play · Off in Rated'}
+                    </span>
+                    <div className="grid grid-cols-2 gap-2.5">
                       {onEquipOpening && (
-                        <button
-                          type="button"
-                          className={
-                            equippedOpeningId === opening.id ? 'soft opening-equipped-btn' : 'soft'
-                          }
+                        <ChunkyButton
+                          variant={equippedOpeningId === opening.id ? 'mint' : 'secondary'}
+                          size="sm"
                           onClick={() =>
                             onEquipOpening(equippedOpeningId === opening.id ? null : opening.id)
                           }
                         >
                           {equippedOpeningId === opening.id ? (
                             <>
-                              <Check /> Equipped
+                              <Check className="size-4" /> Equipped
                             </>
                           ) : (
                             <>Equip {opening.style === 'Trap' ? 'Trap' : 'Line'}</>
                           )}
-                        </button>
+                        </ChunkyButton>
                       )}
                       {onTryOpeningInNormalPlay && (
-                        <button
-                          type="button"
-                          className="primary"
+                        <ChunkyButton
+                          variant="primary"
+                          size="sm"
                           onClick={() => onTryOpeningInNormalPlay(opening.id)}
                         >
-                          <Swords />
+                          <Swords className="size-4" />
                           Try in Normal Play
-                        </button>
+                        </ChunkyButton>
                       )}
                     </div>
                   </div>
                 )}
-              </section>
+              </IvoryCard>
 
-              <section className="dash-card">
-                <div className="dash-card-head">
-                  <h2>Openings, Gambits &amp; Traps</h2>
-                  <small>
+              <IvoryCard className="grid gap-3.5 p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="m-0 font-display text-lg font-normal text-ink">
+                    Openings, Gambits &amp; Traps
+                  </h2>
+                  <small className="font-mono text-xs font-bold text-muted">
                     {lessonStart + 1}–{lessonStart + visibleOpenings.length} of{' '}
                     {filteredOpenings.length}
                   </small>
                 </div>
 
-                <div className="puzzle-filter-row five" role="tablist" aria-label="Filter openings and traps">
-                  {OPENING_FILTERS.map((tab) => (
-                    <button
-                      key={tab}
-                      type="button"
-                      role="tab"
-                      aria-selected={openingFilter === tab}
-                      aria-pressed={openingFilter === tab}
-                      className="puzzle-filter-chip"
-                      onClick={() => {
-                        setOpeningFilter(tab);
-                        setOpeningPage(0);
-                      }}
-                    >
-                      {tab}
-                    </button>
-                  ))}
+                <div
+                  className="flex flex-wrap gap-1.5"
+                  role="tablist"
+                  aria-label="Filter openings and traps"
+                >
+                  {OPENING_FILTERS.map((tab) => {
+                    const active = openingFilter === tab;
+                    return (
+                      <button
+                        key={tab}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        aria-pressed={active}
+                        onClick={() => {
+                          setOpeningFilter(tab);
+                          setOpeningPage(0);
+                        }}
+                        className={cn(
+                          'min-h-[30px] flex-1 cursor-pointer rounded-xl border-2 px-2 py-1 font-sans text-[11.5px] font-extrabold whitespace-nowrap uppercase transition-colors',
+                          active
+                            ? 'border-cobalt bg-cobalt-tint text-cobalt-lip shadow-lip-cobalt-sm'
+                            : 'border-sand bg-surface-2 text-muted hover:bg-surface hover:text-ink',
+                        )}
+                      >
+                        {tab}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <div className="puzzle-pack-list">
+                <div className="grid gap-2">
                   {visibleOpenings.map((item) => {
                     const mastered = isMastered(item);
                     const isEquipped = equippedOpeningId === item.id;
+                    const active = item === opening;
                     return (
                       <button
                         key={item.id}
                         type="button"
-                        className={
-                          'puzzle-pack-btn' +
-                          (item === opening ? ' active' : '') +
-                          (isEquipped ? ' equipped' : '')
-                        }
-                        aria-pressed={item === opening}
+                        aria-pressed={active}
                         onClick={() => loadOpening(item)}
+                        className={cn(
+                          'flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border-2 px-3 py-2.5 text-left transition-transform active:translate-y-0.5 active:shadow-none',
+                          active
+                            ? 'border-cobalt bg-cobalt-tint shadow-lip-cobalt-sm'
+                            : 'border-sand bg-surface-2 shadow-lip-sm hover:bg-surface',
+                        )}
                       >
-                        <span className="opening-list-item-main">
+                        <span className="inline-flex min-w-0 items-center gap-2.5">
                           <img
-                            className="opening-list-piece"
+                            className="size-6 shrink-0 object-contain drop-shadow-[0_1.5px_1.5px_rgba(6,12,28,0.45)]"
                             src={getPieceAssetPath(item.side, 'n', preferences.pieceSet)}
                             alt={item.side === 'w' ? 'White' : 'Black'}
                             draggable={false}
                           />
-                          <span>
-                            <b>
-                              {item.name} <em className="opening-eco-mini">{item.eco}</em>
+                          <span className="min-w-0">
+                            <b
+                              className={cn(
+                                'block truncate font-display text-sm leading-tight font-normal',
+                                active ? 'text-cobalt-lip' : 'text-ink',
+                              )}
+                            >
+                              {item.name}{' '}
+                              <em className="ml-1 rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] leading-none font-bold text-amber-ink not-italic">
+                                {item.eco}
+                              </em>
                               {item.style === 'Trap' && (
-                                <em className="opening-trap-mini">TRAP</em>
+                                <em className="ml-1 rounded bg-crimson-tint px-1.5 py-0.5 font-mono text-[9.5px] leading-none font-extrabold tracking-wide text-crimson-lip not-italic">
+                                  TRAP
+                                </em>
                               )}
                             </b>
-                            <small>
+                            <small className="block font-mono text-[11px] font-bold text-muted">
                               {item.side === 'w' ? 'White' : 'Black'} · {item.style}
                             </small>
                           </span>
                         </span>
                         {isEquipped ? (
-                          <span className="opening-equipped-tag">Equipped</span>
+                          <PillBadge tone="amber" className="shrink-0">
+                            Equipped
+                          </PillBadge>
                         ) : mastered ? (
-                          <Check className="solved-check" aria-label="Mastered" />
+                          <Check
+                            className="size-4 shrink-0 text-mint-lip"
+                            aria-label="Mastered"
+                          />
                         ) : (
-                          <small>{item.steps.length} plies</small>
+                          <small className="shrink-0 font-mono text-[11px] font-bold text-muted">
+                            {item.steps.length} plies
+                          </small>
                         )}
                       </button>
                     );
@@ -1317,34 +1428,42 @@ export function PuzzlePage({
                 </div>
 
                 {lessonTotalPages > 1 && (
-                  <nav className="arcade-pager" aria-label="Opening handbook pages">
-                    <button
-                      type="button"
-                      className="pager-btn"
+                  <nav
+                    className="flex items-center justify-between gap-2 border-t-2 border-sand pt-2.5"
+                    aria-label="Opening handbook pages"
+                  >
+                    <ChunkyButton
+                      variant="secondary"
+                      size="sm"
                       disabled={lessonPage <= 0}
                       onClick={() => setOpeningPage((p) => Math.max(0, p - 1))}
                       aria-label="Previous opening page"
                     >
-                      <ChevronLeft />
+                      <ChevronLeft className="size-4" />
                       Prev
-                    </button>
-                    <div className="pager-dots" aria-live="polite">
+                    </ChunkyButton>
+                    <div className="inline-flex items-center gap-1.5" aria-live="polite">
                       {Array.from({ length: lessonTotalPages }, (_, i) => (
                         <button
                           key={i}
                           type="button"
-                          className={'pager-dot' + (i === lessonPage ? ' active' : '')}
                           aria-label={`Page ${i + 1}`}
                           aria-current={i === lessonPage ? 'page' : undefined}
                           onClick={() => setOpeningPage(i)}
+                          className={cn(
+                            'grid size-8 cursor-pointer place-items-center rounded-lg border-2 font-mono text-xs font-extrabold transition-colors',
+                            i === lessonPage
+                              ? 'border-cobalt bg-cobalt text-white shadow-lip-cobalt-sm'
+                              : 'border-sand bg-surface text-muted shadow-lip-sm hover:border-cobalt hover:text-ink',
+                          )}
                         >
                           {i + 1}
                         </button>
                       ))}
                     </div>
-                    <button
-                      type="button"
-                      className="pager-btn"
+                    <ChunkyButton
+                      variant="secondary"
+                      size="sm"
                       disabled={lessonPage >= lessonTotalPages - 1}
                       onClick={() =>
                         setOpeningPage((p) => Math.min(lessonTotalPages - 1, p + 1))
@@ -1352,11 +1471,11 @@ export function PuzzlePage({
                       aria-label="Next opening page"
                     >
                       Next
-                      <ChevronRight />
-                    </button>
+                      <ChevronRight className="size-4" />
+                    </ChunkyButton>
                   </nav>
                 )}
-              </section>
+              </IvoryCard>
             </div>
           </div>
         )}

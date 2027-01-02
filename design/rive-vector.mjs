@@ -11,9 +11,12 @@ function animated(type, attrs, keys, body) {
   const id = '0:' + nextId++;
   const channels = Object.entries(keys).map(([property, frames]) => {
     const keyframes = frames.map(([frame, value, mode = 'cubic'], i) => {
-      const interpolationType = i === frames.length - 1 ? 'hold' : mode;
+      const interpolationType = i === frames.length - 1 ? 'hold' : Array.isArray(mode) ? 'cubic' : mode;
+      const curve = Array.isArray(mode) ? tag('CubicEaseInterpolator', {
+        x1: round(mode[0]), y1: round(mode[1]), x2: round(mode[2]), y2: round(mode[3]),
+      }) : ease;
       return tag('KeyFrameDouble', { frame, value: round(value), interpolationType },
-        interpolationType === 'cubic' ? ease : '');
+        interpolationType === 'cubic' ? curve : '');
     });
     return tag('KeyedProperty', { property }, keyframes.join('\n'));
   });

@@ -5,9 +5,19 @@ import {
   getPuzzleElo,
   judgeCorrectPuzzleMove,
   judgeWrongPuzzleMove,
+  puzzleReaction,
 } from './puzzleJudge';
 
 describe('King Simon Smart Tutor & Move Judge', () => {
+  it('only plays the two pranks on repeated incorrect puzzle moves', () => {
+    const puzzle = TACTICAL_PUZZLES.find((p) => p.id === 'back-rank-thunder')!;
+    const verdict = judgeWrongPuzzleMove(puzzle.fen, puzzle, 0, 'd1', 'd5');
+    expect([1, 2, 3, 4].map(count => puzzleReaction(verdict, count))).toEqual([
+      'missed', 'tease', 'bellyLaugh', 'missed',
+    ]);
+    expect(puzzleReaction({ ...verdict, kind: 'intro' }, 2)).toBe('missed');
+  });
+
   it('detects hanging-piece mistakes and explains why the move drops material', () => {
     const puzzle = TACTICAL_PUZZLES.find((p) => p.id === 'scholars-strike')!;
     // Ba6 leaves the bishop exposed to bxa6.

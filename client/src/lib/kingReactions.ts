@@ -7,7 +7,8 @@ export const frames = {
   queen: 109, rook: 113, streak: 141, mate: 239,
 } as const;
 export type KingClip = keyof typeof frames;
-export type TutorReaction = 'idle' | HighlightKind;
+export type Prank = 'bellyLaugh' | 'tease';
+export type TutorReaction = 'idle' | HighlightKind | Prank;
 export type SimonTutorPose = KingClip | 'portrait' | TutorReaction;
 // Each sheet is sampled at 30 fps in design/king-match/speech.mjs.
 export const performances = {

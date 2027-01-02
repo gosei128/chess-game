@@ -360,7 +360,7 @@ export function SimonReview({
           )}
 
           {/* Full Match Moves Ledger (with grades & clickable jump) */}
-          <div className="studio-moves-well min-h-[180px] flex-1">
+          <div className="flex min-h-[180px] flex-1 flex-col overflow-hidden rounded-xl border-2 border-sand bg-surface-2 [&_.notation-wrap]:h-full [&_.notation-wrap]:min-h-0 [&_.notation-wrap]:gap-0">
             <MoveHistory
               moves={moves}
               grades={grades}
@@ -368,6 +368,7 @@ export function SimonReview({
               reviewPly={currentPly === moves.length ? null : currentPly}
               onSelectPly={(p) => onSelectPly(p === null ? moves.length : p)}
               columns={columns}
+              hideScrubBar
             />
           </div>
 

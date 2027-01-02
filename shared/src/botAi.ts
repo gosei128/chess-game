@@ -1,5 +1,12 @@
 import { Chess, type Move } from 'chess.js';
-import type { BotDifficulty, PieceColor, PieceType, PromotionPiece, Square } from './types.js';
+import type {
+  BotDifficulty,
+  PieceColor,
+  PieceType,
+  PromotionPiece,
+  PuzzleGoal,
+  Square,
+} from './types.js';
 
 export interface BotMoveDecision {
   from: Square;
@@ -641,4 +648,137 @@ export function evaluatePosition(fen: string, depth = 2): AnalyzedPosition {
 
 export function analyzeGamePositions(fens: string[]): AnalyzedPosition[] {
   return fens.map((fen) => evaluatePosition(fen, 2));
+}
+
+const GOAL_PIECE_POINTS: Record<PieceType, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 0,
+};
+
+function sideMaterialPoints(chess: Chess, color: PieceColor): number {
+  let total = 0;
+  for (const row of chess.board()) {
+    for (const cell of row) {
+      if (cell && cell.color === color) {
+        total += GOAL_PIECE_POINTS[cell.type as PieceType];
+      }
+    }
+  }
+  return total;
+}
+
+/**
+ * Deterministic, goal-aware defensive reply engine for Open-Goal ("Solve Your Way") puzzles.
+ * Runs identically in browser and Node server (zero randomness, no wall-clock cutoffs) so
+ * both client and server agree 100% on King Simon's defense along any creative alternate line.
+ */
+export function chooseGoalDefenseMove(
+  fen: string,
+  goal: PuzzleGoal,
+  playerColor: PieceColor,
+): BotMoveDecision | null {
+  const chess = new Chess(fen);
+  const oppColor: PieceColor = playerColor === 'w' ? 'b' : 'w';
+  if (chess.turn() !== oppColor) return null;
+
+  const moves = chess.moves({ verbose: true });
+  if (moves.length === 0) return null;
+  if (moves.length === 1) return toDecision(moves[0]);
+
+  const ordered = moves.sort(
+    (a, b) => moveOrderScore(b) - moveOrderScore(a) || a.lan.localeCompare(b.lan),
+  );
+  const baseDiff = sideMaterialPoints(chess, playerColor) - sideMaterialPoints(chess, oppColor);
+
+  let bestMove = ordered[0];
+  let bestScore = -Infinity;
+
+  for (const move of ordered) {
+    chess.move(move);
+    let score: number;
+
+    if (chess.isCheckmate()) {
+      score = 99000;
+    } else if (chess.isDraw()) {
+      score = 55000;
+    } else {
+      const searchDepth = goal.kind === 'checkmate' ? 2 : 1;
+      score = alphabeta(
+        chess,
+        searchDepth,
+        -Infinity,
+        Infinity,
+        false,
+        oppColor,
+        Number.MAX_SAFE_INTEGER,
+        false,
+      );
+
+      const playerReplies = chess.moves({ verbose: true });
+      let allowsImmediateMate = false;
+      let allowsImmediateGoal = false;
+
+      for (const reply of playerReplies) {
+        chess.move(reply);
+        if (chess.isCheckmate()) {
+          allowsImmediateMate = true;
+          chess.undo();
+          break;
+        }
+
+        if (goal.kind === 'capture' && reply.captured === goal.targetPiece) {
+          // Check whether opponent can immediately recapture on `reply.to` to neutralize material gain
+          const recaptures = chess
+            .moves({ verbose: true })
+            .filter((rc) => rc.to === reply.to && rc.captured);
+          let bestRecaptureLoss = 0;
+          if (recaptures.length > 0) {
+            bestRecaptureLoss = GOAL_PIECE_POINTS[reply.piece as PieceType];
+          }
+          const postDiff =
+            sideMaterialPoints(chess, playerColor) -
+            sideMaterialPoints(chess, oppColor) -
+            bestRecaptureLoss;
+          if (postDiff - baseDiff >= goal.minNetGain) {
+            allowsImmediateGoal = true;
+          }
+        } else if (goal.kind === 'promote' && reply.promotion) {
+          const recaptures = chess
+            .moves({ verbose: true })
+            .filter((rc) => rc.to === reply.to && rc.captured);
+          if (!goal.mustSurvive || recaptures.length === 0) {
+            allowsImmediateGoal = true;
+          }
+        }
+        chess.undo();
+      }
+
+      if (allowsImmediateMate) {
+        score -= 90000;
+      } else if (allowsImmediateGoal) {
+        score -= 6000;
+      }
+
+      // Goal-specific strategic preference: prioritize saving target piece or stopping advanced pawns
+      if (goal.kind === 'promote' && move.captured === 'p') {
+        score += 900;
+      }
+    }
+
+    chess.undo();
+
+    if (
+      score > bestScore ||
+      (score === bestScore && move.lan.localeCompare(bestMove.lan) < 0)
+    ) {
+      bestScore = score;
+      bestMove = move;
+    }
+  }
+
+  return toDecision(bestMove);
 }

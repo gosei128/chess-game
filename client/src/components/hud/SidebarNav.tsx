@@ -4,8 +4,6 @@ import type { AccountProfile, UserPreferences } from '@arcade-chess/shared';
 import playIcon from '../../assets/navigation/play.svg';
 import profileIcon from '../../assets/navigation/profile.svg';
 import settingsIcon from '../../assets/navigation/settings.svg';
-import soundIcon from '../../assets/navigation/sound.svg';
-import mutedIcon from '../../assets/navigation/muted.svg';
 import type { ArcadeProfile } from '../../lib/arcadeState';
 import { ChessArcadeLogo } from './ArcadeIcons';
 import { RankBadge } from './RankBadge';
@@ -36,7 +34,6 @@ export const SidebarNav = memo(function SidebarNav({
   profile,
   account = null,
   preferences,
-  onUpdatePreferences,
   collapsed,
   activeView,
   claimableQuests = 0,
@@ -45,7 +42,6 @@ export const SidebarNav = memo(function SidebarNav({
   onSection,
   onOpenAuth,
 }: SidebarNavProps) {
-  const sound = preferences.soundEnabled;
   const isRegistered = account?.kind === 'registered';
   const displayName =
     (isRegistered && account?.username ? '@' + account.username : preferences.nickname.trim()) || 'Sam';
@@ -116,17 +112,6 @@ export const SidebarNav = memo(function SidebarNav({
         </nav>
 
         <div className="sb-bottom">
-          <button
-            type="button"
-            className="sb-sound"
-            onClick={() => onUpdatePreferences({ soundEnabled: !sound })}
-            title={sound ? 'Mute sound' : 'Enable sound'}
-            aria-label={sound ? 'Mute sound' : 'Enable sound'}
-          >
-            <img src={sound ? soundIcon : mutedIcon} alt="" />
-            <span className="sb-label">{sound ? 'Sound on' : 'Muted'}</span>
-          </button>
-
           {onOpenAuth && !isRegistered && (
             <button
               type="button"

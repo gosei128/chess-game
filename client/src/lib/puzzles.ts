@@ -1,10 +1,18 @@
 export {
+  ALL_PUZZLES,
+  OPEN_GOAL_PUZZLES,
   TACTICAL_PUZZLES,
   dailyPuzzle,
+  evaluatePuzzleGoal,
+  findAnyPuzzleById,
   getDailyPuzzleInfo,
+  getOpenGoalReplyMove,
   solvesPuzzleStep,
   remainingRushSeconds,
   type DailyPuzzleInfo,
+  type GoalEvaluationResult,
   type PuzzleDifficulty,
+  type PuzzleGoal,
+  type PuzzleGoalStatus,
   type TacticalPuzzle,
 } from '@arcade-chess/shared';

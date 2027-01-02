@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import { TACTICAL_PUZZLES, OPENING_LESSONS, MATE_LESSONS, dailyPuzzle, getTodayKey, type RushAttempt } from '@arcade-chess/shared';
+import { OPEN_GOAL_PUZZLES, TACTICAL_PUZZLES, OPENING_LESSONS, MATE_LESSONS, dailyPuzzle, getTodayKey, type RushAttempt } from '@arcade-chess/shared';
 import { Attempts } from '../src/attempts.js';
 import { verifySolution } from '../src/rewards.js';
 import { test } from 'node:test';
@@ -118,6 +118,15 @@ test('all authored puzzle and lesson lines verify, and altered replies or incomp
     const id = ('group' in lesson ? 'mate-' : 'opening-') + lesson.id;
     assert.equal(verifySolution(id, lesson.steps.map(s => s.uci)), lesson, id);
   }
+  for (const puzzle of OPEN_GOAL_PUZZLES) {
+    assert.equal(verifySolution(puzzle.id, puzzle.line), puzzle, puzzle.id);
+    assert.equal(verifySolution(puzzle.id, puzzle.line.slice(0, 1)), null, `${puzzle.id} incomplete`);
+  }
+  assert.equal(
+    verifySolution('og-two-step-checkmate', ['b5e8', 'a8e8', 'e1e8'])?.id,
+    'og-two-step-checkmate',
+  );
+  assert.equal(verifySolution('og-queen-in-the-net', ['h2h3', 'c6c5', 'd5e7']), null);
   assert.equal(verifySolution('royal-knight-fork', ['b5c7', 'e8d8', 'c7a8']), null);
   assert.equal(verifySolution('unknown', []), null);
 });

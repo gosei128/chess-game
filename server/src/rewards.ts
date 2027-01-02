@@ -1,13 +1,45 @@
 import { Chess, type Move } from 'chess.js';
 import {
-  detectKnightForkTargets, MATE_LESSONS, OPENING_LESSONS, TACTICAL_PUZZLES, solvesPuzzleStep,
-  type PieceColor, type QuestId,
+  detectKnightForkTargets,
+  evaluatePuzzleGoal,
+  getOpenGoalReplyMove,
+  MATE_LESSONS,
+  OPENING_LESSONS,
+  OPEN_GOAL_PUZZLES,
+  TACTICAL_PUZZLES,
+  solvesPuzzleStep,
+  type PieceColor,
+  type QuestId,
 } from '@arcade-chess/shared';
 
-// A proof contains the complete UCI line, including authored replies. Replay
+// A proof contains the complete UCI line, including authored/engine replies. Replay
 // from the catalogue position, never a client-supplied board or reward amount.
 export function verifySolution(id: string, moves: unknown) {
   if (!Array.isArray(moves)) return null;
+
+  const openGoal = OPEN_GOAL_PUZZLES.find(p => p.id === id);
+  if (openGoal && openGoal.goal) {
+    if (moves.length === 0 || moves.length > openGoal.goal.maxMoves * 2) return null;
+    const game = new Chess(openGoal.fen);
+    const replayed: string[] = [];
+    for (let i = 0; i < moves.length; i++) {
+      const uci = moves[i];
+      if (typeof uci !== 'string' || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return null;
+      if (game.turn() !== openGoal.orientation) {
+        const expectedReply = getOpenGoalReplyMove(openGoal, replayed);
+        if (!expectedReply || uci !== expectedReply) return null;
+      }
+      try {
+        const applied = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+        if (!applied || applied.lan !== uci) return null;
+      } catch {
+        return null;
+      }
+      replayed.push(uci);
+    }
+    return evaluatePuzzleGoal(openGoal, replayed).status === 'solved' ? openGoal : null;
+  }
+
   const tactic = TACTICAL_PUZZLES.find(p => p.id === id);
   const lesson = MATE_LESSONS.find(p => 'mate-' + p.id === id)
     ?? OPENING_LESSONS.find(p => 'opening-' + p.id === id);

@@ -36,7 +36,8 @@ export const KingTutorOnBoard = memo(function KingTutorOnBoard({
   messageKey,
 }: KingTutorOnBoardProps) {
   const [drawTutor] = useState(createTutorAnimator);
-  const reaction = pose === 'mistake' || pose === 'missed' || pose === 'good' || pose === 'idle';
+  const reaction = pose === 'mistake' || pose === 'missed' || pose === 'good'
+    || pose === 'idle' || pose === 'bellyLaugh' || pose === 'tease';
   const [activeClip, setActiveClip] = useState<{ clip: KingClip; id: number } | null>(() =>
     !reaction && !reduced && pose !== 'portrait' ? { clip: pose, id: 0 } : null,
   );

@@ -727,22 +727,35 @@ export function ReviewReplayDialog({
   function renderPlayerStrip(color: PieceColor) {
     const isWhite = color === 'w';
     const playerName = isWhite ? match.whiteName : match.blackName;
-    const acc = !fairPlayLock && summary ? (isWhite ? summary.whiteAccuracy : summary.blackAccuracy) : null;
+    const acc =
+      !fairPlayLock && summary ? (isWhite ? summary.whiteAccuracy : summary.blackAccuracy) : null;
     const isWinner = match.result?.winner === color;
     const captured = capturedAtPly[color];
     const enemyColor: PieceColor = isWhite ? 'b' : 'w';
     return (
-      <div className={'studio-player-strip' + (isWinner ? ' winner' : '')}>
-        <span className="studio-player-left">
+      <div
+        className={cn(
+          'flex items-center justify-between gap-2.5 rounded-xl border-2 px-3 py-2',
+          isWinner ? 'border-mint bg-mint-tint' : 'border-sand bg-surface-2',
+        )}
+      >
+        <span className="inline-flex min-w-0 items-center gap-2">
           <i className={'disc ' + color} />
-          <strong title={playerName}>{playerName}</strong>
-          {isWinner && <Crown className="studio-crown" aria-label="Winner" />}
+          <strong className="truncate font-sans text-sm font-extrabold text-ink" title={playerName}>
+            {playerName}
+          </strong>
+          {isWinner && (
+            <Crown className="size-4 shrink-0 text-amber-ink" aria-label="Winner" />
+          )}
           {captured.length > 0 && (
-            <span className="studio-captured-row" aria-label={`Captured ${captured.length} pieces`}>
+            <span
+              className="inline-flex items-center gap-0.5"
+              aria-label={`Captured ${captured.length} pieces`}
+            >
               {captured.slice(0, 10).map((type, idx) => (
                 <img
                   key={`${type}-${idx}`}
-                  className="studio-captured-piece"
+                  className="size-[18px] object-contain"
                   src={getPieceAssetPath(enemyColor, type, preferences.pieceSet)}
                   alt={PIECE_DISPLAY_NAMES[type]}
                   draggable={false}
@@ -752,7 +765,14 @@ export function ReviewReplayDialog({
           )}
         </span>
         {!fairPlayLock && (
-          <span className={'studio-acc-pill ' + color}>
+          <span
+            className={cn(
+              'shrink-0 rounded-lg border px-2 py-0.5 font-mono text-xs leading-tight font-extrabold',
+              isWhite
+                ? 'border-sand bg-surface text-ink'
+                : 'border-ink bg-ink text-white',
+            )}
+          >
             {acc !== null ? `${acc}% Acc` : analyzing ? '…' : '—'}
           </span>
         )}
@@ -1222,9 +1242,14 @@ export function ReviewReplayDialog({
           {/* Left Column: Player Strips + Eval Bar + Perched King Simon + Interactive 3D POV Explore Chessboard */}
           <div className="grid content-center gap-2">
             {renderPlayerStrip(topColor)}
-            <div className={'studio-board-row' + (!fairPlayLock ? ' has-eval' : '')}>
+            <div
+              className={cn(
+                'flex items-stretch box-border',
+                !fairPlayLock ? 'pr-1.5 pl-[44px] sm:pl-[56px]' : 'pr-2.5',
+              )}
+            >
               <div
-                className="studio-board-frame mx-auto w-full max-w-[min(510px,50dvh)]"
+                className="mx-auto min-w-0 flex-1 max-w-[min(510px,50dvh)]"
                 data-king-tutor=""
               >
                 {board}
@@ -1234,7 +1259,7 @@ export function ReviewReplayDialog({
           </div>
 
           {/* Right Column: Eval Graph, Coach Callout, Explore Strip, Crisp Zebra Moves, Playback & Export */}
-          <IvoryCard className="review-studio-right !max-h-[min(680px,calc(100dvh-110px))] p-4 sm:p-5">
+          <IvoryCard className="flex max-h-[min(680px,calc(100dvh-110px))] min-h-0 flex-col gap-2.5 p-4 sm:p-5">
             {!fairPlayLock &&
               (evals.length > 1 ? (
                 <EvalGraph
@@ -1244,30 +1269,66 @@ export function ReviewReplayDialog({
                   onSelectPly={jumpTo}
                 />
               ) : (
-                <div className="studio-graph-placeholder">Analyzing match in Web Worker…</div>
+                <div className="grid h-10 place-items-center rounded-xl border-2 border-sand bg-surface-2 font-mono text-xs font-bold text-muted">
+                  Analyzing match in Web Worker…
+                </div>
               ))}
 
             {/* Move Coach Callout with Piece Visual & Counter Action */}
-            <div className={'studio-coach-card tone-' + coachVerdict.tone} role="status">
-              <span className="studio-coach-piece" aria-hidden="true">
+            <div
+              className={cn(
+                'flex items-center gap-2.5 rounded-xl border-2 px-3 py-2.5',
+                coachVerdict.tone === 'blunder'
+                  ? 'border-crimson bg-crimson-tint'
+                  : coachVerdict.tone === 'brilliant'
+                    ? 'border-mint bg-mint-tint'
+                    : coachVerdict.tone === 'inaccuracy'
+                      ? 'border-amber bg-amber-tint'
+                      : 'border-sand bg-surface-2',
+              )}
+              role="status"
+            >
+              <span
+                className="grid size-9 shrink-0 place-items-center rounded-lg border border-sand bg-surface"
+                aria-hidden="true"
+              >
                 <img
+                  className="size-7 object-contain"
                   src={getPieceAssetPath(coachPieceColor, coachPieceType, preferences.pieceSet)}
                   alt=""
                   draggable={false}
                 />
               </span>
-              <div className="studio-coach-copy">
-                <div className="studio-coach-top-row">
-                  <span className={'studio-coach-badge ' + coachVerdict.tone}>
+              <div className="grid min-w-0 flex-1 gap-0.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={cn(
+                      'inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 font-mono text-[10px] leading-none font-extrabold uppercase',
+                      coachVerdict.tone === 'blunder'
+                        ? 'bg-crimson text-white'
+                        : coachVerdict.tone === 'brilliant'
+                          ? 'bg-cobalt text-white'
+                          : coachVerdict.tone === 'inaccuracy'
+                            ? 'bg-amber text-[#2B1400]'
+                            : coachVerdict.tone === 'best'
+                              ? 'bg-mint text-white'
+                              : 'bg-surface text-muted',
+                    )}
+                  >
                     {coachVerdict.badge}
                   </span>
-                  <strong title={coachVerdict.headline}>{coachVerdict.headline}</strong>
+                  <strong
+                    className="truncate font-sans text-xs font-extrabold text-ink sm:text-[13px]"
+                    title={coachVerdict.headline}
+                  >
+                    {coachVerdict.headline}
+                  </strong>
                 </div>
-                <small className="studio-coach-detail">
+                <small className="inline-flex min-w-0 items-center gap-1 text-xs font-semibold text-muted">
                   {bestMoveHint && bestMovePiece ? (
                     <>
                       <img
-                        className="inline-piece-mini"
+                        className="size-4 shrink-0 object-contain"
                         src={getPieceAssetPath(
                           bestMovePiece.color,
                           bestMovePiece.type,
@@ -1276,13 +1337,13 @@ export function ReviewReplayDialog({
                         alt=""
                         draggable={false}
                       />
-                      <span>{coachVerdict.detail}</span>
+                      <span className="truncate">{coachVerdict.detail}</span>
                     </>
                   ) : activeVarMove?.captured || activeMove?.captured ? (
                     <>
                       <span>Captures</span>
                       <img
-                        className="inline-piece-mini"
+                        className="size-4 shrink-0 object-contain"
                         src={getPieceAssetPath(
                           coachPieceColor === 'w' ? 'b' : 'w',
                           (activeVarMove?.captured ?? activeMove?.captured)!,
@@ -1291,43 +1352,54 @@ export function ReviewReplayDialog({
                         alt=""
                         draggable={false}
                       />
-                      <span>
+                      <span className="truncate">
                         {PIECE_DISPLAY_NAMES[(activeVarMove?.captured ?? activeMove?.captured)!]} ·{' '}
                         {coachVerdict.detail}
                       </span>
                     </>
                   ) : (
-                    <span>{coachVerdict.detail}</span>
+                    <span className="truncate">{coachVerdict.detail}</span>
                   )}
                 </small>
               </div>
               {canExplore && !isExploring && snapshot.isCheckmate && ply > 0 ? (
-                <button
-                  type="button"
-                  className="primary studio-try-counter-btn"
+                <ChunkyButton
+                  variant="primary"
+                  size="sm"
+                  className="shrink-0"
                   onClick={() => {
                     jumpTo(Math.max(0, ply - 1));
                     setShowBestArrow(true);
                   }}
                   title="Step 1 move back before checkmate and test defensive counters"
                 >
-                  <FlaskConical />
+                  <FlaskConical className="size-3.5" />
                   Try Counter
-                </button>
+                </ChunkyButton>
               ) : !fairPlayLock ? (
-                <span className="review-eval-pill">{formatEvalLabel(activeEval)}</span>
+                <span className="shrink-0 rounded-lg border-2 border-sand bg-surface px-2 py-1 font-mono text-xs leading-none font-extrabold text-ink">
+                  {formatEvalLabel(activeEval)}
+                </span>
               ) : null}
             </div>
 
             {/* Active What-If Variation Bar (when experimenting with moves/counters) */}
             {isExploring && (
-              <div className="studio-variation-bar" aria-label="What-If variation explorer">
-                <div className="studio-variation-pills">
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-cobalt/60 bg-cobalt-tint/40 px-2.5 py-2"
+                aria-label="What-If variation explorer"
+              >
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
                   {variationMoves.map((vm, i) => (
-                    <span key={`${vm.from}-${vm.to}-${i}`} className="opening-step-pill done">
-                      {vm.color === 'w' && <em className="opening-step-num">{vm.moveNumber}.</em>}
+                    <span
+                      key={`${vm.from}-${vm.to}-${i}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-mint bg-mint-tint px-1.5 py-0.5 font-mono text-[11px] leading-none font-bold text-mint-ink"
+                    >
+                      {vm.color === 'w' && (
+                        <em className="not-italic opacity-70">{vm.moveNumber}.</em>
+                      )}
                       <img
-                        className="opening-step-piece"
+                        className="size-3.5 shrink-0 object-contain"
                         src={getPieceAssetPath(vm.color, vm.piece, preferences.pieceSet)}
                         alt=""
                         draggable={false}
@@ -1336,19 +1408,20 @@ export function ReviewReplayDialog({
                     </span>
                   ))}
                 </div>
-                <div className="studio-variation-actions">
-                  <button
-                    type="button"
-                    className="primary"
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <ChunkyButton
+                    variant="primary"
+                    size="sm"
                     disabled={!playableCounter || varAnalyzing}
                     onClick={handlePlayBestCounter}
                     title="Play the engine's best counter-move on the board"
                   >
                     Play Counter
-                  </button>
-                  <button
-                    type="button"
-                    className="soft"
+                  </ChunkyButton>
+                  <ChunkyButton
+                    variant="secondary"
+                    size="sm"
+                    className="w-9 px-0"
                     onClick={() => {
                       setVariationMoves((prev) => prev.slice(0, -1));
                       setSelectedSquare(null);
@@ -1356,43 +1429,58 @@ export function ReviewReplayDialog({
                     title="Undo last exploratory move"
                     aria-label="Undo variation move"
                   >
-                    <Undo2 />
-                  </button>
-                  <button
-                    type="button"
-                    className="soft"
+                    <Undo2 className="size-3.5" />
+                  </ChunkyButton>
+                  <ChunkyButton
+                    variant="secondary"
+                    size="sm"
                     onClick={clearVariation}
                     title="Return to the actual match line"
                   >
-                    <RotateCcw />
+                    <RotateCcw className="size-3.5" />
                     Back
-                  </button>
+                  </ChunkyButton>
                 </div>
               </div>
             )}
 
             {/* Move Quality Tally Strip */}
             {hasQualityTally && !isExploring && (
-              <div className="studio-tally-strip" aria-label="Move quality summary">
+              <div
+                className="flex flex-wrap items-center justify-around gap-2 rounded-xl border-2 border-sand bg-surface-2 px-3 py-1.5 font-mono text-xs font-extrabold text-ink"
+                aria-label="Move quality summary"
+              >
                 {qualityCounts.brilliant > 0 && (
-                  <span className="studio-tally-item">
-                    <i className="tally-dot brilliant">!!</i> {qualityCounts.brilliant}
+                  <span className="inline-flex items-center gap-1.5">
+                    <i className="inline-grid size-5 place-items-center rounded-full bg-[#13C4B8] text-[10px] font-extrabold text-white not-italic">
+                      !!
+                    </i>
+                    {qualityCounts.brilliant}
                   </span>
                 )}
-                <span className="studio-tally-item">
-                  <i className="tally-dot best">★</i> {qualityCounts.best} Best
+                <span className="inline-flex items-center gap-1.5">
+                  <i className="inline-grid size-5 place-items-center rounded-full bg-mint text-[10px] font-extrabold text-white not-italic">
+                    ★
+                  </i>
+                  {qualityCounts.best} Best
                 </span>
-                <span className="studio-tally-item">
-                  <i className="tally-dot great">!</i> {qualityCounts.great} Great
+                <span className="inline-flex items-center gap-1.5">
+                  <i className="inline-grid size-5 place-items-center rounded-full bg-cobalt text-[10px] font-extrabold text-white not-italic">
+                    !
+                  </i>
+                  {qualityCounts.great} Great
                 </span>
-                <span className="studio-tally-item">
-                  <i className="tally-dot blunder">??</i> {qualityCounts.blunder} Blunder
+                <span className="inline-flex items-center gap-1.5">
+                  <i className="inline-grid size-5 place-items-center rounded-full bg-crimson text-[10px] font-extrabold text-white not-italic">
+                    ??
+                  </i>
+                  {qualityCounts.blunder} Blunder
                 </span>
               </div>
             )}
 
             {/* Scrollable Zebra Move Ledger */}
-            <div className="studio-moves-well">
+            <div className="flex min-h-[160px] flex-1 flex-col overflow-hidden rounded-xl border-2 border-sand bg-surface-2 [&_.notation-wrap]:h-full [&_.notation-wrap]:min-h-0 [&_.notation-wrap]:gap-0">
               <MoveHistory
                 moves={match.moves}
                 grades={fairPlayLock ? {} : mergedGrades}
@@ -1400,24 +1488,31 @@ export function ReviewReplayDialog({
                 reviewPly={ply === match.moves.length ? null : ply}
                 onSelectPly={(p) => jumpTo(p === null ? match.moves.length : p)}
                 columns={{ white: match.whiteName, black: match.blackName }}
+                hideScrubBar
               />
             </div>
 
             {/* Playback Controls with Auto-Play */}
-            <div className="studio-playback-bar" role="group" aria-label="Replay playback controls">
-              <button
-                type="button"
-                className="soft"
+            <div
+              className="grid grid-cols-[44px_44px_1fr_44px_44px] gap-2"
+              role="group"
+              aria-label="Replay playback controls"
+            >
+              <ChunkyButton
+                variant="secondary"
+                size="sm"
+                className="px-0"
                 disabled={ply <= 0 && !isExploring}
                 onClick={() => jumpTo(0)}
                 title="Start (Home)"
                 aria-label="Jump to start"
               >
-                <SkipBack />
-              </button>
-              <button
-                type="button"
-                className="soft"
+                <SkipBack className="size-4" />
+              </ChunkyButton>
+              <ChunkyButton
+                variant="secondary"
+                size="sm"
+                className="px-0"
                 disabled={ply <= 0 && !isExploring}
                 onClick={() => {
                   if (isExploring) {
@@ -1430,11 +1525,11 @@ export function ReviewReplayDialog({
                 title="Previous move (Left arrow)"
                 aria-label="Previous move"
               >
-                <ChevronLeft />
-              </button>
-              <button
-                type="button"
-                className={autoPlay ? 'danger studio-play-btn' : 'primary studio-play-btn'}
+                <ChevronLeft className="size-4" />
+              </ChunkyButton>
+              <ChunkyButton
+                variant={autoPlay ? 'danger' : 'primary'}
+                size="sm"
                 onClick={() => {
                   if (isExploring) {
                     clearVariation();
@@ -1447,77 +1542,83 @@ export function ReviewReplayDialog({
               >
                 {isExploring ? (
                   <>
-                    <RotateCcw /> Back to Game
+                    <RotateCcw className="size-4" /> Back to Game
                   </>
                 ) : autoPlay ? (
                   <>
-                    <Pause /> Pause
+                    <Pause className="size-4" /> Pause
                   </>
                 ) : (
                   <>
-                    <Play /> Play
+                    <Play className="size-4" /> Play
                   </>
                 )}
-              </button>
-              <button
-                type="button"
-                className="soft"
+              </ChunkyButton>
+              <ChunkyButton
+                variant="secondary"
+                size="sm"
+                className="px-0"
                 disabled={isExploring || ply >= match.moves.length}
                 onClick={() => jumpTo(ply + 1)}
                 title="Next move (Right arrow)"
                 aria-label="Next move"
               >
-                <ChevronRight />
-              </button>
-              <button
-                type="button"
-                className="soft"
+                <ChevronRight className="size-4" />
+              </ChunkyButton>
+              <ChunkyButton
+                variant="secondary"
+                size="sm"
+                className="px-0"
                 disabled={isExploring || ply >= match.moves.length}
                 onClick={() => jumpTo(match.moves.length)}
                 title="End (End)"
                 aria-label="Jump to end"
               >
-                <SkipForward />
-              </button>
+                <SkipForward className="size-4" />
+              </ChunkyButton>
             </div>
 
             {/* Utility Row: Best Hint Arrow, Key Move, Flip, Copy PGN, Copy FEN */}
-            <div className="studio-util-bar">
+            <div className="flex flex-wrap items-center gap-1.5">
               {canExplore && (
-                <button
-                  type="button"
-                  className={'soft' + (showBestArrow ? ' studio-hint-on' : '')}
+                <ChunkyButton
+                  variant={showBestArrow ? 'mint' : 'secondary'}
+                  size="sm"
+                  className="flex-1"
                   aria-pressed={showBestArrow}
                   onClick={() => setShowBestArrow((v) => !v)}
                   title="Show emerald best-move arrow for the current position"
                 >
-                  <Lightbulb /> Best
-                </button>
+                  <Lightbulb className="size-3.5" /> Best
+                </ChunkyButton>
               )}
               {!fairPlayLock && summary && (
-                <button
-                  type="button"
-                  className="soft studio-key-btn"
+                <ChunkyButton
+                  variant="secondary"
+                  size="sm"
+                  className="flex-1 !border-amber !text-amber-ink"
                   onClick={() => {
                     const next = findNextKeyMoment(match.moves.length, summary.swingTags, ply);
                     if (next !== null) jumpTo(next);
                   }}
                   title="Jump to next blunder, inaccuracy, or brilliant move"
                 >
-                  <FastForward /> Key
-                </button>
+                  <FastForward className="size-3.5" /> Key
+                </ChunkyButton>
               )}
-              <button
-                type="button"
-                className="soft"
+              <ChunkyButton
+                variant="secondary"
+                size="sm"
+                className="flex-1"
                 onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
                 title="Flip board"
               >
-                <RotateCw /> Flip
-              </button>
-              <button
-                type="button"
-                className="soft"
+                <RotateCw className="size-3.5" /> Flip
+              </ChunkyButton>
+              <ChunkyButton
+                variant="secondary"
+                size="sm"
+                className="flex-1"
                 onClick={() =>
                   void copyText(
                     buildPgn({
@@ -1533,17 +1634,18 @@ export function ReviewReplayDialog({
                   )
                 }
               >
-                {copied === 'pgn' ? <Check /> : <Copy />}
+                {copied === 'pgn' ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                 {copied === 'pgn' ? 'Copied' : 'PGN'}
-              </button>
-              <button
-                type="button"
-                className="soft"
+              </ChunkyButton>
+              <ChunkyButton
+                variant="secondary"
+                size="sm"
+                className="flex-1"
                 onClick={() => void copyText(snapshot.fen, 'fen')}
               >
-                {copied === 'fen' ? <Check /> : <Copy />}
+                {copied === 'fen' ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                 {copied === 'fen' ? 'Copied' : 'FEN'}
-              </button>
+              </ChunkyButton>
             </div>
           </IvoryCard>
         </div>
